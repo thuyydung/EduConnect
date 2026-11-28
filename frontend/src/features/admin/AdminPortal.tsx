@@ -6,6 +6,7 @@ import { WeeklyCalendarGrid } from '../../components/schedule/WeeklyCalendarGrid
 import { useAuth } from '../../contexts/AuthContext'
 import { apiRequest } from '../../services/apiClient'
 import { safeParseJson, type CourseLevel, type EduExercise, type EduSlide, type LevelLesson } from '../../types/curriculum'
+import { AdminOverviewPanel } from './AdminOverviewPanel'
 import { LevelCurriculumPanel } from './LevelCurriculumPanel'
 
 type IconName = 'grid' | 'users' | 'teacher' | 'parents' | 'book' | 'logout' | 'bell' | 'search' | 'plus' | 'chevron' | 'arrow' | 'close' | 'upload' | 'check' | 'link' | 'clock' | 'file' | 'shield' | 'edit' | 'lock' | 'unlock' | 'eye' | 'trash'
@@ -679,35 +680,19 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
             {filteredSchedules.length === 0 && <div className="px-6 py-12 text-center text-sm text-[#64748B]">Chưa có khung giờ nào phù hợp bộ lọc.</div>}
             </>)}
           </section>
-        </div> : view !== 'courses' ? <>
-          {view === 'overview' ? (
-            <div className="mb-7 grid grid-cols-3 gap-5 max-md:grid-cols-1">
-              {roles.map((r, i) => {
-                const list = users.filter(u => BACKEND_TO_ROLE[u.role] === r)
-                const activeCount = list.filter(u => u.active).length
-                return (
-                  <button
-                    key={r}
-                    type="button"
-                    onClick={() => { setView('users'); setRole(r); setSearch(''); setStatus('') }}
-                    className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-white p-5 text-left transition hover:border-[#B8D0EA]"
-                  >
-                    <div>
-                      <p className="text-sm text-[#64748B]">Tổng số {r.toLowerCase()}</p>
-                      <p className="mt-2 text-[30px] font-semibold leading-tight">
-                        {list.length}
-                        <span className="ml-2 text-[12px] font-normal text-[#64748B]">tài khoản</span>
-                      </p>
-                      <p className="mt-1 text-xs text-emerald-700">{activeCount} đang kích hoạt</p>
-                    </div>
-                    <span className={`flex size-12 items-center justify-center rounded-xl ${i === 0 ? 'bg-[#EBF4FF] text-[#0B58A6]' : i === 1 ? 'bg-[#F1EDFC] text-[#7955B4]' : 'bg-[#EAF6F1] text-[#288260]'}`}>
-                      <Icon name={(['users', 'teacher', 'parents'] as IconName[])[i]} size={24}/>
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          ) : (
+        </div> : view === 'overview' ? (
+          <AdminOverviewPanel
+            users={users}
+            courses={courses}
+            levels={levels}
+            schedules={schedules}
+            onNavigate={(nextView, nextRole) => {
+              setView(nextView)
+              if (nextRole) setRole(nextRole)
+            }}
+          />
+        ) : view !== 'courses' ? <>
+          {(
             <div className="mb-7 grid grid-cols-3 gap-5 max-md:grid-cols-1">
               <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-white p-5">
                 <div>
@@ -761,7 +746,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
               </div>
             </div>
           )}
-          {view === 'overview' ? <section className="rounded-xl border border-[#E2E8F0] bg-white p-8"><h2 className="text-lg font-semibold">Không gian quản lý</h2><p className="mt-2 text-sm text-[#64748B]">Hiện có {users.length} tài khoản ({users.filter(u => u.active).length} đang kích hoạt) và {courses.length} khóa học trong hệ thống.</p><div className="mt-6 flex flex-wrap gap-3"><button className={primary} onClick={() => setView('users')}>Quản lý người dùng</button><button className={secondary} onClick={() => setView('courses')}>Quản lý khóa học · {courses.length}</button></div></section> : <section className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
+          <section className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] px-6 py-4"><div className="flex items-center gap-2.5"><h2 className="text-base font-semibold text-[#1E293B]">Danh sách {role}</h2><span className="rounded-md bg-[#EBF4FF] px-2.5 py-0.5 text-xs font-semibold text-[#0B58A6]">{roleUsers.length}</span></div><span className="text-[12px] text-[#64748B]">Quản lý tài khoản &amp; phân quyền {role.toLowerCase()}</span></div>
             <div className="flex flex-wrap items-center gap-3 p-6">
               <div className="relative min-w-[220px] flex-1">
@@ -778,7 +763,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
             <div className="overflow-x-auto"><table className="w-full min-w-[940px] border-collapse text-left text-[12px]"><thead className="border-y border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]"><tr>{['ID', 'Họ và tên', 'Email', 'Số điện thoại', 'Vai trò', ...(role !== 'Giáo viên' ? ['Liên kết Phụ huynh / Học viên'] : []), 'Trạng thái', 'Thao tác'].map(h => <th key={h} className="px-4 py-4 font-medium first:pl-6">{h}</th>)}</tr></thead><tbody>{filtered.map(u => <tr key={u.id} className="border-b border-[#E2E8F0] text-sm hover:bg-slate-50/70"><td className="p-4 pl-6 font-mono text-xs text-[#64748B]">{u.id.slice(0, 8)}</td><td className="p-4 font-medium">{u.fullName}</td><td className="p-4">{u.email}</td><td className="p-4">{u.phone || '--'}</td><td className="p-4">{BACKEND_TO_ROLE[u.role]}</td>{role !== 'Giáo viên' && <td className="p-4">{u.linkedNames.length > 0 ? u.linkedNames.join(', ') : '--'}</td>}<td className="p-4"><span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${u.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{u.active ? 'Kích hoạt' : 'Tạm khóa'}</span></td><td className="p-4"><div className="flex items-center gap-1.5"><button type="button" title="Chỉnh sửa" aria-label={`Chỉnh sửa ${u.fullName}`} onClick={() => openEditForm(u)} className="flex size-8 items-center justify-center rounded-lg border border-[#E2E8F0] text-[#0B58A6] transition hover:bg-[#EBF4FF]"><Icon name="edit" size={15}/></button><button type="button" title={u.active ? 'Tạm khóa tài khoản' : 'Kích hoạt tài khoản'} aria-label={u.active ? `Tạm khóa ${u.fullName}` : `Kích hoạt ${u.fullName}`} onClick={() => handleToggleStatus(u.id)} className={`flex size-8 items-center justify-center rounded-lg border border-[#E2E8F0] transition ${u.active ? 'text-amber-600 hover:bg-amber-50' : 'text-emerald-600 hover:bg-emerald-50'}`}><Icon name={u.active ? 'lock' : 'unlock'} size={15}/></button></div></td></tr>)}</tbody></table></div>
             {!loading && filtered.length === 0 && <div className="flex min-h-[333px] flex-col items-center justify-center px-5 pb-8 pt-5"><EmptyArt/><h2 className="mt-3 text-base font-semibold">{search || status ? `Không tìm thấy ${role.toLowerCase()}` : `Chưa có dữ liệu ${role.toLowerCase()}`}</h2><p className="mt-2 max-w-[380px] text-center text-sm leading-6 text-[#64748B]">{search || status ? 'Thử thay đổi từ khóa hoặc trạng thái tìm kiếm.' : `Danh sách tài khoản ${role.toLowerCase()} sẽ xuất hiện tại đây.`}</p><button onClick={openForm} className="mt-4 flex min-h-11 items-center gap-2 text-sm font-semibold text-[#0B58A6]"><Icon name="plus" size={17}/>Thêm {role.toLowerCase()} đầu tiên</button></div>}
             <div className="flex min-h-[68px] items-center justify-between gap-3 border-t border-[#E2E8F0] px-6 text-[12px] text-[#64748B]"><span>{loading ? 'Đang tải dữ liệu...' : `Hiển thị ${filtered.length} / ${roleUsers.length} ${role.toLowerCase()}`}</span></div>
-          </section>}
+          </section>
           <div className="mt-5 flex items-center gap-2 text-[12px] text-[#64748B]"><Icon name="shield" size={15}/>Thông tin tài khoản được đồng bộ trực tiếp với Supabase PostgreSQL.</div>
         </> : <div className="space-y-6">
           <form onSubmit={handleCreateCourse} className="space-y-6">
