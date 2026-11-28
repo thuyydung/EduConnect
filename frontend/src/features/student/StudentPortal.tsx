@@ -1,10 +1,35 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { EduConnectLogo } from '../../components/common/EduConnectLogo';
+import { EduConnectSlideViewer } from '../../components/common/EduConnectSlideViewer';
+import { EduConnectExerciseViewer } from '../../components/common/EduConnectExerciseViewer';
 import { LiveClassroom, type CallEndSummary } from '../../components/classroom/LiveClassroom';
 import { CallHistoryPanel, loadCallHistory, saveCallHistory, type CallHistoryEntry } from '../../components/classroom/CallHistoryPanel';
 import { WeeklyCalendarGrid } from '../../components/schedule/WeeklyCalendarGrid';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiRequest } from '../../services/apiClient';
+import { safeParseJson, type EduSlide, type EduExercise } from '../../types/curriculum';
+
+interface StudentLessonItem {
+  id: string;
+  unitTitle: string;
+  title: string;
+  orderIndex: number;
+  slidesJson: string;
+  exercisesJson: string;
+}
+
+interface StudentCourseItem {
+  id: string;
+  title: string;
+  description?: string;
+  levelId?: string;
+  levelName?: string;
+  teacherId: string;
+  teacherName: string;
+  lessonCount: number;
+  slotCount: number;
+  lessons: StudentLessonItem[];
+}
 
 type ScheduleStatus = 'AVAILABLE' | 'BOOKED' | 'COMPLETED' | 'CANCELLED';
 
@@ -296,6 +321,21 @@ function Schedule({
 
   return <div className="mx-auto max-w-[910px]">
     <div className="mb-5"><h2 className="text-[18px] font-bold text-[#1E293B]">Đăng ký lịch học cố định</h2><p className="mt-1 text-[12px] text-[#64748B]">Chọn khóa học, giáo viên và khung giờ còn trống từ Admin / Giáo viên.</p></div>
+    <Card className="mb-5 overflow-hidden">
+      <div className="flex items-center gap-2 border-b border-[#E2E8F0] px-5 py-4 text-[14px] font-bold text-[#1E293B]"><Icon name="calendar" size={18} className="text-[#0B58A6]" />Thời khóa biểu tuần của bạn ({mySlots.length})</div>
+      <WeeklyCalendarGrid
+        slots={mySlots}
+        renderFooter={(s) => (
+          s.status === 'BOOKED' ? (
+            <div className="flex justify-end">
+              <button type="button" disabled={busy} onClick={() => onCancel(s.id)} className="rounded-md border border-red-200 bg-white px-2.5 py-1 text-[11px] font-medium text-red-600 hover:bg-red-50 disabled:opacity-50">
+                Hủy lịch
+              </button>
+            </div>
+          ) : null
+        )}
+      />
+    </Card>
     <Card className="p-6">
       <div className="grid grid-cols-2 gap-5 max-sm:grid-cols-1">
         <label className="block"><span className="mb-2 block text-[12px] font-semibold text-[#334155]">Lọc theo khóa học</span><select value={courseFilter} onChange={e => { setCourseFilter(e.target.value); setSelectedSlotId(''); }} className="h-11 w-full rounded-lg border border-[#D7E0EA] bg-white px-3.5 text-[13px] text-[#334155] outline-none focus:border-[#0B58A6]"><option value="">Tất cả khóa học</option>{courseOptions.map(([id, title]) => <option key={id} value={id}>{title}</option>)}</select></label>
@@ -336,92 +376,278 @@ function Schedule({
         </button>
       </div>
     </Card>
-    <Card className="mt-5 overflow-hidden">
-      <div className="flex items-center gap-2 border-b border-[#E2E8F0] px-5 py-4 text-[14px] font-bold text-[#1E293B]"><Icon name="calendar" size={18} className="text-[#0B58A6]" />Thời khóa biểu tuần của bạn ({mySlots.length})</div>
-      <WeeklyCalendarGrid
-        slots={mySlots}
-        renderFooter={(s) => (
-          s.status === 'BOOKED' ? (
-            <div className="flex justify-end">
-              <button type="button" disabled={busy} onClick={() => onCancel(s.id)} className="rounded-md border border-red-200 bg-white px-2.5 py-1 text-[11px] font-medium text-red-600 hover:bg-red-50 disabled:opacity-50">
-                Hủy lịch
-              </button>
-            </div>
-          ) : null
-        )}
-      />
-    </Card>
   </div>;
 }
 
 function Courses({ setPage }: { setPage: (page: Page) => void }) {
-  const [view, setView] = useState<'list' | 'detail'>('list');
+  const [courses, setCourses] = useState<StudentCourseItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [selectedCourse, setSelectedCourse] = useState<StudentCourseItem | null>(null);
+
+  useEffect(() => {
+    apiRequest<StudentCourseItem[]>('/student/courses')
+      .then(data => setCourses(data))
+      .catch(() => setCourses([]))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const filtered = courses.filter(c =>
+    c.title.toLowerCase().includes(search.toLowerCase()) ||
+    c.teacherName.toLowerCase().includes(search.toLowerCase()) ||
+    (c.levelName && c.levelName.toLowerCase().includes(search.toLowerCase()))
+  );
+
   return <div>
     <div className="mb-5 flex items-center justify-between">
-      <div><h2 className="text-[18px] font-bold text-[#1E293B]">{view === 'list' ? 'Khóa học của tôi' : '[Tên khóa học]'}</h2><p className="mt-1 text-[12px] text-[#64748B]">{view === 'list' ? 'Theo dõi khóa học và tiến độ học tập của bạn.' : 'Nội dung và tiến độ chi tiết của khóa học.'}</p></div>
-      {view === 'detail' && <Button variant="outline" onClick={() => setView('list')}>← Quay lại danh sách</Button>}
+      <div>
+        <h2 className="text-[18px] font-bold text-[#1E293B]">
+          {selectedCourse ? selectedCourse.title : 'Khóa học của tôi'}
+        </h2>
+        <p className="mt-1 text-[12px] text-[#64748B]">
+          {selectedCourse
+            ? (selectedCourse.description || `Giáo viên phụ trách: ${selectedCourse.teacherName} · Level: ${selectedCourse.levelName || 'EduConnect'}`)
+            : 'Toàn bộ khóa học được đồng bộ theo chương trình chuẩn từ EduConnect.'}
+        </p>
+      </div>
+      {selectedCourse && <Button variant="outline" onClick={() => setSelectedCourse(null)}>← Quay lại danh sách</Button>}
     </div>
-    {view === 'list' ? <CourseList onDetail={() => setView('detail')} /> : <CourseDetail setPage={setPage} />}
+    {selectedCourse ? (
+      <CourseDetail course={selectedCourse} setPage={setPage} />
+    ) : (
+      <CourseList
+        courses={filtered}
+        loading={loading}
+        search={search}
+        onSearchChange={setSearch}
+        onSelectCourse={setSelectedCourse}
+      />
+    )}
   </div>;
 }
 
-function CourseList({ onDetail }: { onDetail: () => void }) {
-  return <><div className="mb-4 flex gap-3">
-    <label className="relative block flex-1"><Icon name="search" size={18} className="absolute left-3.5 top-3 text-[#94A3B8]" /><input placeholder="Tìm kiếm khóa học..." className="h-11 w-full rounded-xl border border-[#D7E0EA] bg-white pl-10 pr-4 text-[13px] outline-none placeholder:text-[#94A3B8] focus:border-[#0B58A6]" /></label>
-    <label className="relative block w-56"><select className="h-11 w-full appearance-none rounded-xl border border-[#D7E0EA] bg-white px-4 text-[13px] text-[#475569] outline-none"><option>Tất cả khóa học</option></select><Icon name="chevron" size={15} className="absolute right-3.5 top-3.5 rotate-90 text-[#94A3B8]" /></label>
-  </div>
-  <Card className="overflow-hidden">
-    <div className="grid grid-cols-[220px_1fr]">
-      <div className="flex min-h-[245px] items-center justify-center bg-gradient-to-br from-[#EAF3FC] to-[#F5F9FD]"><div className="flex h-20 w-20 items-center justify-center rounded-full bg-white text-[#9AB9D8] shadow-sm"><Icon name="book" size={32} /></div></div>
-      <div className="flex flex-col p-6">
-        <div className="flex items-start justify-between"><div><span className="rounded-full bg-[#EBF4FF] px-2.5 py-1 text-[10px] font-bold text-[#0B58A6]">[Trạng thái]</span><h3 className="mt-3 text-[18px] font-bold text-[#1E293B]">[Tên khóa học]</h3><p className="mt-1.5 text-[12px] text-[#64748B]">Giáo viên: [Tên giáo viên]</p></div></div>
-        <div className="mt-auto"><div className="mb-2 flex justify-between text-[11px]"><span className="font-medium text-[#64748B]">Tiến độ khóa học</span><span className="font-bold text-[#0B58A6]">0%</span></div><div className="h-2 overflow-hidden rounded-full bg-[#E8EEF4]"><div className="h-full w-0 bg-[#0B58A6]" /></div>
-        <div className="mt-5 flex justify-end"><Button onClick={onDetail}>Xem chi tiết khóa học <Icon name="arrow" size={16} /></Button></div></div>
-      </div>
+function CourseList({
+  courses,
+  loading,
+  search,
+  onSearchChange,
+  onSelectCourse,
+}: {
+  courses: StudentCourseItem[];
+  loading: boolean;
+  search: string;
+  onSearchChange: (v: string) => void;
+  onSelectCourse: (c: StudentCourseItem) => void;
+}) {
+  return <>
+    <div className="mb-4 flex gap-3">
+      <label className="relative block flex-1">
+        <Icon name="search" size={18} className="absolute left-3.5 top-3 text-[#94A3B8]" />
+        <input
+          value={search}
+          onChange={e => onSearchChange(e.target.value)}
+          placeholder="Tìm kiếm khóa học theo tên, giáo viên, level..."
+          className="h-11 w-full rounded-xl border border-[#D7E0EA] bg-white pl-10 pr-4 text-[13px] outline-none placeholder:text-[#94A3B8] focus:border-[#0B58A6]"
+        />
+      </label>
     </div>
-  </Card></>;
+    {loading ? (
+      <Card className="p-8 text-center text-[13px] text-[#64748B]">Đang tải danh sách khóa học...</Card>
+    ) : courses.length === 0 ? (
+      <Card className="p-8 text-center text-[13px] text-[#64748B]">Không tìm thấy khóa học nào phù hợp.</Card>
+    ) : (
+      <div className="space-y-4">
+        {courses.map(course => (
+          <Card key={course.id} className="overflow-hidden transition hover:border-[#0B58A6]/40 hover:shadow-sm">
+            <div className="grid grid-cols-[200px_1fr] max-sm:grid-cols-1">
+              <div className="flex min-h-[190px] items-center justify-center bg-gradient-to-br from-[#EAF3FC] to-[#F5F9FD]">
+                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white text-[#0B58A6] shadow-sm">
+                  <Icon name="book" size={28} />
+                </div>
+              </div>
+              <div className="flex flex-col p-6">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      {course.levelName && (
+                        <span className="rounded-full bg-[#EBF4FF] px-2.5 py-0.5 text-[11px] font-bold text-[#0B58A6]">
+                          {course.levelName}
+                        </span>
+                      )}
+                      <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                        Đang hoạt động
+                      </span>
+                    </div>
+                    <h3 className="mt-2.5 text-[17px] font-bold text-[#1E293B]">{course.title}</h3>
+                    <p className="mt-1 text-[12px] text-[#64748B]">
+                      Giáo viên: <strong className="font-semibold text-[#1E293B]">{course.teacherName}</strong>
+                    </p>
+                    <p className="mt-1.5 text-[12px] text-[#64748B] line-clamp-2">
+                      {course.description || 'Chương trình đào tạo tiếng Anh chuẩn EduConnect.'}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-auto pt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#F1F5F9]">
+                  <div className="flex items-center gap-3 text-[12px] text-[#64748B]">
+                    <span className="inline-flex items-center gap-1 font-medium text-[#475569]">
+                      <Icon name="file" size={13} className="text-[#0B58A6]" />{course.lessonCount} bài học
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-medium text-[#475569]">
+                      <Icon name="clock" size={13} className="text-[#0B58A6]" />{course.slotCount} khung giờ
+                    </span>
+                  </div>
+                  <Button onClick={() => onSelectCourse(course)}>
+                    Xem bài giảng &amp; bài tập <Icon name="arrow" size={15} />
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </Card>
+        ))}
+      </div>
+    )}
+  </>;
 }
 
-function CourseDetail({ setPage }: { setPage: (page: Page) => void }) {
-  const tabs = ['Bài học', 'Bài tập', 'Video xem lại (Record)', 'Báo cáo học tập'];
-  const [tab, setTab] = useState('Bài học');
-  return <div className="grid grid-cols-[minmax(0,1fr)_260px] gap-5">
-    <div>
-      <Card className="mb-4 flex h-13 items-end gap-1 rounded-xl px-3">{tabs.map(t => <button key={t} onClick={() => setTab(t)} className={`h-12 border-b-2 px-3 text-[12px] font-semibold ${tab === t ? 'border-[#0B58A6] text-[#0B58A6]' : 'border-transparent text-[#64748B]'}`}>{t}</button>)}</Card>
-      {tab === 'Bài học' ? <Card className="overflow-hidden">
-        <div className="flex h-14 items-center justify-between border-b border-[#EDF1F5] px-5"><div className="flex items-center gap-3"><Icon name="chevron" size={16} className="rotate-90 text-[#64748B]" /><span className="text-[14px] font-bold text-[#1E293B]">[Unit]</span></div><span className="text-[11px] text-[#94A3B8]">0 bài học</span></div>
-        <div className="p-4"><div className="rounded-xl border border-[#E2E8F0] p-4"><div className="flex items-start justify-between"><div className="flex gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EBF4FF] text-[#0B58A6]"><Icon name="play" size={17} /></span><div><h4 className="text-[13px] font-semibold text-[#1E293B]">[Lesson]</h4><span className="mt-1.5 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-[#64748B]">[Trạng thái]</span></div></div></div>
-          <div className="mt-5 flex flex-wrap gap-2"><Button variant="outline" className="h-9 text-[11px]"><Icon name="book" size={15} />Xem bài giảng trước giờ học</Button><Button className="h-9 text-[11px]"><Icon name="file" size={15} />Làm bài tập</Button><Button variant="outline" onClick={() => setPage('classroom')} className="h-9 text-[11px]"><Icon name="video" size={15} />Xem lại bài giảng sau học</Button></div>
-        </div></div>
-      </Card> : <Card className="flex min-h-72 flex-col items-center justify-center text-center"><div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-[#94A3B8]"><Icon name="file" /></div><h3 className="text-[13px] font-semibold text-[#334155]">[Chưa có dữ liệu]</h3><p className="mt-1 text-[11px] text-[#94A3B8]">Nội dung sẽ được hiển thị tại đây.</p></Card>}
-    </div>
-    <div className="space-y-4">
-      <Card className="p-5"><div className="mb-5 flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-amber-600"><Icon name="file" size={18} /></div><p className="text-[11px] font-medium text-[#64748B]">Điểm bài tập</p><p className="mt-1 text-[26px] font-bold text-[#1E293B]">--</p></Card>
-      <Card className="p-5"><div className="mb-5 flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-[#0B58A6]"><Icon name="grid" size={18} /></div><div className="flex items-end justify-between"><div><p className="text-[11px] font-medium text-[#64748B]">Tiến độ chung</p><p className="mt-1 text-[22px] font-bold text-[#1E293B]">0/0</p></div><span className="text-[11px] font-bold text-[#0B58A6]">0%</span></div><div className="mt-4 h-2 rounded-full bg-[#E8EEF4]" /></Card>
-    </div>
-  </div>;
-}
+function CourseDetail({ course, setPage }: { course: StudentCourseItem; setPage: (page: Page) => void }) {
+  const tabs = ['Bài học & Slide', 'Bài tập thực hành'];
+  const [tab, setTab] = useState('Bài học & Slide');
+  const [slideModal, setSlideModal] = useState<{ title: string; slides: EduSlide[] } | null>(null);
+  const [exerciseModal, setExerciseModal] = useState<{ title: string; exercises: EduExercise[] } | null>(null);
 
-function Classroom() {
-  const [panel, setPanel] = useState<'chat' | 'files'>('chat');
-  return <div className="-m-1 grid h-[calc(100vh-114px)] min-h-[610px] grid-cols-[minmax(0,1fr)_320px] overflow-hidden rounded-2xl border border-[#DCE4EC] bg-[#111827]">
-    <div className="flex min-w-0 flex-col">
-      <div className="flex h-14 shrink-0 items-center justify-between border-b border-white/10 px-5 text-white"><div><span className="text-[13px] font-semibold">[Tên khóa học - Buổi học]</span><span className="ml-3 rounded-full bg-emerald-500/15 px-2 py-1 text-[10px] font-semibold text-emerald-400">Đang kết nối</span></div><span className="text-[11px] text-slate-400">[Khung giờ]</span></div>
-      <div className="relative flex flex-1 items-center justify-center bg-[#172033]">
-        <div className="text-center text-slate-500"><div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-white/5"><Icon name="video" size={28} /></div><p className="text-[13px] font-medium">[Camera Giáo viên]</p></div>
-        <div className="absolute bottom-4 right-4 flex h-32 w-48 items-center justify-center rounded-xl border border-white/10 bg-[#202B3F] shadow-xl"><div className="text-center text-[10px] text-slate-400"><Icon name="user" size={24} className="mx-auto mb-2" />[Camera Học viên]</div></div>
+  // Group lessons by unit
+  const unitMap = new Map<string, StudentLessonItem[]>();
+  course.lessons.forEach(l => {
+    const list = unitMap.get(l.unitTitle) || [];
+    list.push(l);
+    unitMap.set(l.unitTitle, list);
+  });
+  const units = Array.from(unitMap.entries());
+
+  return <div className="space-y-5">
+    <Card className="flex h-13 items-end gap-2 rounded-xl px-4">
+      {tabs.map(t => (
+        <button
+          key={t}
+          onClick={() => setTab(t)}
+          className={`h-12 border-b-2 px-4 text-[13px] font-semibold transition ${
+            tab === t ? 'border-[#0B58A6] text-[#0B58A6]' : 'border-transparent text-[#64748B]'
+          }`}
+        >
+          {t}
+        </button>
+      ))}
+    </Card>
+
+    {tab === 'Bài học & Slide' ? (
+      <div className="space-y-4">
+        {units.length === 0 ? (
+          <Card className="p-10 text-center text-sm text-[#64748B]">
+            Khóa học này chưa có bài học.
+          </Card>
+        ) : (
+          units.map(([unitName, unitLessons]) => (
+            <Card key={unitName} className="overflow-hidden">
+              <div className="flex h-14 items-center justify-between border-b border-[#EDF1F5] bg-[#F8FAFC] px-5">
+                <div className="flex items-center gap-2">
+                  <Icon name="book" size={17} className="text-[#0B58A6]" />
+                  <span className="text-[14px] font-bold text-[#1E293B]">{unitName}</span>
+                </div>
+                <span className="text-[12px] font-medium text-[#64748B]">{unitLessons.length} bài học</span>
+              </div>
+              <div className="divide-y divide-[#F1F5F9] p-4">
+                {unitLessons.map(lesson => {
+                  const slides = safeParseJson<EduSlide[]>(lesson.slidesJson, []);
+                  const exercises = safeParseJson<EduExercise[]>(lesson.exercisesJson, []);
+                  return (
+                    <div key={lesson.id} className="flex flex-wrap items-center justify-between gap-4 py-3.5 first:pt-1 last:pb-1">
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EBF4FF] text-[#0B58A6]">
+                          <Icon name="play" size={17} />
+                        </span>
+                        <div>
+                          <h4 className="text-[13px] font-bold text-[#1E293B]">{lesson.title}</h4>
+                          <p className="mt-0.5 text-[11px] text-[#64748B]">
+                            {slides.length} trang slide · {exercises.length} bộ bài tập
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {slides.length > 0 && (
+                          <Button
+                            variant="outline"
+                            onClick={() => setSlideModal({ title: lesson.title, slides })}
+                            className="h-9 text-[11px]"
+                          >
+                            <Icon name="book" size={14} />Xem Slide ({slides.length})
+                          </Button>
+                        )}
+                        {exercises.length > 0 && (
+                          <Button
+                            onClick={() => setExerciseModal({ title: lesson.title, exercises })}
+                            className="h-9 text-[11px]"
+                          >
+                            <Icon name="file" size={14} />Làm bài tập ({exercises.length})
+                          </Button>
+                        )}
+                        <Button
+                          variant="outline"
+                          onClick={() => setPage('schedule')}
+                          className="h-9 text-[11px]"
+                        >
+                          <Icon name="calendar" size={14} />Đặt lịch học
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+          ))
+        )}
       </div>
-      <div className="flex h-[76px] shrink-0 items-center justify-center gap-3 border-t border-white/10 bg-[#111827]">
-        <button className="room-button"><Icon name="mic" size={19} /><span>Mic</span></button><button className="room-button"><Icon name="camera" size={19} /><span>Camera</span></button><button className="room-button px-4"><Icon name="paperclip" size={19} /><span>Chia sẻ file</span></button>
-        <span className="mx-1 flex h-10 items-center gap-2 rounded-lg bg-white/[0.06] px-3 text-[10px] font-semibold text-slate-300"><span className="h-2 w-2 rounded-full bg-red-500" />Record: --</span>
-        <Button variant="danger" className="h-11"><Icon name="logout" size={17} />Rời phòng</Button>
+    ) : (
+      <div className="space-y-4">
+        {course.lessons.map(lesson => {
+          const exercises = safeParseJson<EduExercise[]>(lesson.exercisesJson, []);
+          if (exercises.length === 0) return null;
+          return (
+            <Card key={lesson.id} className="p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <span className="text-[11px] font-semibold text-[#0B58A6]">{lesson.unitTitle}</span>
+                  <h4 className="mt-1 text-[14px] font-bold text-[#1E293B]">{lesson.title}</h4>
+                  <p className="mt-0.5 text-[11px] text-[#64748B]">
+                    {exercises.reduce((acc, ex) => acc + ex.questions.length, 0)} câu hỏi trắc nghiệm
+                  </p>
+                </div>
+                <Button onClick={() => setExerciseModal({ title: lesson.title, exercises })}>
+                  <Icon name="file" size={15} />Làm bài tập
+                </Button>
+              </div>
+            </Card>
+          );
+        })}
       </div>
-    </div>
-    <div className="flex flex-col bg-white">
-      <div className="grid h-14 shrink-0 grid-cols-2 border-b border-[#E2E8F0] px-3"><button onClick={() => setPanel('chat')} className={`border-b-2 text-[12px] font-semibold ${panel === 'chat' ? 'border-[#0B58A6] text-[#0B58A6]' : 'border-transparent text-[#64748B]'}`}>Chat</button><button onClick={() => setPanel('files')} className={`border-b-2 text-[12px] font-semibold ${panel === 'files' ? 'border-[#0B58A6] text-[#0B58A6]' : 'border-transparent text-[#64748B]'}`}>Chia sẻ tài liệu</button></div>
-      {panel === 'chat' ? <><div className="flex flex-1 flex-col items-center justify-center px-6 text-center"><div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-[#94A3B8]"><Icon name="message" /></div><p className="text-[12px] font-medium text-[#64748B]">Chưa có tin nhắn</p></div><div className="border-t border-[#E2E8F0] p-3"><div className="flex items-center gap-2 rounded-xl border border-[#D7E0EA] px-3"><input placeholder="Nhập tin nhắn..." className="h-11 min-w-0 flex-1 text-[12px] outline-none placeholder:text-[#94A3B8]" /><button className="text-[#0B58A6]"><Icon name="send" size={18} /></button></div></div></> :
-      <div className="flex-1 p-4"><div className="flex h-32 flex-col items-center justify-center rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] text-center"><Icon name="upload" size={23} className="mb-2 text-[#0B58A6]" /><p className="text-[11px] font-semibold text-[#475569]">Tải tài liệu lên</p><p className="mt-1 text-[10px] text-[#94A3B8]">Chọn hoặc kéo thả tệp</p></div><div className="mt-5 text-[12px] font-semibold text-[#334155]">Tài liệu đã chia sẻ</div><div className="mt-3 rounded-lg bg-[#F8FAFC] py-6 text-center text-[11px] text-[#94A3B8]">Chưa có tài liệu</div></div>}
-    </div>
+    )}
+
+    {slideModal && (
+      <EduConnectSlideViewer
+        courseOrLevelName={course.title}
+        lessonTitle={slideModal.title}
+        slides={slideModal.slides}
+        onClose={() => setSlideModal(null)}
+      />
+    )}
+
+    {exerciseModal && (
+      <EduConnectExerciseViewer
+        courseOrLevelName={course.title}
+        lessonTitle={exerciseModal.title}
+        exercises={exerciseModal.exercises}
+        onClose={() => setExerciseModal(null)}
+      />
+    )}
   </div>;
 }
 

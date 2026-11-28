@@ -180,6 +180,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
   const [schedDayFilter, setSchedDayFilter] = useState('')
   const [schedStatusFilter, setSchedStatusFilter] = useState('')
   const [schedViewMode, setSchedViewMode] = useState<'calendar' | 'table'>('calendar')
+  const [showCreateSchedule, setShowCreateSchedule] = useState(false)
   const [schedCourseId, setSchedCourseId] = useState('')
   const [schedStudentId, setSchedStudentId] = useState('')
   const [schedDay, setSchedDay] = useState('')
@@ -199,6 +200,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
   const [userError, setUserError] = useState('')
 
   // Course form state
+  const [showCreateCourse, setShowCreateCourse] = useState(false)
   const [courseTitle, setCourseTitle] = useState('')
   const [courseDesc, setCourseDesc] = useState('')
   const [courseLevelId, setCourseLevelId] = useState('')
@@ -213,14 +215,24 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
   const [recordUrl, setRecordUrl] = useState('')
   const [selectedCourse, setSelectedCourse] = useState<AdminCourseDetail | null>(null)
   const [loadingCourseDetail, setLoadingCourseDetail] = useState(false)
+  const [editingCourse, setEditingCourse] = useState<AdminCourse | null>(null)
+  const [editCourseTitle, setEditCourseTitle] = useState('')
+  const [editCourseDesc, setEditCourseDesc] = useState('')
+  const [editCourseTeacherId, setEditCourseTeacherId] = useState('')
+  const [editCourseLevelId, setEditCourseLevelId] = useState('')
+  const [editCourseSlots, setEditCourseSlots] = useState<{ key: string; id?: string; dayOfWeek: string; startTime: string; endTime: string; status?: ScheduleStatus }[]>([])
+  const [savingEditCourse, setSavingEditCourse] = useState(false)
+  const [editCourseError, setEditCourseError] = useState('')
   const [slidePreview, setSlidePreview] = useState<{ courseTitle: string; lessonTitle: string; slides: EduSlide[] } | null>(null)
   const [exercisePreview, setExercisePreview] = useState<{ courseTitle: string; lessonTitle: string; exercises: EduExercise[] } | null>(null)
   const [courseDetailTab, setCourseDetailTab] = useState<'lessons' | 'exercises'>('lessons')
 
   const dialog = useRef<HTMLDialogElement>(null)
   const courseDialog = useRef<HTMLDialogElement>(null)
+  const editCourseDialog = useRef<HTMLDialogElement>(null)
   useEffect(() => { if (modal) dialog.current?.showModal(); else dialog.current?.close() }, [modal])
   useEffect(() => { if (selectedCourse) courseDialog.current?.showModal(); else courseDialog.current?.close() }, [selectedCourse])
+  useEffect(() => { if (editingCourse) editCourseDialog.current?.showModal(); else editCourseDialog.current?.close() }, [editingCourse])
   useEffect(() => { if (notice) { const timer = setTimeout(() => setNotice(''), 6000); return () => clearTimeout(timer) } }, [notice])
 
   const loadAdminData = async () => {
@@ -380,6 +392,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
       setLectureUrl('')
       setAssignmentUrl('')
       setRecordUrl('')
+      setShowCreateCourse(false)
       setNotice(`Đã lưu khóa học "${created.title}" vào Supabase.`)
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Không tạo được khóa học.')
@@ -410,6 +423,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
       setSchedStart('')
       setSchedEnd('')
       setSchedNote('')
+      setShowCreateSchedule(false)
       setNotice(`Đã thêm khung giờ ${created.dayOfWeek} (${created.startTime} - ${created.endTime}) cho "${created.courseTitle}".`)
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Không thêm được khung giờ.')
@@ -448,6 +462,71 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
       setNotice(err instanceof Error ? err.message : 'Không tải được chi tiết khóa học.')
     } finally {
       setLoadingCourseDetail(false)
+    }
+  }
+
+  const normalizeDayLabel = (day: string) => {
+    const map: Record<string, string> = {
+      'Thứ 2': 'Thứ Hai',
+      'Thứ 3': 'Thứ Ba',
+      'Thứ 4': 'Thứ Tư',
+      'Thứ 5': 'Thứ Năm',
+      'Thứ 6': 'Thứ Sáu',
+      'Thứ 7': 'Thứ Bảy',
+    }
+    return map[day] || day
+  }
+
+  const openEditCourseModal = (course: AdminCourse) => {
+    setEditingCourse(course)
+    setEditCourseTitle(course.title)
+    setEditCourseDesc(course.description || '')
+    setEditCourseTeacherId(course.teacherId)
+    setEditCourseLevelId(course.levelId || '')
+    const courseSlots = schedules
+      .filter(s => s.courseId === course.id)
+      .map(s => ({
+        key: s.id,
+        id: s.id,
+        dayOfWeek: normalizeDayLabel(s.dayOfWeek),
+        startTime: s.startTime,
+        endTime: s.endTime,
+        status: s.status,
+      }))
+    setEditCourseSlots(courseSlots)
+    setEditCourseError('')
+  }
+
+  const handleUpdateCourse = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (!editingCourse) return
+    setSavingEditCourse(true)
+    setEditCourseError('')
+    try {
+      const updated = await apiRequest<AdminCourse>(`/admin/courses/${editingCourse.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          title: editCourseTitle,
+          description: editCourseDesc,
+          teacherId: editCourseTeacherId,
+          levelId: editCourseLevelId || null,
+          slots: editCourseSlots.map(s => ({
+            id: s.id || null,
+            dayOfWeek: s.dayOfWeek,
+            startTime: s.startTime,
+            endTime: s.endTime,
+          })),
+        }),
+      })
+      const refreshedSchedules = await apiRequest<AdminScheduleSlot[]>('/admin/schedules')
+      setCourses(prev => prev.map(c => (c.id === updated.id ? updated : c)))
+      setSchedules(refreshedSchedules)
+      setEditingCourse(null)
+      setNotice(`Đã cập nhật khóa học "${updated.title}".`)
+    } catch (err) {
+      setEditCourseError(err instanceof Error ? err.message : 'Không cập nhật được khóa học.')
+    } finally {
+      setSavingEditCourse(false)
     }
   }
 
@@ -513,9 +592,9 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
       <div className="mt-auto p-4"><div className="mb-5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 max-lg:hidden"><span className="mb-3 flex size-8 items-center justify-center rounded-lg bg-white text-[#0B58A6]"><Icon name="shield" size={19}/></span><p className="text-sm font-semibold">Không gian quản trị</p><p className="mt-1 text-[12px] leading-5 text-[#64748B]">Quản lý tập trung.<br/>Kết nối hành trình học tập.</p></div><div className="mb-3 border-t border-[#E2E8F0]"/><button className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-[#EF4444] hover:bg-red-50" onClick={() => onLogout && onLogout()}><Icon name="logout"/><span className="max-lg:hidden">Đăng xuất</span></button></div>
     </aside>
     <div className="ml-[248px] max-lg:ml-[80px]">
-      <header className="flex h-[88px] items-center justify-between border-b border-[#E2E8F0] bg-white px-9 max-md:px-5"><div className="flex items-center gap-2 text-sm text-[#64748B]"><span>Không gian quản trị</span><span className="px-2 text-slate-300">/</span><span className="font-medium text-[#1E293B]">{view === 'levels' ? 'Quản lý Level & Slide' : view === 'courses' ? 'Quản lý Khóa học' : view === 'schedules' ? 'Quản lý Thời gian biểu' : view === 'overview' ? 'Tổng quan' : `Quản lý ${role}`}</span></div><div className="flex items-center gap-6"><div className="relative"><button onClick={() => setNotifications(!notifications)} aria-label="Thông báo, 0 thông báo" aria-expanded={notifications} className="relative flex size-11 items-center justify-center text-[#64748B]"><Icon name="bell" size={22}/><span className="absolute right-0 top-0 rounded-full border-2 border-white bg-[#0B58A6] px-1 text-[12px] leading-4 text-white">0</span></button>{notifications && <div className="absolute right-0 top-14 z-30 w-64 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-lg"><p className="font-semibold">Thông báo</p><p className="mt-4 text-sm text-[#64748B]">Chưa có thông báo</p></div>}</div><div className="h-8 border-l border-[#E2E8F0]"/><div className="flex items-center gap-3"><div className="flex size-10 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#EBF4FF] text-sm font-bold text-[#0B58A6]">{(currentUser?.fullName || 'A').charAt(0).toUpperCase()}</div><div className="max-sm:hidden"><p className="text-sm font-semibold">{currentUser?.fullName || 'Admin EduConnect'}</p><p className="mt-1 text-[12px] text-[#64748B]">{currentUser?.email || 'Quản trị viên'}</p></div></div></div></header>
+      <header className="sticky top-0 z-20 flex h-[88px] items-center justify-between border-b border-[#E2E8F0] bg-white px-9 max-md:px-5"><div className="flex items-center gap-2 text-sm text-[#64748B]"><span>Không gian quản trị</span><span className="px-2 text-slate-300">/</span><span className="font-medium text-[#1E293B]">{view === 'levels' ? 'Quản lý Level & Slide' : view === 'courses' ? 'Quản lý Khóa học' : view === 'schedules' ? 'Quản lý Thời gian biểu' : view === 'overview' ? 'Tổng quan' : `Quản lý ${role}`}</span></div><div className="flex items-center gap-6"><div className="relative"><button onClick={() => setNotifications(!notifications)} aria-label="Thông báo, 0 thông báo" aria-expanded={notifications} className="relative flex size-11 items-center justify-center text-[#64748B]"><Icon name="bell" size={22}/><span className="absolute right-0 top-0 rounded-full border-2 border-white bg-[#0B58A6] px-1 text-[12px] leading-4 text-white">0</span></button>{notifications && <div className="absolute right-0 top-14 z-30 w-64 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-lg"><p className="font-semibold">Thông báo</p><p className="mt-4 text-sm text-[#64748B]">Chưa có thông báo</p></div>}</div><div className="h-8 border-l border-[#E2E8F0]"/><div className="flex items-center gap-3"><div className="flex size-10 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#EBF4FF] text-sm font-bold text-[#0B58A6]">{(currentUser?.fullName || 'A').charAt(0).toUpperCase()}</div><div className="max-sm:hidden"><p className="text-sm font-semibold">{currentUser?.fullName || 'Admin EduConnect'}</p><p className="mt-1 text-[12px] text-[#64748B]">{currentUser?.email || 'Quản trị viên'}</p></div></div></div></header>
       <main className="mx-auto max-w-[1600px] px-9 py-8 max-md:px-5">
-        <div className="mb-7 flex flex-wrap items-center justify-between gap-4"><div><div className="mb-2 flex items-center gap-2 text-[12px] font-semibold tracking-[1.6px] text-[#0B58A6]"><span className="h-1 w-5 rounded bg-[#0B58A6]"/>QUẢN TRỊ HỆ THỐNG</div><h1 className="text-[28px] font-bold tracking-[-0.8px]">{view === 'levels' ? 'Quản lý Level & Giáo trình Slide' : view === 'courses' ? 'Tạo khóa học mới' : view === 'schedules' ? 'Quản lý Thời gian biểu' : view === 'overview' ? 'Tổng quan hệ thống' : `Quản lý ${role}`}</h1><p className="mt-2 text-sm text-[#64748B]">{view === 'levels' ? 'Thiết kế Level học, soạn Slide bài giảng theo format riêng của EduConnect và bộ bài tập Pre-class / Post-class.' : view === 'courses' ? 'Thiết lập khóa học, chọn Level có sẵn giáo trình và phân công giáo viên.' : view === 'schedules' ? 'Điều phối toàn bộ khung giờ dạy cố định, theo dõi trạng thái đặt lịch và xử lý trùng lịch.' : view === 'overview' ? 'Thống kê tổng hợp toàn bộ tài khoản và khóa học trong hệ thống.' : `Theo dõi số liệu và quản lý danh sách tài khoản ${role.toLowerCase()}.`}</p></div><span className="flex items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] font-medium text-[#64748B]"><span className={`size-1.5 rounded-full ${loadError ? 'bg-red-500' : 'bg-[#10B981]'}`}/>{loadError ? 'Mất kết nối Backend' : 'Kết nối Supabase'}</span></div>
+        <div className="mb-7 flex flex-wrap items-center justify-between gap-4"><div><div className="mb-2 flex items-center gap-2 text-[12px] font-semibold tracking-[1.6px] text-[#0B58A6]"><span className="h-1 w-5 rounded bg-[#0B58A6]"/>QUẢN TRỊ HỆ THỐNG</div><h1 className="text-[28px] font-bold tracking-[-0.8px]">{view === 'levels' ? 'Quản lý Level & Giáo trình Slide' : view === 'courses' ? 'Quản lý Khóa học' : view === 'schedules' ? 'Quản lý Thời gian biểu' : view === 'overview' ? 'Tổng quan hệ thống' : `Quản lý ${role}`}</h1><p className="mt-2 text-sm text-[#64748B]">{view === 'levels' ? 'Thiết kế Level học, soạn Slide bài giảng theo format riêng của EduConnect và bộ bài tập Pre-class / Post-class.' : view === 'courses' ? 'Quản lý danh sách khóa học, giáo trình Level và phân công giáo viên.' : view === 'schedules' ? 'Điều phối toàn bộ khung giờ dạy cố định, theo dõi trạng thái đặt lịch và xử lý trùng lịch.' : view === 'overview' ? 'Thống kê tổng hợp toàn bộ tài khoản và khóa học trong hệ thống.' : `Theo dõi số liệu và quản lý danh sách tài khoản ${role.toLowerCase()}.`}</p></div><span className="flex items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] font-medium text-[#64748B]"><span className={`size-1.5 rounded-full ${loadError ? 'bg-red-500' : 'bg-[#10B981]'}`}/>{loadError ? 'Mất kết nối Backend' : 'Kết nối Supabase'}</span></div>
         {loadError && (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-5 py-3.5 text-sm text-red-700">
             <span>Không tải được dữ liệu từ Backend ({loadError}). Hãy chắc chắn Backend đang chạy ở cổng 8080.</span>
@@ -540,39 +619,44 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
             </div>
           </div>
 
-          <form onSubmit={handleCreateScheduleSlot} className="rounded-xl border border-[#E2E8F0] bg-white p-6">
-            <SectionTitle number="+" title="Thêm khung giờ cho khóa học" description="Chọn khóa học đã có để mở thêm khung giờ dạy cố định."/>
-            <div className="mt-5 grid grid-cols-5 gap-4 max-lg:grid-cols-2 max-sm:grid-cols-1">
-              <div className="col-span-2 max-lg:col-span-2 max-sm:col-span-1">
-                <Field label="Khóa học" required>
-                  <select required className={fieldClass} value={schedCourseId} onChange={e => setSchedCourseId(e.target.value)}>
-                    <option value="" disabled>Chọn khóa học</option>
-                    {courses.map(c => <option key={c.id} value={c.id}>{c.title} — {c.teacherName}</option>)}
+          {showCreateSchedule && (
+            <form onSubmit={handleCreateScheduleSlot} className="rounded-xl border border-[#E2E8F0] bg-white p-6">
+              <div className="flex items-start justify-between gap-4">
+                <SectionTitle number="+" title="Thêm khung giờ cho khóa học" description="Chọn khóa học đã có để mở thêm khung giờ dạy cố định."/>
+                <button type="button" onClick={() => setShowCreateSchedule(false)} className={secondary} title="Đóng"><Icon name="close" size={16}/>Đóng</button>
+              </div>
+              <div className="mt-5 grid grid-cols-5 gap-4 max-lg:grid-cols-2 max-sm:grid-cols-1">
+                <div className="col-span-2 max-lg:col-span-2 max-sm:col-span-1">
+                  <Field label="Khóa học" required>
+                    <select required className={fieldClass} value={schedCourseId} onChange={e => setSchedCourseId(e.target.value)}>
+                      <option value="" disabled>Chọn khóa học</option>
+                      {courses.map(c => <option key={c.id} value={c.id}>{c.title} — {c.teacherName}</option>)}
+                    </select>
+                  </Field>
+                </div>
+                <Field label="Ngày trong tuần" required>
+                  <select required className={fieldClass} value={schedDay} onChange={e => setSchedDay(e.target.value)}>
+                    <option value="" disabled>Chọn thứ</option>
+                    {DAYS_OF_WEEK.map(d => <option key={d} value={d}>{d}</option>)}
                   </select>
                 </Field>
+                <Field label="Giờ bắt đầu" required><input type="time" required className={fieldClass} value={schedStart} onChange={e => setSchedStart(e.target.value)}/></Field>
+                <Field label="Giờ kết thúc" required><input type="time" required min={schedStart || undefined} className={fieldClass} value={schedEnd} onChange={e => setSchedEnd(e.target.value)}/></Field>
               </div>
-              <Field label="Ngày trong tuần" required>
-                <select required className={fieldClass} value={schedDay} onChange={e => setSchedDay(e.target.value)}>
-                  <option value="" disabled>Chọn thứ</option>
-                  {DAYS_OF_WEEK.map(d => <option key={d} value={d}>{d}</option>)}
-                </select>
-              </Field>
-              <Field label="Giờ bắt đầu" required><input type="time" required className={fieldClass} value={schedStart} onChange={e => setSchedStart(e.target.value)}/></Field>
-              <Field label="Giờ kết thúc" required><input type="time" required min={schedStart || undefined} className={fieldClass} value={schedEnd} onChange={e => setSchedEnd(e.target.value)}/></Field>
-            </div>
-            <div className="mt-4 grid grid-cols-3 gap-4 max-md:grid-cols-1">
-              <Field label="Gán học viên (tùy chọn)">
-                <select className={fieldClass} value={schedStudentId} onChange={e => setSchedStudentId(e.target.value)}>
-                  <option value="">Để trống (Học viên tự đặt)</option>
-                  {students.map(st => <option key={st.id} value={st.id}>{st.fullName} ({st.email})</option>)}
-                </select>
-              </Field>
-              <div className="col-span-2 flex items-end gap-4 max-md:col-span-1 max-sm:flex-col max-sm:items-stretch">
-                <div className="flex-1"><Field label="Ghi chú (tùy chọn)"><input className={fieldClass} value={schedNote} onChange={e => setSchedNote(e.target.value)} placeholder="Ví dụ: Lịch cố định buổi tối"/></Field></div>
-                <button type="submit" disabled={savingSchedule || courses.length === 0} className={primary}><Icon name="plus" size={18}/>{savingSchedule ? 'Đang thêm...' : 'Thêm khung giờ'}</button>
+              <div className="mt-4 grid grid-cols-3 gap-4 max-md:grid-cols-1">
+                <Field label="Gán học viên (tùy chọn)">
+                  <select className={fieldClass} value={schedStudentId} onChange={e => setSchedStudentId(e.target.value)}>
+                    <option value="">Để trống (Học viên tự đặt)</option>
+                    {students.map(st => <option key={st.id} value={st.id}>{st.fullName} ({st.email})</option>)}
+                  </select>
+                </Field>
+                <div className="col-span-2 flex items-end gap-4 max-md:col-span-1 max-sm:flex-col max-sm:items-stretch">
+                  <div className="flex-1"><Field label="Ghi chú (tùy chọn)"><input className={fieldClass} value={schedNote} onChange={e => setSchedNote(e.target.value)} placeholder="Ví dụ: Lịch cố định buổi tối"/></Field></div>
+                  <button type="submit" disabled={savingSchedule || courses.length === 0} className={primary}><Icon name="plus" size={18}/>{savingSchedule ? 'Đang thêm...' : 'Thêm khung giờ'}</button>
+                </div>
               </div>
-            </div>
-          </form>
+            </form>
+          )}
 
           <section className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] px-6 py-4">
@@ -584,7 +668,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                   <button type="button" onClick={() => setSchedViewMode('table')} className={`rounded-md px-2.5 py-1 transition ${schedViewMode === 'table' ? 'bg-white text-[#0B58A6] shadow-2xs' : 'text-[#64748B]'}`}>Bảng</button>
                 </div>
               </div>
-              <div className="flex flex-wrap gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <select className="rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm" value={schedTeacherFilter} onChange={e => setSchedTeacherFilter(e.target.value)}>
                   <option value="">Tất cả giáo viên</option>
                   {teachers.map(t => <option key={t.id} value={t.id}>{t.fullName}</option>)}
@@ -604,6 +688,14 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                   <option value="COMPLETED">Hoàn thành</option>
                   <option value="CANCELLED">Đã hủy</option>
                 </select>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateSchedule(v => !v)}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#0B58A6] px-3.5 text-xs font-semibold text-white transition hover:bg-[#084783]"
+                >
+                  <Icon name={showCreateSchedule ? 'close' : 'plus'} size={15}/>
+                  {showCreateSchedule ? 'Đóng' : 'Thêm khung giờ'}
+                </button>
               </div>
             </div>
             {schedViewMode === 'calendar' ? (
@@ -766,6 +858,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
           </section>
           <div className="mt-5 flex items-center gap-2 text-[12px] text-[#64748B]"><Icon name="shield" size={15}/>Thông tin tài khoản được đồng bộ trực tiếp với Supabase PostgreSQL.</div>
         </> : <div className="space-y-6">
+          {showCreateCourse && (
           <form onSubmit={handleCreateCourse} className="space-y-6">
             <section className="rounded-xl border border-[#E2E8F0] bg-white p-6">
               <SectionTitle number="01" title="Thông tin khóa học" description="Thiết lập thông tin cơ bản và lịch học cố định."/>
@@ -871,19 +964,37 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
             </section>
             <div className="flex flex-wrap items-center justify-between gap-4">
               <span className="text-[12px] text-[#64748B]">Dữ liệu sẽ được lưu trực tiếp vào Supabase PostgreSQL</span>
-              <button className={primary} type="submit" disabled={savingCourse}><Icon name="check" size={18}/>{savingCourse ? 'Đang lưu...' : 'Lưu & Tạo khóa học'}</button>
+              <div className="flex items-center gap-3">
+                <button type="button" onClick={() => setShowCreateCourse(false)} className={secondary}>Đóng</button>
+                <button className={primary} type="submit" disabled={savingCourse}><Icon name="check" size={18}/>{savingCourse ? 'Đang lưu...' : 'Lưu & Tạo khóa học'}</button>
+              </div>
             </div>
           </form>
+          )}
 
-          {courses.length > 0 && (
-            <section className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <h2 className="text-base font-semibold text-[#1E293B]">Danh sách khóa học đã tạo</h2>
-                  <span className="rounded-md bg-[#EBF4FF] px-2.5 py-0.5 text-xs font-semibold text-[#0B58A6]">{courses.length}</span>
-                </div>
-                <span className="text-xs text-[#64748B]">Bấm vào thẻ để xem chi tiết khung giờ &amp; bài học</span>
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <h2 className="text-base font-semibold text-[#1E293B]">Danh sách khóa học đã tạo</h2>
+                <span className="rounded-md bg-[#EBF4FF] px-2.5 py-0.5 text-xs font-semibold text-[#0B58A6]">{courses.length}</span>
               </div>
+              <div className="flex items-center gap-3">
+                <span className="text-xs text-[#64748B] max-sm:hidden">Bấm vào thẻ để xem chi tiết khung giờ &amp; bài học</span>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateCourse(v => !v)}
+                  className={primary}
+                >
+                  <Icon name={showCreateCourse ? 'close' : 'plus'} size={17}/>
+                  {showCreateCourse ? 'Đóng tạo mới' : 'Tạo khóa học'}
+                </button>
+              </div>
+            </div>
+            {courses.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-[#CBD5E1] bg-white p-10 text-center text-sm text-[#64748B]">
+                Chưa có khóa học nào. Bấm nút <strong>+ Tạo khóa học</strong> để thêm khóa học đầu tiên.
+              </div>
+            ) : (
               <div className="grid grid-cols-3 gap-5 max-xl:grid-cols-2 max-md:grid-cols-1">
                 {courses.map(c => (
                   <article
@@ -928,16 +1039,27 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                             <Icon name="file" size={13} className="text-[#7955B4]"/>{c.lessonCount} bài học
                           </span>
                         </div>
-                        <span className="flex size-8 items-center justify-center rounded-lg border border-[#E2E8F0] text-[#0B58A6] transition group-hover:bg-[#EBF4FF]">
-                          <Icon name="eye" size={15}/>
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            title="Chỉnh sửa khóa học"
+                            aria-label={`Chỉnh sửa ${c.title}`}
+                            onClick={e => { e.stopPropagation(); openEditCourseModal(c) }}
+                            className="flex size-8 items-center justify-center rounded-lg border border-[#E2E8F0] text-[#0B58A6] transition hover:bg-[#EBF4FF]"
+                          >
+                            <Icon name="edit" size={15}/>
+                          </button>
+                          <span className="flex size-8 items-center justify-center rounded-lg border border-[#E2E8F0] text-[#0B58A6] transition group-hover:bg-[#EBF4FF]">
+                            <Icon name="eye" size={15}/>
+                          </span>
+                        </div>
                       </div>
                     </div>
                   </article>
                 ))}
               </div>
+            )}
             </section>
-          )}
         </div>}
         <footer className="mt-9 flex justify-between border-t border-[#E2E8F0] pt-5 text-[12px] text-[#64748B]"><span>EduConnect · Hệ thống quản lý học tập</span><span>Backend Spring Boot · Supabase PostgreSQL</span></footer>
       </main>
@@ -966,6 +1088,95 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
         </div>
         <div className="flex justify-end gap-3 border-t border-[#E2E8F0] bg-[#F8FAFC] px-6 py-4"><button type="button" className={secondary} onClick={() => setModal(false)}>Hủy</button><button type="submit" disabled={savingUser} className={primary}>{savingUser ? 'Đang lưu...' : editingUser ? 'Cập nhật tài khoản' : 'Lưu tài khoản'}</button></div>
       </form>
+    </dialog>
+    <dialog ref={editCourseDialog} onCancel={() => setEditingCourse(null)} onClick={e => { if (e.target === editCourseDialog.current) setEditingCourse(null) }} className="fixed inset-0 m-auto max-h-[90vh] w-[680px] max-w-[calc(100%-32px)] overflow-y-auto rounded-2xl border border-[#E2E8F0] bg-white p-0 text-[#1E293B] shadow-2xl backdrop:bg-[#152b46]/40">
+      {editingCourse && (
+        <form onSubmit={handleUpdateCourse}>
+          <div className="flex items-start justify-between border-b border-[#E2E8F0] p-6">
+            <div>
+              <h2 className="text-xl font-bold">Chỉnh sửa khóa học</h2>
+              <p className="mt-1 text-sm text-[#64748B]">Cập nhật thông tin, level, giáo viên phụ trách và khung giờ học cố định.</p>
+            </div>
+            <button type="button" className="flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-slate-50" onClick={() => setEditingCourse(null)} aria-label="Đóng biểu mẫu"><Icon name="close"/></button>
+          </div>
+          <div className="space-y-4 p-6">
+            <Field label="Tên khóa học" required>
+              <input required value={editCourseTitle} onChange={e => setEditCourseTitle(e.target.value)} className={fieldClass} placeholder="Nhập tên khóa học" autoFocus/>
+            </Field>
+            <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
+              <Field label="Level khóa học">
+                <select className={fieldClass} value={editCourseLevelId} onChange={e => setEditCourseLevelId(e.target.value)}>
+                  <option value="">Giữ nguyên / Không chọn</option>
+                  {levels.map(l => <option key={l.id} value={l.id}>{l.name}{l.targetRange ? ` — ${l.targetRange}` : ''}</option>)}
+                </select>
+              </Field>
+              <Field label="Giáo viên phụ trách" required>
+                <select required className={fieldClass} value={editCourseTeacherId} onChange={e => setEditCourseTeacherId(e.target.value)}>
+                  {teachers.map(u => <option key={u.id} value={u.id}>{u.fullName} ({u.email})</option>)}
+                </select>
+              </Field>
+            </div>
+            <Field label="Mô tả khóa học">
+              <textarea value={editCourseDesc} onChange={e => setEditCourseDesc(e.target.value)} className={fieldClass} rows={3} placeholder="Nhập mô tả khóa học..."/>
+            </Field>
+            <div className="border-t border-[#E2E8F0] pt-4">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="flex items-center gap-2 text-sm font-semibold text-[#1E293B]"><Icon name="clock" size={17}/>Khung giờ học cố định ({editCourseSlots.length})</h3>
+                <button
+                  type="button"
+                  onClick={() => setEditCourseSlots(prev => [...prev, { key: `new-${Date.now()}-${prev.length}`, dayOfWeek: '', startTime: '', endTime: '' }])}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#EBF4FF] px-3 py-1.5 text-xs font-semibold text-[#0B58A6] hover:bg-blue-100"
+                >
+                  <Icon name="plus" size={14}/>Thêm khung giờ
+                </button>
+              </div>
+              {editCourseSlots.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-4 py-3 text-xs text-[#64748B]">Khóa học chưa có khung giờ nào. Bấm "Thêm khung giờ" để thêm lịch học.</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {editCourseSlots.map((slot, idx) => {
+                    const lockedDelete = slot.status === 'BOOKED' || slot.status === 'COMPLETED'
+                    return (
+                      <div key={slot.key} className="grid grid-cols-[1fr_1fr_1fr_auto] items-end gap-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 max-sm:grid-cols-2">
+                        <Field label="Ngày trong tuần">
+                          <select required className={fieldClass} value={slot.dayOfWeek} onChange={e => setEditCourseSlots(prev => prev.map((s, i) => i === idx ? { ...s, dayOfWeek: e.target.value } : s))}>
+                            <option value="" disabled>Chọn thứ</option>
+                            {DAYS_OF_WEEK.map(d => <option key={d} value={d}>{d}</option>)}
+                          </select>
+                        </Field>
+                        <Field label="Giờ bắt đầu">
+                          <input type="time" required className={fieldClass} value={slot.startTime} onChange={e => setEditCourseSlots(prev => prev.map((s, i) => i === idx ? { ...s, startTime: e.target.value } : s))}/>
+                        </Field>
+                        <Field label="Giờ kết thúc">
+                          <input type="time" required min={slot.startTime || undefined} className={fieldClass} value={slot.endTime} onChange={e => setEditCourseSlots(prev => prev.map((s, i) => i === idx ? { ...s, endTime: e.target.value } : s))}/>
+                        </Field>
+                        <div className="flex items-center gap-1.5 pb-0.5">
+                          {slot.status && <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${SCHEDULE_STATUS_CLASS[slot.status]}`}>{SCHEDULE_STATUS_LABEL[slot.status]}</span>}
+                          <button
+                            type="button"
+                            disabled={lockedDelete}
+                            title={lockedDelete ? 'Không thể xóa lịch đã có học viên đặt' : 'Xóa khung giờ'}
+                            onClick={() => setEditCourseSlots(prev => prev.filter((_, i) => i !== idx))}
+                            className="flex size-10 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-35"
+                            aria-label={`Xóa khung giờ ${idx + 1}`}
+                          >
+                            <Icon name="trash" size={15}/>
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+            {editCourseError && <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">{editCourseError}</div>}
+          </div>
+          <div className="flex justify-end gap-3 border-t border-[#E2E8F0] bg-[#F8FAFC] px-6 py-4">
+            <button type="button" className={secondary} onClick={() => setEditingCourse(null)}>Hủy</button>
+            <button type="submit" disabled={savingEditCourse} className={primary}>{savingEditCourse ? 'Đang lưu...' : 'Lưu thay đổi'}</button>
+          </div>
+        </form>
+      )}
     </dialog>
     <dialog ref={courseDialog} onCancel={() => setSelectedCourse(null)} onClick={e => { if (e.target === courseDialog.current) setSelectedCourse(null) }} className="fixed inset-0 m-auto max-h-[90vh] w-[720px] max-w-[calc(100%-32px)] overflow-y-auto rounded-2xl border border-[#E2E8F0] bg-white p-0 text-[#1E293B] shadow-2xl backdrop:bg-[#152b46]/40">
       {selectedCourse && (

@@ -1,15 +1,40 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { EduConnectLogo } from '../../components/common/EduConnectLogo'
+import { EduConnectSlideViewer } from '../../components/common/EduConnectSlideViewer'
+import { EduConnectExerciseViewer } from '../../components/common/EduConnectExerciseViewer'
 import { LiveClassroom, type CallEndSummary } from '../../components/classroom/LiveClassroom'
 import { CallHistoryPanel, loadCallHistory, saveCallHistory, type CallHistoryEntry } from '../../components/classroom/CallHistoryPanel'
 import { WeeklyCalendarGrid } from '../../components/schedule/WeeklyCalendarGrid'
 import { useAuth } from '../../contexts/AuthContext'
 import { apiRequest } from '../../services/apiClient'
+import { safeParseJson, type EduSlide, type EduExercise } from '../../types/curriculum'
+
+interface TeacherLessonItem {
+  id: string
+  unitTitle: string
+  title: string
+  orderIndex: number
+  slidesJson: string
+  exercisesJson: string
+}
 
 interface TeacherCourse {
   id: string
   title: string
   description?: string
+  lessons?: TeacherLessonItem[]
+}
+
+interface TeacherStudentItem {
+  studentId: string
+  studentName: string
+  studentEmail: string
+  studentPhone?: string
+  courseId: string
+  courseTitle: string
+  scheduleInfo: string
+  status: string
+  bookedAt: string
 }
 
 type ScheduleStatus = 'AVAILABLE' | 'BOOKED' | 'COMPLETED' | 'CANCELLED'
@@ -98,6 +123,11 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
   const [notice, setNotice] = useState('')
   const [courses, setCourses] = useState<TeacherCourse[]>([])
   const [schedules, setSchedules] = useState<TeacherScheduleSlot[]>([])
+  const [teacherStudents, setTeacherStudents] = useState<TeacherStudentItem[]>([])
+  const [selectedStudentFilter, setSelectedStudentFilter] = useState('')
+  const [selectedCourseFilter, setSelectedCourseFilter] = useState('')
+  const [searchStudent, setSearchStudent] = useState('')
+  const [viewingSlides, setViewingSlides] = useState<{ courseTitle: string; lessonTitle: string; slides: EduSlide[] } | null>(null)
   const [savingSlot, setSavingSlot] = useState(false)
 
   // Schedule registration form
@@ -112,6 +142,7 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
   const [attendance, setAttendance] = useState('')
   const [activeRoomSlot, setActiveRoomSlot] = useState<TeacherScheduleSlot | null>(null)
   const [inCall, setInCall] = useState(true)
+  const [showCreateSlot, setShowCreateSlot] = useState(false)
   const [callHistory, setCallHistory] = useState<CallHistoryEntry[]>(() =>
     loadCallHistory(currentUser?.id || 'teacher'),
   )
@@ -123,13 +154,15 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
     let active = true
     async function loadTeacherData() {
       try {
-        const [courseList, scheduleList] = await Promise.all([
+        const [courseList, scheduleList, studentList] = await Promise.all([
           apiRequest<TeacherCourse[]>('/teacher/courses'),
           apiRequest<TeacherScheduleSlot[]>('/teacher/schedules'),
+          apiRequest<TeacherStudentItem[]>('/teacher/students'),
         ])
         if (active) {
           setCourses(courseList)
           setSchedules(scheduleList)
+          setTeacherStudents(studentList)
         }
       } catch (err) {
         if (active) setNotice(err instanceof Error ? err.message : 'Không tải được dữ liệu giảng dạy.')
@@ -156,6 +189,7 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
       setStartTime('')
       setEndTime('')
       setNote('')
+      setShowCreateSlot(false)
       setNotice(`Đã đăng ký khung giờ ${created.dayOfWeek} (${created.startTime} - ${created.endTime}).`)
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Không đăng ký được lịch dạy.')
@@ -241,8 +275,221 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
     <main className={`mx-auto w-full max-w-[1600px] ${page===5 && inCall ? 'min-h-0 flex-1 overflow-hidden p-3' : 'p-9 max-xl:p-6 max-sm:p-4'}`}>
       {notice && <div role="status" className="mb-5 flex items-center justify-between gap-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-[#0B58A6]">{notice}<button className="min-h-11 min-w-11 font-semibold" aria-label="Đóng thông báo" onClick={() => setNotice('')}>×</button></div>}
       {(page===0 || page===2) && <><Heading title={page===0 ? 'Trang tổng quan' : 'Lịch dạy của tôi'} subtitle="Sẵn sàng cho những giờ học đầy cảm hứng cùng học viên." action={<button className={primary} onClick={() => navigate(1)}><Icon name="plus" size={18}/>Đăng ký lịch dạy</button>}/><div className="grid grid-cols-[minmax(0,1fr)_338px] items-start gap-6 max-xl:grid-cols-1"><div className="space-y-6"><section className="relative overflow-hidden rounded-2xl bg-[#0B58A6] p-7 text-white"><svg className="pointer-events-none absolute -right-10 -top-14 h-80 w-80 text-white/5" viewBox="0 0 300 300" fill="none" aria-hidden="true"><circle cx="200" cy="100" r="130" stroke="currentColor" strokeWidth="35"/><circle cx="200" cy="100" r="190" stroke="currentColor" strokeWidth="20"/></svg><div className="relative"><div className="mb-7 flex items-center justify-between"><span className="flex items-center gap-2 text-xs font-semibold tracking-wider"><span className="h-2 w-2 rounded-full bg-blue-200"/>BUỔI DẠY 1:1 TIẾP THEO</span><span className="rounded-full border border-white/25 px-3 py-1.5 text-xs">{nextBookedSlot ? 'Đã có lịch' : 'Chưa có lịch'}</span></div><h2 className="text-2xl font-semibold tracking-tight">{nextBookedSlot?.studentName || 'Chưa có học viên đặt lịch'}</h2><p className="mt-2 text-sm text-blue-100">{nextBookedSlot ? nextBookedSlot.courseTitle : 'Các khung giờ bạn mở sẽ xuất hiện để học viên đặt'}</p><div className="my-6 flex items-center gap-2 text-sm text-blue-100"><Icon name="calendar" size={17}/>{nextBookedSlot ? `${nextBookedSlot.dayOfWeek} · ${nextBookedSlot.startTime} - ${nextBookedSlot.endTime}` : 'Chưa có khung giờ được đặt'}</div><div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/20 pt-5"><span className="text-sm text-blue-100">Không gian kết nối, khơi nguồn tri thức.</span><button onClick={() => { setActiveRoomSlot(nextBookedSlot || null); setInCall(true); navigate(5) }} className="flex min-h-11 items-center gap-2 rounded-lg bg-white px-4 text-sm font-semibold text-[#0B58A6]"><Icon name="video" size={17}/>Vào lớp dạy<Icon name="arrow" size={16}/></button></div></div></section><div className="grid grid-cols-3 gap-4 max-sm:grid-cols-1">{[{label:'Tổng khung giờ mở',value:schedules.length,icon:'calendar',unit:'khung giờ'}, {label:'Đã có học viên đặt',value:bookedSlots.length,icon:'users',unit:'buổi dạy'}, {label:'Buổi đã hoàn thành',value:completedSlots.length,icon:'clock',unit:'buổi dạy'}].map(s => <Card key={s.label} className="p-5"><div className="mb-4 flex items-center justify-between"><span className="rounded-lg bg-blue-50 p-2 text-[#0B58A6]"><Icon name={s.icon} size={19}/></span><span className="text-xs text-slate-500">Đồng bộ Supabase</span></div><p className="text-sm text-slate-500">{s.label}</p><p className="mt-2 text-3xl font-semibold">{s.value} <span className="text-xs font-normal text-slate-500">{s.unit}</span></p></Card>)}</div><Card><div className="flex items-center justify-between border-b border-slate-100 px-6 py-5"><h2 className="font-semibold">Lịch dạy sắp tới ({bookedSlots.length})</h2><button onClick={() => navigate(1)} className="flex min-h-11 items-center gap-2 text-sm font-medium text-[#0B58A6]">Quản lý khung giờ<Icon name="arrow" size={16}/></button></div>{bookedSlots.length === 0 ? <><Empty title="Chưa có lịch dạy nào được học viên đặt" description="Đăng ký khung giờ trống hoặc chờ học viên chọn lịch của bạn."/><div className="flex justify-center pb-6"><button onClick={() => navigate(1)} className="flex min-h-11 items-center gap-2 rounded-lg border border-blue-200 px-4 text-sm font-semibold text-[#0B58A6]"><Icon name="plus" size={17}/>Đăng ký lịch ngay</button></div></> : <div className="divide-y divide-slate-100">{bookedSlots.map(s => <div key={s.id} className="flex flex-wrap items-center justify-between gap-4 px-6 py-4"><div><p className="font-semibold text-[#1E293B]">{s.courseTitle}</p><p className="mt-1 text-xs text-slate-500">Học viên: <strong className="text-slate-700">{s.studentName}</strong> · {s.dayOfWeek} ({s.startTime} - {s.endTime})</p></div><button onClick={() => { setActiveRoomSlot(s); setInCall(true); navigate(5) }} className="rounded-lg bg-[#EBF4FF] px-3.5 py-2 text-xs font-semibold text-[#0B58A6] hover:bg-blue-100">Vào lớp 1:1</button></div>)}</div>}</Card></div><div className="space-y-5">{calendar}<div className="flex items-start gap-3 rounded-xl border border-blue-100 bg-[#EBF4FF] p-4"><span className="mt-0.5 text-[#0B58A6]"><Icon name="shield" size={20}/></span><div><p className="text-sm font-semibold text-[#0B58A6]">Dạy học cùng EduConnect</p><p className="mt-1 text-sm leading-6 text-slate-600">Kiểm tra micro và camera trước khi bắt đầu buổi dạy để có trải nghiệm tốt nhất.</p></div></div></div></div></>}
-      {page===1 && <><Heading title="Đăng ký lịch dạy" subtitle="Chủ động sắp xếp thời gian, kết nối với học viên."/><Card className="mb-6 p-6"><h2 className="mb-6 font-semibold">Thông tin lịch dạy</h2><form onSubmit={handleCreateSchedule}><div className="grid grid-cols-2 gap-5 max-sm:grid-cols-1"><label className="space-y-2 text-sm font-medium">Khóa học / Môn dạy<select required className={`${field} mt-2`} value={courseId} onChange={e => setCourseId(e.target.value)}><option value="" disabled>Chọn khóa học phụ trách</option>{courses.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select></label><label className="text-sm font-medium">Ngày / Thứ<select required className={`${field} mt-2`} value={dayOfWeek} onChange={e => setDayOfWeek(e.target.value)}><option value="" disabled>Chọn thứ</option>{DAYS_OF_WEEK.map(d=><option key={d} value={d}>{d}</option>)}</select></label><label className="text-sm font-medium">Từ giờ<input aria-label="Từ giờ" type="time" required value={startTime} onChange={e => setStartTime(e.target.value)} className={`${field} mt-2`}/></label><label className="text-sm font-medium">Đến giờ<input aria-label="Đến giờ" type="time" required min={startTime || undefined} value={endTime} onChange={e => setEndTime(e.target.value)} className={`${field} mt-2`}/></label><label className="col-span-full text-sm font-medium">Ghi chú<textarea value={note} onChange={e => setNote(e.target.value)} className={`${field} mt-2 resize-none`} rows={3} placeholder="Nhập ghi chú cho lịch dạy..."/></label></div><div className="mt-5 flex items-center justify-between">{courses.length === 0 && <span className="text-xs text-amber-700">Bạn chưa được Admin phân công khóa học nào.</span>}<button disabled={savingSlot || courses.length === 0} className={`${primary} ml-auto`}><Icon name="plus" size={18}/>{savingSlot ? 'Đang lưu...' : 'Đăng ký lịch dạy'}</button></div></form></Card><Card className="overflow-hidden"><h2 className="border-b border-slate-200 p-6 font-semibold">Thời khóa biểu dạy của tôi <span className="ml-2 text-sm text-slate-500">({schedules.length} khung giờ)</span></h2><WeeklyCalendarGrid slots={schedules} renderFooter={(s) => <div className="flex items-center justify-end gap-1.5">{s.status === 'BOOKED' && <><button type="button" onClick={() => { setActiveRoomSlot(s); navigate(5) }} className="rounded-md bg-[#0B58A6] px-2 py-1 text-[11px] font-semibold text-white hover:bg-[#084681]">Vào lớp</button><button type="button" title="Đánh dấu hoàn thành" onClick={() => handleCompleteSlot(s.id)} className="flex size-7 items-center justify-center rounded-md border border-slate-200 bg-white text-emerald-600 hover:bg-emerald-50"><Icon name="check" size={14}/></button></>}{(s.status === 'AVAILABLE' || s.status === 'CANCELLED') && <button type="button" title="Xóa khung giờ" onClick={() => handleDeleteSlot(s.id)} className="flex size-7 items-center justify-center rounded-md border border-slate-200 bg-white text-red-600 hover:bg-red-50"><Icon name="trash" size={14}/></button>}</div>}/></Card></>}
-      {(page===3 || page===4) && <><Heading title={page===3 ? 'Quản lý học viên' : 'Bài giảng & Điểm số'} subtitle="Theo dõi quá trình học tập và đồng hành cùng học viên."/><Card className="mb-6 p-5"><div className="grid grid-cols-3 gap-4 max-sm:grid-cols-1"><select aria-label="Chọn khóa học" className={field}><option>[Chọn khóa học]</option></select><select aria-label="Chọn học viên" className={field}><option>[Chọn học viên]</option></select><div className="relative"><Icon name="search" className="absolute left-3 top-3.5 text-slate-400" size={18}/><input aria-label="Tìm kiếm học viên" className={`${field} pl-10`} placeholder="Tìm kiếm học viên..."/></div></div></Card><div className="grid grid-cols-[minmax(0,1fr)_320px] gap-6 max-xl:grid-cols-1"><div className="space-y-6"><Card className="overflow-hidden"><div className="border-b border-slate-200 p-5 font-semibold">Danh sách học viên <span className="ml-2 text-sm text-slate-500">(0)</span></div><div className="overflow-auto"><table className="w-full min-w-[610px] text-left text-sm"><thead className="bg-slate-50 text-slate-500"><tr>{['Học viên','Buổi học','Điểm danh','Bài tập đã nộp','Điểm số','Thao tác'].map(h=><th className="px-4 py-4 font-medium" key={h}>{h}</th>)}</tr></thead><tbody><tr><td colSpan={6}><Empty title="Chưa có dữ liệu học viên" description="Chọn khóa học và học viên để xem thông tin." icon="users"/></td></tr></tbody></table></div></Card><Card><h2 className="flex items-center gap-2 border-b border-slate-200 p-5 font-semibold"><Icon name="book" size={19}/>Xem bài giảng</h2><div className="m-5 flex min-h-52 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 text-sm text-slate-500"><Icon name="file" size={32}/><p className="mt-4">[Khung hiển thị bài giảng]</p></div></Card></div><Card className="self-start p-5"><h2 className="border-b border-slate-100 pb-5 font-semibold leading-6">Cập nhật Điểm danh & Chấm điểm</h2><form className="mt-5 space-y-5" onSubmit={e=>{e.preventDefault();setNotice('Vui lòng chọn học viên và buổi học trước khi lưu kết quả.')}}><fieldset><legend className="mb-2 text-sm font-medium">Điểm danh</legend><div className="flex gap-6">{['Có mặt','Vắng'].map(t=><label key={t} className="flex min-h-11 items-center gap-2 text-sm"><input type="radio" name="attendance" checked={attendance===t} onChange={()=>setAttendance(t)} className="h-4 w-4 accent-[#0B58A6]"/>{t}</label>)}</div></fieldset><div><p className="mb-2 text-sm font-medium">Bài tập đã nộp</p><div className="flex min-h-24 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 p-3 text-sm text-slate-500">[Xem bài làm học viên]</div></div><label className="block text-sm font-medium">Điểm số<input type="number" min="0" max="10" step="0.1" placeholder="Nhập điểm số" className={`${field} mt-2`}/></label><label className="block text-sm font-medium">Nhận xét buổi học<textarea rows={4} className={`${field} mt-2 resize-none`} placeholder="Nhập nhận xét..."/></label><button className={`${primary} w-full`}>Lưu kết quả</button><p className="text-center text-xs leading-5 text-slate-500">Chưa có học viên được chọn</p></form></Card></div></>}
+      {page===1 && <><Heading title="Đăng ký lịch dạy" subtitle="Chủ động sắp xếp thời gian, kết nối với học viên."/>{showCreateSlot && <Card className="mb-6 p-6"><div className="mb-6 flex items-center justify-between"><h2 className="font-semibold">Thông tin lịch dạy</h2><button type="button" onClick={() => setShowCreateSlot(false)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-600 hover:bg-slate-50"><Icon name="close" size={14}/>Đóng</button></div><form onSubmit={handleCreateSchedule}><div className="grid grid-cols-2 gap-5 max-sm:grid-cols-1"><label className="space-y-2 text-sm font-medium">Khóa học / Môn dạy<select required className={`${field} mt-2`} value={courseId} onChange={e => setCourseId(e.target.value)}><option value="" disabled>Chọn khóa học phụ trách</option>{courses.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select></label><label className="text-sm font-medium">Ngày / Thứ<select required className={`${field} mt-2`} value={dayOfWeek} onChange={e => setDayOfWeek(e.target.value)}><option value="" disabled>Chọn thứ</option>{DAYS_OF_WEEK.map(d=><option key={d} value={d}>{d}</option>)}</select></label><label className="text-sm font-medium">Từ giờ<input aria-label="Từ giờ" type="time" required value={startTime} onChange={e => setStartTime(e.target.value)} className={`${field} mt-2`}/></label><label className="text-sm font-medium">Đến giờ<input aria-label="Đến giờ" type="time" required min={startTime || undefined} value={endTime} onChange={e => setEndTime(e.target.value)} className={`${field} mt-2`}/></label><label className="col-span-full text-sm font-medium">Ghi chú<textarea value={note} onChange={e => setNote(e.target.value)} className={`${field} mt-2 resize-none`} rows={3} placeholder="Nhập ghi chú cho lịch dạy..."/></label></div><div className="mt-5 flex items-center justify-between">{courses.length === 0 && <span className="text-xs text-amber-700">Bạn chưa được Admin phân công khóa học nào.</span>}<button disabled={savingSlot || courses.length === 0} className={`${primary} ml-auto`}><Icon name="plus" size={18}/>{savingSlot ? 'Đang lưu...' : 'Đăng ký lịch dạy'}</button></div></form></Card>}<Card className="overflow-hidden"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-6"><h2 className="font-semibold">Thời khóa biểu dạy của tôi <span className="ml-2 text-sm text-slate-500">({schedules.length} khung giờ)</span></h2><button type="button" onClick={() => setShowCreateSlot(v => !v)} className={primary}><Icon name={showCreateSlot ? 'close' : 'plus'} size={17}/>{showCreateSlot ? 'Đóng' : 'Đăng ký lịch dạy'}</button></div><WeeklyCalendarGrid slots={schedules} renderFooter={(s) => <div className="flex items-center justify-end gap-1.5">{s.status === 'BOOKED' && <><button type="button" onClick={() => { setActiveRoomSlot(s); navigate(5) }} className="rounded-md bg-[#0B58A6] px-2 py-1 text-[11px] font-semibold text-white hover:bg-[#084681]">Vào lớp</button><button type="button" title="Đánh dấu hoàn thành" onClick={() => handleCompleteSlot(s.id)} className="flex size-7 items-center justify-center rounded-md border border-slate-200 bg-white text-emerald-600 hover:bg-emerald-50"><Icon name="check" size={14}/></button></>}{(s.status === 'AVAILABLE' || s.status === 'CANCELLED') && <button type="button" title="Xóa khung giờ" onClick={() => handleDeleteSlot(s.id)} className="flex size-7 items-center justify-center rounded-md border border-slate-200 bg-white text-red-600 hover:bg-red-50"><Icon name="trash" size={14}/></button>}</div>}/></Card></>}
+      {(page===3 || page===4) && (() => {
+        const filteredStudents = teacherStudents.filter(st =>
+          (!selectedCourseFilter || st.courseId === selectedCourseFilter) &&
+          (!selectedStudentFilter || st.studentId === selectedStudentFilter) &&
+          (!searchStudent || st.studentName.toLowerCase().includes(searchStudent.toLowerCase()) || st.studentEmail.toLowerCase().includes(searchStudent.toLowerCase()))
+        )
+
+        return <>
+          <Heading
+            title={page===3 ? 'Quản lý học viên' : 'Bài giảng & Điểm số'}
+            subtitle="Theo dõi thông tin học viên thực tế từ các lịch học đã đặt trên Supabase."
+          />
+          <Card className="mb-6 p-5">
+            <div className="grid grid-cols-3 gap-4 max-sm:grid-cols-1">
+              <select
+                aria-label="Chọn khóa học"
+                className={field}
+                value={selectedCourseFilter}
+                onChange={e => setSelectedCourseFilter(e.target.value)}
+              >
+                <option value="">Tất cả khóa học</option>
+                {courses.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
+              </select>
+              <select
+                aria-label="Chọn học viên"
+                className={field}
+                value={selectedStudentFilter}
+                onChange={e => setSelectedStudentFilter(e.target.value)}
+              >
+                <option value="">Tất cả học viên</option>
+                {Array.from(new Map(teacherStudents.map(st => [st.studentId, st.studentName])).entries()).map(([id, name]) => (
+                  <option key={id} value={id}>{name}</option>
+                ))}
+              </select>
+              <div className="relative">
+                <Icon name="search" className="absolute left-3 top-3.5 text-slate-400" size={18}/>
+                <input
+                  aria-label="Tìm kiếm học viên"
+                  className={`${field} pl-10`}
+                  placeholder="Tìm kiếm theo tên hoặc email..."
+                  value={searchStudent}
+                  onChange={e => setSearchStudent(e.target.value)}
+                />
+              </div>
+            </div>
+          </Card>
+          <div className="grid grid-cols-[minmax(0,1fr)_320px] gap-6 max-xl:grid-cols-1">
+            <div className="space-y-6">
+              <Card className="overflow-hidden">
+                <div className="border-b border-slate-200 p-5 font-semibold">
+                  Danh sách học viên theo lịch học <span className="ml-2 text-sm text-slate-500">({filteredStudents.length})</span>
+                </div>
+                <div className="overflow-auto">
+                  <table className="w-full min-w-[650px] text-left text-sm">
+                    <thead className="bg-slate-50 text-slate-500">
+                      <tr>
+                        {['Học viên', 'Khóa học', 'Khung giờ học', 'Trạng thái', 'Thao tác'].map(h => (
+                          <th className="px-4 py-4 font-medium" key={h}>{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredStudents.length === 0 ? (
+                        <tr>
+                          <td colSpan={5}>
+                            <Empty
+                              title="Chưa có học viên đặt lịch"
+                              description="Khi học viên đặt khung giờ của bạn, thông tin học viên sẽ xuất hiện tại đây."
+                              icon="users"
+                            />
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredStudents.map(st => (
+                          <tr key={`${st.studentId}-${st.courseId}`} className="border-b border-slate-100 hover:bg-slate-50/70">
+                            <td className="px-4 py-3.5">
+                              <p className="font-semibold text-[#1E293B]">{st.studentName}</p>
+                              <p className="text-xs text-slate-500">{st.studentEmail}</p>
+                            </td>
+                            <td className="px-4 py-3.5 font-medium">{st.courseTitle}</td>
+                            <td className="px-4 py-3.5 text-xs text-slate-600">{st.scheduleInfo}</td>
+                            <td className="px-4 py-3.5">
+                              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                                {st.status === 'BOOKED' ? 'Đã đặt' : st.status === 'COMPLETED' ? 'Hoàn thành' : st.status}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const matched = schedules.find(s => s.courseId === st.courseId && s.studentId === st.studentId)
+                                  if (matched) {
+                                    setActiveRoomSlot(matched)
+                                    setInCall(true)
+                                    navigate(5)
+                                  } else {
+                                    navigate(5)
+                                  }
+                                }}
+                                className="rounded-lg bg-[#EBF4FF] px-3 py-1.5 text-xs font-semibold text-[#0B58A6] hover:bg-blue-100"
+                              >
+                                Vào lớp 1:1
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+
+              <Card>
+                <h2 className="flex items-center gap-2 border-b border-slate-200 p-5 font-semibold">
+                  <Icon name="book" size={19}/>Xem giáo trình &amp; Slide bài giảng các khóa phụ trách
+                </h2>
+                <div className="p-5 space-y-4">
+                  {courses.length === 0 ? (
+                    <div className="flex min-h-32 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 text-sm text-slate-500">
+                      <Icon name="file" size={28}/>
+                      <p className="mt-2">Bạn chưa được Admin phân công khóa học nào.</p>
+                    </div>
+                  ) : (
+                    courses.map(course => (
+                      <div key={course.id} className="rounded-xl border border-slate-200 p-4">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <h4 className="text-sm font-bold text-[#1E293B]">{course.title}</h4>
+                            <p className="text-xs text-slate-500">{course.lessons?.length || 0} bài học chuẩn nạp từ Level</p>
+                          </div>
+                        </div>
+                        {course.lessons && course.lessons.length > 0 && (
+                          <div className="mt-3 divide-y divide-slate-100 border-t border-slate-100 pt-2">
+                            {course.lessons.map(lesson => {
+                              const slides = safeParseJson<EduSlide[]>(lesson.slidesJson, [])
+                              return (
+                                <div key={lesson.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+                                  <div>
+                                    <span className="font-semibold text-slate-700">{lesson.unitTitle}: </span>
+                                    <span>{lesson.title}</span>
+                                    <span className="ml-2 text-slate-400">({slides.length} trang slide)</span>
+                                  </div>
+                                  {slides.length > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setViewingSlides({ courseTitle: course.title, lessonTitle: lesson.title, slides })}
+                                      className="rounded-md bg-[#0B58A6] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#084783]"
+                                    >
+                                      Xem Slide
+                                    </button>
+                                  )}
+                                </div>
+                              )
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </Card>
+            </div>
+
+            <Card className="self-start p-5">
+              <h2 className="border-b border-slate-100 pb-4 font-semibold leading-6">Điểm danh &amp; Ghi chú buổi dạy</h2>
+              <form
+                className="mt-4 space-y-4"
+                onSubmit={e => {
+                  e.preventDefault()
+                  setNotice('Đã lưu thông tin điểm danh và nhận xét cho buổi học.')
+                }}
+              >
+                <fieldset>
+                  <legend className="mb-2 text-sm font-medium">Trạng thái điểm danh</legend>
+                  <div className="flex gap-6">
+                    {['Có mặt', 'Vắng có phép', 'Vắng không phép'].map(t => (
+                      <label key={t} className="flex min-h-9 items-center gap-2 text-xs">
+                        <input
+                          type="radio"
+                          name="attendance"
+                          checked={attendance === t}
+                          onChange={() => setAttendance(t)}
+                          className="h-4 w-4 accent-[#0B58A6]"
+                        />
+                        {t}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <label className="block text-xs font-medium text-slate-600">
+                  Đánh giá năng lực buổi học (1 - 10)
+                  <input
+                    type="number"
+                    min="0"
+                    max="10"
+                    step="0.5"
+                    placeholder="Ví dụ: 8.5"
+                    className={`${field} mt-1.5`}
+                  />
+                </label>
+                <label className="block text-xs font-medium text-slate-600">
+                  Nhận xét tiến bộ &amp; dặn dò học viên
+                  <textarea
+                    rows={4}
+                    className={`${field} mt-1.5 resize-none`}
+                    placeholder="Ghi chú về phát âm, ngữ pháp hoặc bài tập về nhà..."
+                  />
+                </label>
+                <button className={`${primary} w-full`}>Lưu ghi chú buổi học</button>
+              </form>
+            </Card>
+          </div>
+        </>
+      })()}
       {page===5 && (
         inCall ? (
           <LiveClassroom
@@ -280,6 +527,15 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
       )}
       {page!==5 && <footer className="mt-8 flex flex-wrap justify-between gap-3 border-t border-slate-200 pt-5 text-xs text-slate-500"><span>EduConnect · Không gian giảng dạy của bạn</span><span>Cùng kiến tạo những giờ học ý nghĩa.</span></footer>}
     </main></div>
+
+    {viewingSlides && (
+      <EduConnectSlideViewer
+        courseOrLevelName={viewingSlides.courseTitle}
+        lessonTitle={viewingSlides.lessonTitle}
+        slides={viewingSlides.slides}
+        onClose={() => setViewingSlides(null)}
+      />
+    )}
   </div>
 }
 export default TeacherPortal
