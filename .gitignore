@@ -1,0 +1,22 @@
+# Frontend
+node_modules/
+dist/
+dist-ssr/
+*.local
+.env
+.env.*
+!.env.example
+
+# Backend (Java / Maven)
+backend/target/
+*.jar
+*.war
+*.class
+application-local.properties
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
