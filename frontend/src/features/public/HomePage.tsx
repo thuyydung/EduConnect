@@ -330,50 +330,50 @@ export default function HomePage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F7FA] text-[#1E293B]">
-      {/* Public Top Navigation */}
+    <div className="min-h-screen bg-[#F8FAFC] text-[#1E293B]">
+      {/* Simple Top Bar */}
       <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-6">
-          <EduConnectLogo subtitle="Trung tâm học trực tuyến 1:1" />
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
+          <EduConnectLogo subtitle="Trung tâm Tiếng Anh 1:1" />
 
-          <nav className="hidden items-center gap-7 text-sm font-medium text-[#475569] md:flex">
-            <a href="#levels" className="hover:text-[#0B58A6]">
-              Lộ trình Level
+          <nav className="hidden items-center gap-6 text-sm font-medium text-[#64748B] md:flex">
+            <a href="#overview" className="transition hover:text-[#0B58A6]">
+              Giới thiệu
             </a>
-            <a href="#demo-courses" className="hover:text-[#0B58A6]">
+            <a href="#levels" className="transition hover:text-[#0B58A6]">
+              Lộ trình
+            </a>
+            <a href="#demo-courses" className="transition hover:text-[#0B58A6]">
               Khóa học Demo
-            </a>
-            <a href="#how-it-works" className="hover:text-[#0B58A6]">
-              Quy trình vào học
             </a>
             <button
               type="button"
               onClick={() => setChatOpen(true)}
-              className="hover:text-[#0B58A6]"
+              className="transition hover:text-[#0B58A6]"
             >
-              Chat với trung tâm
+              Tư vấn
             </button>
           </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             {isAuthenticated && user ? (
               <Link
                 to={ROLE_HOME[user.role]}
-                className="inline-flex min-h-10 items-center justify-center rounded-lg bg-[#0B58A6] px-4 text-sm font-semibold text-white transition hover:bg-[#084681]"
+                className="inline-flex min-h-9 items-center justify-center rounded-lg bg-[#0B58A6] px-4 text-sm font-semibold text-white transition hover:bg-[#084681]"
               >
-                Vào không gian của tôi
+                Vào lớp học
               </Link>
             ) : (
               <>
                 <Link
                   to="/login"
-                  className="inline-flex min-h-10 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white px-4 text-sm font-semibold text-[#1E293B] transition hover:bg-slate-50"
+                  className="inline-flex min-h-9 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white px-3.5 text-sm font-medium text-[#334155] transition hover:bg-slate-50"
                 >
                   Đăng nhập
                 </Link>
                 <Link
                   to="/login?mode=register"
-                  className="inline-flex min-h-10 items-center justify-center rounded-lg bg-[#0B58A6] px-4 text-sm font-semibold text-white transition hover:bg-[#084681]"
+                  className="inline-flex min-h-9 items-center justify-center rounded-lg bg-[#0B58A6] px-3.5 text-sm font-semibold text-white transition hover:bg-[#084681]"
                 >
                   Đăng ký
                 </Link>
@@ -383,167 +383,150 @@ export default function HomePage() {
         </div>
       </header>
 
-      {/* Hero Banner */}
-      <section className="mx-auto max-w-7xl px-6 pt-8">
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0B58A6] via-[#0B58A6] to-[#083F7A] p-8 text-white md:p-12">
+      {/* Clean Introductory Hero */}
+      <section id="overview" className="border-b border-[#E2E8F0] bg-white">
+        <div className="mx-auto max-w-6xl px-6 py-14 md:py-16">
           <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-blue-100">
-              Nền tảng học 1:1 EduConnect
+            <span className="inline-flex items-center rounded-full bg-[#EBF4FF] px-3 py-1 text-xs font-semibold text-[#0B58A6]">
+              Giới thiệu trung tâm EduConnect
             </span>
-            <h1 className="mt-4 text-3xl font-bold leading-tight tracking-tight md:text-4xl">
-              Trải nghiệm khóa học Demo trước khi đăng ký chính thức
+            <h1 className="mt-4 text-3xl font-bold leading-tight tracking-tight text-[#0F2742] md:text-4xl">
+              Nền tảng học tiếng Anh 1:1 theo lộ trình cá nhân hóa
             </h1>
-            <p className="mt-4 text-sm leading-6 text-blue-100 md:text-base">
-              Xem trước lộ trình Level, Slide bài giảng chuẩn EduConnect và trao đổi trực tiếp với
-              trung tâm để được tư vấn xếp lớp và cấp quyền vào học 1:1 cùng giáo viên.
+            <p className="mt-4 text-base leading-7 text-[#64748B]">
+              Tìm hiểu tổng quan lộ trình 5 cấp độ, xem trước các khóa học Demo và nhắn tin trực tiếp
+              với trung tâm để được tư vấn xếp lớp trước khi cấp quyền vào học.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <a
                 href="#demo-courses"
-                className="inline-flex min-h-11 items-center justify-center rounded-xl bg-white px-5 text-sm font-bold text-[#0B58A6] shadow-sm transition hover:bg-blue-50"
+                className="inline-flex min-h-10 items-center justify-center rounded-lg bg-[#0B58A6] px-5 text-sm font-semibold text-white transition hover:bg-[#084681]"
               >
-                Xem các khóa học Demo
+                Xem khóa học Demo
               </a>
               <button
                 type="button"
                 onClick={() => setChatOpen(true)}
-                className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/30 bg-white/10 px-5 text-sm font-semibold text-white transition hover:bg-white/20"
+                className="inline-flex min-h-10 items-center justify-center rounded-lg border border-[#CBD5E1] bg-white px-5 text-sm font-semibold text-[#0F2742] transition hover:bg-slate-50"
               >
-                Chat tư vấn với trung tâm
+                Chat với trung tâm
               </button>
             </div>
+          </div>
+
+          {/* Lightweight 3-step summary strip */}
+          <div className="mt-10 grid grid-cols-1 gap-6 border-t border-[#F1F5F9] pt-8 md:grid-cols-3">
+            {[
+              {
+                step: '01',
+                title: 'Xem trước lộ trình & Demo',
+                desc: 'Tham khảo các chặng học và xem thử Slide bài giảng mẫu.',
+              },
+              {
+                step: '02',
+                title: 'Trao đổi với trung tâm',
+                desc: 'Nhắn tin để được tư vấn trình độ và khóa học phù hợp.',
+              },
+              {
+                step: '03',
+                title: 'Cấp quyền & Vào học',
+                desc: 'Trung tâm kích hoạt tài khoản để bạn đăng nhập và chọn lịch học.',
+              },
+            ].map((item) => (
+              <div key={item.step} className="flex items-start gap-3">
+                <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#EBF4FF] text-xs font-bold text-[#0B58A6]">
+                  {item.step}
+                </span>
+                <div>
+                  <h2 className="text-sm font-semibold text-[#0F2742]">{item.title}</h2>
+                  <p className="mt-1 text-xs leading-5 text-[#64748B]">{item.desc}</p>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* 3-Step Flow */}
-      <section id="how-it-works" className="mx-auto max-w-7xl px-6 pt-10">
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {[
-            {
-              step: '01',
-              title: 'Xem khóa học Demo & Slide',
-              desc: 'Tham khảo các Level từ Introduction đến Master, xem thử Slide bài giảng và số buổi học.',
-            },
-            {
-              step: '02',
-              title: 'Chat tư vấn với Trung tâm',
-              desc: 'Trao đổi mục tiêu, trình độ đầu vào và lịch rảnh trực tiếp với tư vấn viên EduConnect.',
-            },
-            {
-              step: '03',
-              title: 'Được cấp quyền & Vào học 1:1',
-              desc: 'Trung tâm xác nhận và cấp quyền tài khoản để bạn đăng nhập, chọn lịch cố định và vào lớp.',
-            },
-          ].map((item) => (
-            <div
-              key={item.step}
-              className="rounded-2xl border border-[#E2E8F0] bg-white p-5"
-            >
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#EBF4FF] text-xs font-bold text-[#0B58A6]">
-                {item.step}
-              </span>
-              <h2 className="mt-3 text-base font-bold text-[#0F2742]">{item.title}</h2>
-              <p className="mt-1.5 text-xs leading-5 text-[#64748B]">{item.desc}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Center Levels */}
-      <section id="levels" className="mx-auto max-w-7xl px-6 pt-10">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+      {/* Center Levels Overview */}
+      <section id="levels" className="mx-auto max-w-6xl px-6 pt-12">
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-xl font-bold text-[#0F2742]">Lộ trình Level tại EduConnect</h2>
+            <h2 className="text-xl font-bold text-[#0F2742]">Lộ trình đào tạo 5 chặng</h2>
             <p className="mt-1 text-sm text-[#64748B]">
-              Chọn một Level để lọc nhanh các khóa học Demo tương ứng
+              Lộ trình từ nền tảng đến nâng cao — bấm vào chặng để xem khóa học Demo tương ứng
             </p>
           </div>
           {selectedLevel && (
             <button
               type="button"
               onClick={() => setSelectedLevel('')}
-              className="rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0B58A6] hover:bg-[#EBF4FF]"
+              className="text-xs font-semibold text-[#0B58A6] hover:underline"
             >
-              Xem tất cả Level
+              Hiển thị tất cả
             </button>
           )}
         </div>
 
-        {displayLevels.length === 0 ? (
-          <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 text-center text-sm text-[#64748B]">
-            {loading ? 'Đang tải danh sách Level...' : 'Chưa có dữ liệu Level từ trung tâm.'}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            {displayLevels.map((lvl, idx) => {
-              const active = selectedLevel === lvl.name;
-              return (
-                <button
-                  key={lvl.id}
-                  type="button"
-                  onClick={() => setSelectedLevel(active ? '' : lvl.name)}
-                  className={`rounded-2xl border p-4 text-left transition ${
-                    active
-                      ? 'border-[#0B58A6] bg-[#0B58A6] text-white shadow-sm'
-                      : 'border-[#E2E8F0] bg-white hover:border-[#0B58A6]/50'
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          {displayLevels.map((lvl, idx) => {
+            const active = selectedLevel === lvl.name;
+            return (
+              <button
+                key={lvl.id}
+                type="button"
+                onClick={() => setSelectedLevel(active ? '' : lvl.name)}
+                className={`rounded-xl border p-4 text-left transition ${
+                  active
+                    ? 'border-[#0B58A6] bg-[#0B58A6] text-white'
+                    : 'border-[#E2E8F0] bg-white hover:border-[#94A3B8]'
+                }`}
+              >
+                <span
+                  className={`text-[11px] font-semibold uppercase tracking-wider ${
+                    active ? 'text-blue-100' : 'text-[#0B58A6]'
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className={`text-[11px] font-bold uppercase tracking-wider ${active ? 'text-blue-200' : 'text-[#0B58A6]'}`}>
-                      Chặng 0{idx + 1}
-                    </span>
-                    <span className={`text-[11px] font-semibold ${active ? 'text-blue-100' : 'text-[#64748B]'}`}>
-                      36 buổi
-                    </span>
-                  </div>
-                  <p className={`mt-1.5 text-sm font-bold ${active ? 'text-white' : 'text-[#0F2742]'}`}>
-                    {lvl.name}
+                  Chặng 0{idx + 1}
+                </span>
+                <p className={`mt-1 text-sm font-bold ${active ? 'text-white' : 'text-[#0F2742]'}`}>
+                  {lvl.name}
+                </p>
+                {lvl.targetRange && (
+                  <p className={`mt-1 text-[11px] ${active ? 'text-blue-100' : 'text-[#64748B]'}`}>
+                    {lvl.targetRange}
                   </p>
-                  {lvl.targetRange && (
-                    <p className={`mt-1 text-[11px] ${active ? 'text-blue-100' : 'text-[#64748B]'}`}>
-                      {lvl.targetRange}
-                    </p>
-                  )}
-                  {lvl.description && (
-                    <p className={`mt-2 line-clamp-2 text-[11px] leading-4 ${active ? 'text-blue-50' : 'text-[#64748B]'}`}>
-                      {lvl.description}
-                    </p>
-                  )}
-                  <span
-                    className={`mt-3 inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                      active ? 'bg-white/20 text-white' : 'bg-[#EBF4FF] text-[#0B58A6]'
+                )}
+                {lvl.description && (
+                  <p
+                    className={`mt-2 line-clamp-2 text-xs leading-5 ${
+                      active ? 'text-blue-50' : 'text-[#64748B]'
                     }`}
                   >
-                    {lvl.lessonCount} bài học chuẩn
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
+                    {lvl.description}
+                  </p>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </section>
 
-      {/* Demo Courses Grid */}
-      <section id="demo-courses" className="mx-auto max-w-7xl px-6 py-10">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-xl font-bold text-[#0F2742]">
-              Các khóa học Demo ({filteredCourses.length})
-            </h2>
-            <p className="mt-1 text-sm text-[#64748B]">
-              Xem trước Slide bài giảng EduConnect và liên hệ tư vấn để được cấp quyền vào học
-            </p>
-          </div>
+      {/* Demo Courses Overview */}
+      <section id="demo-courses" className="mx-auto max-w-6xl px-6 py-12">
+        <div className="mb-5">
+          <h2 className="text-xl font-bold text-[#0F2742]">Khóa học Demo giới thiệu</h2>
+          <p className="mt-1 text-sm text-[#64748B]">
+            Xem trước nội dung bài giảng mẫu và nhắn tin để được trung tâm tư vấn lộ trình phù hợp
+          </p>
         </div>
 
-        {loading ? (
-          <div className="rounded-2xl border border-[#E2E8F0] bg-white p-10 text-center text-sm text-[#64748B]">
-            Đang tải danh sách khóa học Demo...
+        {loading && catalog.courses.length === 0 ? (
+          <div className="rounded-xl border border-[#E2E8F0] bg-white p-8 text-center text-sm text-[#64748B]">
+            Đang tải thông tin khóa học...
           </div>
         ) : filteredCourses.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[#CBD5E1] bg-white p-10 text-center text-sm text-[#64748B]">
-            Chưa có khóa học Demo nào phù hợp. Hãy nhắn tin cho trung tâm để được tư vấn!
+          <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-white p-8 text-center text-sm text-[#64748B]">
+            Chưa có khóa học Demo nào ở chặng này. Bạn có thể xem tất cả hoặc chat với trung tâm để được tư vấn!
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
@@ -558,46 +541,25 @@ export default function HomePage() {
               return (
                 <article
                   key={course.id}
-                  className="flex flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-white p-6 transition hover:border-[#B8D0EA] hover:shadow-md"
+                  className="flex flex-col justify-between rounded-xl border border-[#E2E8F0] bg-white p-5 transition hover:border-[#CBD5E1]"
                 >
                   <div>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      {course.levelName ? (
-                        <span className="rounded-full bg-[#EBF4FF] px-3 py-1 text-xs font-semibold text-[#0B58A6]">
-                          {course.levelName}
-                        </span>
-                      ) : (
-                        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
-                          Demo Course
-                        </span>
-                      )}
-                      <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                        {course.totalSessions || 36} buổi
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="rounded-md bg-[#EBF4FF] px-2.5 py-1 font-semibold text-[#0B58A6]">
+                        {course.levelName || 'Demo'}
+                      </span>
+                      <span className="font-medium text-[#64748B]">
+                        {course.totalSessions || 36} buổi · 1:1
                       </span>
                     </div>
 
-                    <h3 className="mt-4 text-lg font-bold text-[#0F2742]">{course.title}</h3>
-                    <p className="mt-2 line-clamp-2 min-h-[40px] text-xs leading-5 text-[#64748B]">
+                    <h3 className="mt-3.5 text-base font-bold text-[#0F2742]">{course.title}</h3>
+                    <p className="mt-2 line-clamp-3 text-xs leading-5 text-[#64748B]">
                       {course.description || 'Khóa học 1:1 theo lộ trình cá nhân hóa tại EduConnect.'}
                     </p>
-
-                    <div className="mt-4 space-y-1.5 rounded-xl border border-[#F1F5F9] bg-[#F8FAFC] p-3 text-xs text-[#475569]">
-                      <p>
-                        Giáo viên: <strong className="text-[#1E293B]">{course.teacherName}</strong>
-                      </p>
-                      <p>
-                        Lịch mở: <strong>{course.slotCount}</strong> khung giờ cố định ·{' '}
-                        <strong>{course.lessonCount}</strong> bài học
-                      </p>
-                      {(course.startDate || course.endDate) && (
-                        <p>
-                          Thời gian: {course.startDate || '--'} → {course.endDate || '--'}
-                        </p>
-                      )}
-                    </div>
                   </div>
 
-                  <div className="mt-5 flex flex-wrap gap-2.5">
+                  <div className="mt-5 flex items-center gap-2.5 border-t border-[#F1F5F9] pt-4">
                     {demoSlides.length > 0 && firstDemoWithSlides && (
                       <button
                         type="button"
@@ -608,17 +570,17 @@ export default function HomePage() {
                             slides: demoSlides,
                           })
                         }
-                        className="flex-1 rounded-xl border border-[#0B58A6] bg-white px-3 py-2.5 text-xs font-semibold text-[#0B58A6] transition hover:bg-[#EBF4FF]"
+                        className="flex-1 rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-semibold text-[#0F2742] transition hover:bg-slate-50"
                       >
-                        Xem Slide Demo
+                        Xem thử Slide
                       </button>
                     )}
                     <button
                       type="button"
                       onClick={() => openConsultForCourse(course.title)}
-                      className="flex-1 rounded-xl bg-[#0B58A6] px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-[#084681]"
+                      className="flex-1 rounded-lg bg-[#0B58A6] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#084681]"
                     >
-                      Chat tư vấn đăng ký
+                      Tư vấn khóa này
                     </button>
                   </div>
                 </article>
@@ -629,9 +591,9 @@ export default function HomePage() {
       </section>
 
       <footer className="border-t border-[#E2E8F0] bg-white py-6">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-6 text-xs text-[#64748B]">
-          <span>EduConnect · Nền tảng học trực tuyến 1:1</span>
-          <span>Xem khóa học Demo · Tư vấn lộ trình · Cấp quyền vào học</span>
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 text-xs text-[#64748B]">
+          <span>EduConnect · Trung tâm học tiếng Anh trực tuyến 1:1</span>
+          <span>Trang tổng quan giới thiệu &amp; tư vấn khóa học</span>
         </div>
       </footer>
 
@@ -641,7 +603,7 @@ export default function HomePage() {
           type="button"
           onClick={() => setChatOpen(true)}
           aria-label="Mở chat tư vấn với trung tâm"
-          className="fixed bottom-6 right-6 z-40 flex items-center gap-2.5 rounded-full bg-[#4F46E5] px-5 py-3.5 text-sm font-semibold text-white shadow-[0_10px_30px_rgba(79,70,229,0.35)] transition hover:-translate-y-0.5"
+          className="fixed bottom-6 right-6 z-40 flex items-center gap-2 rounded-full bg-[#0B58A6] px-4 py-3 text-xs font-semibold text-white shadow-lg transition hover:bg-[#084681]"
         >
           <span>Chat tư vấn</span>
         </button>
