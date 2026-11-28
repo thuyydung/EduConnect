@@ -24,7 +24,16 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok) {
-    throw new Error(`API Error ${response.status}: ${response.statusText}`);
+    let errorMessage = `API Error ${response.status}: ${response.statusText}`;
+    try {
+      const payload = (await response.json()) as { message?: string };
+      if (payload?.message) {
+        errorMessage = payload.message;
+      }
+    } catch {
+      // Fall back to HTTP status text when response body is not JSON.
+    }
+    throw new Error(errorMessage);
   }
 
   return response.json() as Promise<T>;

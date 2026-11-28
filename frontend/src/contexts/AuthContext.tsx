@@ -1,20 +1,20 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import type { AuthState, AuthUser, LoginCredentials, UserRole } from '../types/auth';
+import { apiRequest } from '../services/apiClient';
+import type { AuthState, AuthUser, LoginCredentials, RegisterCredentials } from '../types/auth';
 
 interface AuthContextValue extends AuthState {
-  login: (credentials: LoginCredentials) => void;
+  login: (credentials: LoginCredentials) => Promise<AuthUser>;
+  register: (credentials: RegisterCredentials) => Promise<AuthUser>;
   logout: () => void;
 }
 
 const STORAGE_USER_KEY = 'educonnect_user';
 const STORAGE_TOKEN_KEY = 'educonnect_token';
 
-const roleLabels: Record<UserRole, string> = {
-  STUDENT: '[Tên học viên]',
-  TEACHER: '[Tên giáo viên]',
-  ADMIN: '[Tên Admin]',
-  PARENT: '[Tên phụ huynh]',
-};
+interface AuthResponse {
+  token: string;
+  user: AuthUser;
+}
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -33,17 +33,33 @@ function readStoredAuth(): AuthState {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [auth, setAuth] = useState<AuthState>(readStoredAuth);
 
-  const login = ({ email, role }: LoginCredentials) => {
-    const user: AuthUser = {
-      id: `session-${role.toLowerCase()}`,
-      fullName: roleLabels[role],
-      email: email.trim() || `[Email ${role.toLowerCase()}]`,
-      role,
-    };
-    const token = `local-session-${role.toLowerCase()}`;
-    localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(user));
-    localStorage.setItem(STORAGE_TOKEN_KEY, token);
-    setAuth({ user, token, isAuthenticated: true });
+  const persistAuth = (data: AuthResponse): AuthUser => {
+    localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(data.user));
+    localStorage.setItem(STORAGE_TOKEN_KEY, data.token);
+    setAuth({ user: data.user, token: data.token, isAuthenticated: true });
+    return data.user;
+  };
+
+  const login = async ({ email, password, role }: LoginCredentials): Promise<AuthUser> => {
+    const data = await apiRequest<AuthResponse>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email: email.trim(), password, role }),
+    });
+    return persistAuth(data);
+  };
+
+  const register = async ({ fullName, email, password, phone, role }: RegisterCredentials): Promise<AuthUser> => {
+    const data = await apiRequest<AuthResponse>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        fullName: fullName.trim(),
+        email: email.trim(),
+        password,
+        phone: phone?.trim() || undefined,
+        role,
+      }),
+    });
+    return persistAuth(data);
   };
 
   const logout = () => {
@@ -53,7 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ ...auth, login, logout }}>
+    <AuthContext.Provider value={{ ...auth, login, register, logout }}>
       {children}
     </AuthContext.Provider>
   );

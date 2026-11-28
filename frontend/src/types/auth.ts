@@ -14,6 +14,14 @@ export interface LoginCredentials {
   role: UserRole;
 }
 
+export interface RegisterCredentials {
+  fullName: string;
+  email: string;
+  password: string;
+  phone?: string;
+  role: 'STUDENT' | 'PARENT';
+}
+
 export interface AuthState {
   user: AuthUser | null;
   token: string | null;
