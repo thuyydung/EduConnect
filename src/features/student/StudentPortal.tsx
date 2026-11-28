@@ -1,0 +1,299 @@
+import { useState, type ReactNode } from 'react';
+import { EduConnectLogo } from '../../components/common/EduConnectLogo';
+
+type IconName =
+  | 'grid'
+  | 'book'
+  | 'calendar'
+  | 'settings'
+  | 'support'
+  | 'help'
+  | 'logout'
+  | 'bell'
+  | 'chevron'
+  | 'search'
+  | 'arrow'
+  | 'clock'
+  | 'user'
+  | 'video'
+  | 'mic'
+  | 'camera'
+  | 'paperclip'
+  | 'send'
+  | 'message'
+  | 'file'
+  | 'upload'
+  | 'play'
+  | 'check'
+  | 'plus'
+  | 'lock';
+
+function Icon({ name, size = 20, className = '' }: { name: IconName; size?: number; className?: string }) {
+  const paths: Record<IconName, ReactNode> = {
+    grid: <><rect x="3" y="3" width="7" height="7" rx="2" /><rect x="14" y="3" width="7" height="7" rx="2" /><rect x="3" y="14" width="7" height="7" rx="2" /><rect x="14" y="14" width="7" height="7" rx="2" /></>,
+    book: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z" /></>,
+    calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></>,
+    settings: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.08A1.7 1.7 0 0 0 9 19.37a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.63 15 1.7 1.7 0 0 0 3.08 14H3v-4h.08A1.7 1.7 0 0 0 4.63 9a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.63 1.7 1.7 0 0 0 10 3.08V3h4v.08A1.7 1.7 0 0 0 15 4.63a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.37 9 1.7 1.7 0 0 0 20.92 10H21v4h-.08A1.7 1.7 0 0 0 19.4 15Z" /></>,
+    support: <><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z" /><path d="M8 9h8M8 13h5" /></>,
+    help: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.6 2.6 0 1 1 4.1 2.12c-.9.63-1.6 1.12-1.6 2.38M12 17h.01" /></>,
+    logout: <><path d="M10 17l5-5-5-5M15 12H3" /><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /></>,
+    bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></>,
+    chevron: <path d="m9 18 6-6-6-6" />,
+    search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></>,
+    arrow: <path d="M5 12h14m-6-6 6 6-6 6" />,
+    clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+    user: <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>,
+    video: <><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3Z" /></>,
+    mic: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6" /></>,
+    camera: <><path d="M15 7h3l3 3v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3l1-2h6Z" /><circle cx="12" cy="13" r="3" /></>,
+    paperclip: <path d="m21.4 11.6-8.5 8.5a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8l8.4-8.4" />,
+    send: <><path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" /></>,
+    message: <><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z" /></>,
+    file: <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" /><path d="M14 2v6h6M8 13h8M8 17h5" /></>,
+    upload: <><path d="M12 16V4m-5 5 5-5 5 5" /><path d="M4 17v3h16v-3" /></>,
+    play: <path d="m9 7 8 5-8 5Z" />,
+    check: <path d="m5 12 4 4L19 6" />,
+    plus: <path d="M12 5v14M5 12h14" />,
+    lock: <><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></>,
+  };
+  return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
+}
+
+type Page = 'dashboard' | 'schedule' | 'courses' | 'classroom' | 'settings' | 'support';
+
+const navItems: { id: Page; label: string; icon: IconName }[] = [
+  { id: 'dashboard', label: 'Trang tổng quan', icon: 'grid' },
+  { id: 'courses', label: 'Khóa học của tôi', icon: 'book' },
+  { id: 'schedule', label: 'Chọn lịch học', icon: 'calendar' },
+  { id: 'settings', label: 'Cài đặt tài khoản', icon: 'settings' },
+  { id: 'support', label: 'Yêu cầu hỗ trợ', icon: 'support' },
+];
+
+const pageTitles: Record<Page, string> = {
+  dashboard: 'Trang tổng quan',
+  schedule: 'Chọn lịch học cố định',
+  courses: 'Khóa học & Chi tiết bài học',
+  classroom: 'Phòng học 1:1',
+  settings: 'Cài đặt tài khoản',
+  support: 'Trung tâm hỗ trợ',
+};
+
+function Button({ children, variant = 'primary', className = '', onClick }: { children: ReactNode; variant?: 'primary' | 'outline' | 'danger'; className?: string; onClick?: () => void }) {
+  const styles = variant === 'primary' ? 'bg-[#0B58A6] text-white hover:bg-[#084a8d]' : variant === 'danger' ? 'bg-[#EF4444] text-white hover:bg-red-600' : 'border border-[#D7E0EA] bg-white text-[#334155] hover:bg-slate-50';
+  return <button onClick={onClick} className={`inline-flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-[13px] font-semibold transition-colors ${styles} ${className}`}>{children}</button>;
+}
+
+function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <div className={`rounded-2xl border border-[#E2E8F0] bg-white ${className}`}>{children}</div>;
+}
+
+function Sidebar({ page, setPage, onLogout }: { page: Page; setPage: (page: Page) => void; onLogout?: () => void }) {
+  return <aside className="fixed inset-y-0 left-0 z-20 flex w-[244px] flex-col border-r border-[#E2E8F0] bg-white px-4 py-6">
+    <div className="mb-8 px-2">
+      <EduConnectLogo subtitle="Học viên" />
+    </div>
+    <nav className="space-y-1.5">
+      {navItems.map(item => {
+        const active = page === item.id || (item.id === 'courses' && page === 'classroom');
+        return <button key={item.id} onClick={() => setPage(item.id)} className={`flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[13px] font-semibold transition-colors ${active ? 'bg-[#EBF4FF] text-[#0B58A6]' : 'text-[#64748B] hover:bg-slate-50 hover:text-[#1E293B]'}`}>
+          <Icon name={item.icon} size={19} /><span>{item.label}</span>{active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#0B58A6]" />}
+        </button>;
+      })}
+    </nav>
+    <div className="mt-auto space-y-1.5 border-t border-[#EDF1F5] pt-4">
+      <button onClick={() => setPage('support')} className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-[13px] font-semibold text-[#64748B] hover:bg-slate-50"><Icon name="help" size={19} />Trợ giúp</button>
+      <button onClick={onLogout} className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-[13px] font-semibold text-[#EF4444] hover:bg-red-50"><Icon name="logout" size={19} />Đăng xuất</button>
+    </div>
+  </aside>;
+}
+
+function Header({ title }: { title: string }) {
+  return <header className="fixed left-[244px] right-0 top-0 z-10 flex h-[72px] items-center justify-between border-b border-[#E2E8F0] bg-white px-7">
+    <div><h1 className="text-[20px] font-bold tracking-tight text-[#1E293B]">{title}</h1><p className="mt-0.5 text-[12px] text-[#94A3B8]">Không gian học tập dành cho học viên</p></div>
+    <div className="flex items-center gap-5">
+      <button className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-[#E2E8F0] text-[#64748B] hover:bg-slate-50" aria-label="Thông báo"><Icon name="bell" size={20} /><span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-[#0B58A6] px-1 text-[10px] font-bold text-white">0</span></button>
+      <div className="h-8 w-px bg-[#E2E8F0]" />
+      <button className="flex items-center gap-3">
+        <span className="flex h-10 w-10 items-center justify-center rounded-full border border-[#DCE5EE] bg-[#F4F7FA] text-[#94A3B8]"><Icon name="user" size={19} /></span>
+        <span className="text-left"><span className="block text-[13px] font-semibold text-[#1E293B]">[Tên học viên]</span><span className="block text-[11px] text-[#94A3B8]">Học viên</span></span>
+        <Icon name="chevron" size={15} className="rotate-90 text-[#94A3B8]" />
+      </button>
+    </div>
+  </header>;
+}
+
+function Dashboard({ setPage }: { setPage: (page: Page) => void }) {
+  const stats = [
+    ['Tổng số buổi', '0', 'calendar'],
+    ['Buổi đã hoàn thành', '0', 'check'],
+    ['Buổi đã lên lịch', '0', 'clock'],
+    ['Buổi chưa lên lịch', '0', 'plus'],
+  ] as const;
+  return <div className="grid grid-cols-[minmax(0,1.55fr)_330px] gap-5">
+    <div className="space-y-5">
+      <section className="relative overflow-hidden rounded-2xl bg-[#0B58A6] px-7 py-6 text-white shadow-[0_8px_28px_rgba(11,88,166,0.15)]">
+        <div className="absolute -right-12 -top-20 h-52 w-52 rounded-full border-[28px] border-white/5" />
+        <div className="absolute -bottom-20 right-32 h-40 w-40 rounded-full bg-white/[0.04]" />
+        <div className="relative flex items-center justify-between">
+          <div>
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider"><span className="h-1.5 w-1.5 rounded-full bg-[#78C6FF]" />Lớp học sắp tới</div>
+            <h2 className="text-[22px] font-bold">[Tên khóa học - Buổi học]</h2>
+            <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-[12px] text-blue-100">
+              <span className="flex items-center gap-2"><Icon name="user" size={16} />[Giáo viên]</span>
+              <span className="flex items-center gap-2"><Icon name="calendar" size={16} />[Ngày học]</span>
+              <span className="flex items-center gap-2"><Icon name="clock" size={16} />[Khung giờ]</span>
+            </div>
+          </div>
+          <Button variant="outline" onClick={() => setPage('classroom')} className="relative border-white/30 bg-white !text-[#0B58A6] hover:bg-blue-50">Vào lớp học <Icon name="arrow" size={16} /></Button>
+        </div>
+      </section>
+      <section>
+        <div className="mb-3 flex items-end justify-between"><div><h2 className="text-[16px] font-bold text-[#1E293B]">Buổi học 1-1</h2><p className="mt-1 text-[12px] text-[#64748B]">Tổng quan các buổi học cá nhân</p></div></div>
+        <div className="grid grid-cols-4 gap-3">
+          {stats.map(([label, value, icon], index) => <Card key={label} className="p-4">
+            <div className={`mb-4 flex h-9 w-9 items-center justify-center rounded-lg ${index === 0 ? 'bg-blue-50 text-[#0B58A6]' : index === 1 ? 'bg-emerald-50 text-emerald-600' : index === 2 ? 'bg-violet-50 text-violet-600' : 'bg-amber-50 text-amber-600'}`}><Icon name={icon} size={17} /></div>
+            <div className="text-[25px] font-bold text-[#1E293B]">{value}</div><div className="mt-1 text-[11px] font-medium leading-tight text-[#64748B]">{label}</div>
+          </Card>)}
+        </div>
+      </section>
+      <Card className="flex min-h-[198px] flex-col items-center justify-center px-6 text-center">
+        <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-[#F1F5F9] text-[#94A3B8]"><Icon name="book" /></div>
+        <h3 className="text-[14px] font-semibold text-[#334155]">[Chưa có dữ liệu]</h3>
+        <p className="mt-1 max-w-sm text-[12px] text-[#94A3B8]">Khóa học và hoạt động gần đây sẽ được hiển thị tại đây.</p>
+      </Card>
+    </div>
+    <div className="space-y-4">
+      <Card className="p-5">
+        <div className="mb-5 flex items-center justify-between"><div><h2 className="text-[15px] font-bold text-[#1E293B]">Thời khóa biểu</h2><p className="mt-0.5 text-[11px] text-[#94A3B8]">[Tháng / Năm]</p></div><div className="flex gap-1"><button className="calendar-nav">‹</button><button className="calendar-nav">›</button></div></div>
+        <div className="grid grid-cols-7 text-center text-[10px] font-semibold uppercase text-[#94A3B8]">{['T2','T3','T4','T5','T6','T7','CN'].map(d => <div key={d} className="pb-2">{d}</div>)}</div>
+        <div className="grid grid-cols-7 overflow-hidden rounded-lg border border-[#EDF1F5]">{Array.from({ length: 35 }).map((_, i) => <div key={i} className="aspect-square border-b border-r border-[#EDF1F5] bg-white last:border-r-0" />)}</div>
+      </Card>
+      <Card className="p-5"><div className="mb-3 flex items-center gap-2 text-[13px] font-bold text-[#1E293B]"><Icon name="clock" size={17} className="text-[#0B58A6]" />Lịch học trong ngày</div><div className="rounded-xl border border-dashed border-[#D7E0EA] bg-[#F8FAFC] py-5 text-center text-[12px] text-[#94A3B8]">Chưa có lịch</div></Card>
+    </div>
+  </div>;
+}
+
+function SelectField({ label, placeholder }: { label: string; placeholder: string }) {
+  return <label className="block"><span className="mb-2 block text-[12px] font-semibold text-[#334155]">{label}</span><span className="relative block"><select defaultValue="" className="h-11 w-full appearance-none rounded-lg border border-[#D7E0EA] bg-white px-3.5 text-[13px] text-[#64748B] outline-none focus:border-[#0B58A6] focus:ring-2 focus:ring-blue-100"><option value="" disabled>{placeholder}</option></select><Icon name="chevron" size={15} className="pointer-events-none absolute right-3 top-3.5 rotate-90 text-[#94A3B8]" /></span></label>;
+}
+
+function Schedule() {
+  return <div className="mx-auto max-w-[910px]">
+    <div className="mb-5"><h2 className="text-[18px] font-bold text-[#1E293B]">Đăng ký lịch học cố định</h2><p className="mt-1 text-[12px] text-[#64748B]">Chọn khóa học, giáo viên và khung giờ phù hợp với bạn.</p></div>
+    <Card className="p-6">
+      <div className="grid grid-cols-2 gap-5"><SelectField label="Khóa học" placeholder="[Chọn khóa học]" /><SelectField label="Giáo viên" placeholder="[Chọn giáo viên]" /></div>
+      <div className="my-6 h-px bg-[#EDF1F5]" />
+      <div><div className="mb-2 text-[12px] font-semibold text-[#334155]">Khung giờ cố định</div><p className="mb-4 text-[11px] text-[#94A3B8]">Lịch học sẽ được lặp lại theo khung giờ đã chọn.</p>
+        <label className="flex min-h-20 cursor-pointer items-center gap-4 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-5 hover:border-[#0B58A6]">
+          <input type="radio" name="time" className="h-4 w-4 accent-[#0B58A6]" /><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-[#0B58A6] shadow-sm"><Icon name="clock" size={18} /></span><span className="text-[13px] font-medium text-[#64748B]">[Chọn khung giờ cố định do trung tâm cung cấp]</span>
+        </label>
+      </div>
+      <div className="mt-6 flex justify-end"><Button className="h-11 px-6">Xác nhận đăng ký lịch học <Icon name="arrow" size={16} /></Button></div>
+    </Card>
+    <Card className="mt-5 p-5"><div className="mb-3 flex items-center gap-2 text-[14px] font-bold text-[#1E293B]"><Icon name="calendar" size={18} className="text-[#0B58A6]" />Lịch đã chọn của bạn</div><div className="flex min-h-24 items-center justify-center rounded-xl border border-dashed border-[#D7E0EA] bg-[#F8FAFC] text-[12px] text-[#94A3B8]">Chưa có lịch nào được chọn</div></Card>
+  </div>;
+}
+
+function Courses({ setPage }: { setPage: (page: Page) => void }) {
+  const [view, setView] = useState<'list' | 'detail'>('list');
+  return <div>
+    <div className="mb-5 flex items-center justify-between">
+      <div><h2 className="text-[18px] font-bold text-[#1E293B]">{view === 'list' ? 'Khóa học của tôi' : '[Tên khóa học]'}</h2><p className="mt-1 text-[12px] text-[#64748B]">{view === 'list' ? 'Theo dõi khóa học và tiến độ học tập của bạn.' : 'Nội dung và tiến độ chi tiết của khóa học.'}</p></div>
+      {view === 'detail' && <Button variant="outline" onClick={() => setView('list')}>← Quay lại danh sách</Button>}
+    </div>
+    {view === 'list' ? <CourseList onDetail={() => setView('detail')} /> : <CourseDetail setPage={setPage} />}
+  </div>;
+}
+
+function CourseList({ onDetail }: { onDetail: () => void }) {
+  return <><div className="mb-4 flex gap-3">
+    <label className="relative block flex-1"><Icon name="search" size={18} className="absolute left-3.5 top-3 text-[#94A3B8]" /><input placeholder="Tìm kiếm khóa học..." className="h-11 w-full rounded-xl border border-[#D7E0EA] bg-white pl-10 pr-4 text-[13px] outline-none placeholder:text-[#94A3B8] focus:border-[#0B58A6]" /></label>
+    <label className="relative block w-56"><select className="h-11 w-full appearance-none rounded-xl border border-[#D7E0EA] bg-white px-4 text-[13px] text-[#475569] outline-none"><option>Tất cả khóa học</option></select><Icon name="chevron" size={15} className="absolute right-3.5 top-3.5 rotate-90 text-[#94A3B8]" /></label>
+  </div>
+  <Card className="overflow-hidden">
+    <div className="grid grid-cols-[220px_1fr]">
+      <div className="flex min-h-[245px] items-center justify-center bg-gradient-to-br from-[#EAF3FC] to-[#F5F9FD]"><div className="flex h-20 w-20 items-center justify-center rounded-full bg-white text-[#9AB9D8] shadow-sm"><Icon name="book" size={32} /></div></div>
+      <div className="flex flex-col p-6">
+        <div className="flex items-start justify-between"><div><span className="rounded-full bg-[#EBF4FF] px-2.5 py-1 text-[10px] font-bold text-[#0B58A6]">[Trạng thái]</span><h3 className="mt-3 text-[18px] font-bold text-[#1E293B]">[Tên khóa học]</h3><p className="mt-1.5 text-[12px] text-[#64748B]">Giáo viên: [Tên giáo viên]</p></div></div>
+        <div className="mt-auto"><div className="mb-2 flex justify-between text-[11px]"><span className="font-medium text-[#64748B]">Tiến độ khóa học</span><span className="font-bold text-[#0B58A6]">0%</span></div><div className="h-2 overflow-hidden rounded-full bg-[#E8EEF4]"><div className="h-full w-0 bg-[#0B58A6]" /></div>
+        <div className="mt-5 flex justify-end"><Button onClick={onDetail}>Xem chi tiết khóa học <Icon name="arrow" size={16} /></Button></div></div>
+      </div>
+    </div>
+  </Card></>;
+}
+
+function CourseDetail({ setPage }: { setPage: (page: Page) => void }) {
+  const tabs = ['Bài học', 'Bài tập', 'Video xem lại (Record)', 'Báo cáo học tập'];
+  const [tab, setTab] = useState('Bài học');
+  return <div className="grid grid-cols-[minmax(0,1fr)_260px] gap-5">
+    <div>
+      <Card className="mb-4 flex h-13 items-end gap-1 rounded-xl px-3">{tabs.map(t => <button key={t} onClick={() => setTab(t)} className={`h-12 border-b-2 px-3 text-[12px] font-semibold ${tab === t ? 'border-[#0B58A6] text-[#0B58A6]' : 'border-transparent text-[#64748B]'}`}>{t}</button>)}</Card>
+      {tab === 'Bài học' ? <Card className="overflow-hidden">
+        <div className="flex h-14 items-center justify-between border-b border-[#EDF1F5] px-5"><div className="flex items-center gap-3"><Icon name="chevron" size={16} className="rotate-90 text-[#64748B]" /><span className="text-[14px] font-bold text-[#1E293B]">[Unit]</span></div><span className="text-[11px] text-[#94A3B8]">0 bài học</span></div>
+        <div className="p-4"><div className="rounded-xl border border-[#E2E8F0] p-4"><div className="flex items-start justify-between"><div className="flex gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EBF4FF] text-[#0B58A6]"><Icon name="play" size={17} /></span><div><h4 className="text-[13px] font-semibold text-[#1E293B]">[Lesson]</h4><span className="mt-1.5 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-[#64748B]">[Trạng thái]</span></div></div></div>
+          <div className="mt-5 flex flex-wrap gap-2"><Button variant="outline" className="h-9 text-[11px]"><Icon name="book" size={15} />Xem bài giảng trước giờ học</Button><Button className="h-9 text-[11px]"><Icon name="file" size={15} />Làm bài tập</Button><Button variant="outline" onClick={() => setPage('classroom')} className="h-9 text-[11px]"><Icon name="video" size={15} />Xem lại bài giảng sau học</Button></div>
+        </div></div>
+      </Card> : <Card className="flex min-h-72 flex-col items-center justify-center text-center"><div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-[#94A3B8]"><Icon name="file" /></div><h3 className="text-[13px] font-semibold text-[#334155]">[Chưa có dữ liệu]</h3><p className="mt-1 text-[11px] text-[#94A3B8]">Nội dung sẽ được hiển thị tại đây.</p></Card>}
+    </div>
+    <div className="space-y-4">
+      <Card className="p-5"><div className="mb-5 flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-amber-600"><Icon name="file" size={18} /></div><p className="text-[11px] font-medium text-[#64748B]">Điểm bài tập</p><p className="mt-1 text-[26px] font-bold text-[#1E293B]">--</p></Card>
+      <Card className="p-5"><div className="mb-5 flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-[#0B58A6]"><Icon name="grid" size={18} /></div><div className="flex items-end justify-between"><div><p className="text-[11px] font-medium text-[#64748B]">Tiến độ chung</p><p className="mt-1 text-[22px] font-bold text-[#1E293B]">0/0</p></div><span className="text-[11px] font-bold text-[#0B58A6]">0%</span></div><div className="mt-4 h-2 rounded-full bg-[#E8EEF4]" /></Card>
+    </div>
+  </div>;
+}
+
+function Classroom() {
+  const [panel, setPanel] = useState<'chat' | 'files'>('chat');
+  return <div className="-m-1 grid h-[calc(100vh-114px)] min-h-[610px] grid-cols-[minmax(0,1fr)_320px] overflow-hidden rounded-2xl border border-[#DCE4EC] bg-[#111827]">
+    <div className="flex min-w-0 flex-col">
+      <div className="flex h-14 shrink-0 items-center justify-between border-b border-white/10 px-5 text-white"><div><span className="text-[13px] font-semibold">[Tên khóa học - Buổi học]</span><span className="ml-3 rounded-full bg-emerald-500/15 px-2 py-1 text-[10px] font-semibold text-emerald-400">Đang kết nối</span></div><span className="text-[11px] text-slate-400">[Khung giờ]</span></div>
+      <div className="relative flex flex-1 items-center justify-center bg-[#172033]">
+        <div className="text-center text-slate-500"><div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-white/5"><Icon name="video" size={28} /></div><p className="text-[13px] font-medium">[Camera Giáo viên]</p></div>
+        <div className="absolute bottom-4 right-4 flex h-32 w-48 items-center justify-center rounded-xl border border-white/10 bg-[#202B3F] shadow-xl"><div className="text-center text-[10px] text-slate-400"><Icon name="user" size={24} className="mx-auto mb-2" />[Camera Học viên]</div></div>
+      </div>
+      <div className="flex h-[76px] shrink-0 items-center justify-center gap-3 border-t border-white/10 bg-[#111827]">
+        <button className="room-button"><Icon name="mic" size={19} /><span>Mic</span></button><button className="room-button"><Icon name="camera" size={19} /><span>Camera</span></button><button className="room-button px-4"><Icon name="paperclip" size={19} /><span>Chia sẻ file</span></button>
+        <span className="mx-1 flex h-10 items-center gap-2 rounded-lg bg-white/[0.06] px-3 text-[10px] font-semibold text-slate-300"><span className="h-2 w-2 rounded-full bg-red-500" />Record: --</span>
+        <Button variant="danger" className="h-11"><Icon name="logout" size={17} />Rời phòng</Button>
+      </div>
+    </div>
+    <div className="flex flex-col bg-white">
+      <div className="grid h-14 shrink-0 grid-cols-2 border-b border-[#E2E8F0] px-3"><button onClick={() => setPanel('chat')} className={`border-b-2 text-[12px] font-semibold ${panel === 'chat' ? 'border-[#0B58A6] text-[#0B58A6]' : 'border-transparent text-[#64748B]'}`}>Chat</button><button onClick={() => setPanel('files')} className={`border-b-2 text-[12px] font-semibold ${panel === 'files' ? 'border-[#0B58A6] text-[#0B58A6]' : 'border-transparent text-[#64748B]'}`}>Chia sẻ tài liệu</button></div>
+      {panel === 'chat' ? <><div className="flex flex-1 flex-col items-center justify-center px-6 text-center"><div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-[#94A3B8]"><Icon name="message" /></div><p className="text-[12px] font-medium text-[#64748B]">Chưa có tin nhắn</p></div><div className="border-t border-[#E2E8F0] p-3"><div className="flex items-center gap-2 rounded-xl border border-[#D7E0EA] px-3"><input placeholder="Nhập tin nhắn..." className="h-11 min-w-0 flex-1 text-[12px] outline-none placeholder:text-[#94A3B8]" /><button className="text-[#0B58A6]"><Icon name="send" size={18} /></button></div></div></> :
+      <div className="flex-1 p-4"><div className="flex h-32 flex-col items-center justify-center rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] text-center"><Icon name="upload" size={23} className="mb-2 text-[#0B58A6]" /><p className="text-[11px] font-semibold text-[#475569]">Tải tài liệu lên</p><p className="mt-1 text-[10px] text-[#94A3B8]">Chọn hoặc kéo thả tệp</p></div><div className="mt-5 text-[12px] font-semibold text-[#334155]">Tài liệu đã chia sẻ</div><div className="mt-3 rounded-lg bg-[#F8FAFC] py-6 text-center text-[11px] text-[#94A3B8]">Chưa có tài liệu</div></div>}
+    </div>
+  </div>;
+}
+
+function InputField({ label, placeholder, type = 'text', icon }: { label: string; placeholder: string; type?: string; icon?: IconName }) {
+  return <label className="block"><span className="mb-2 block text-[12px] font-semibold text-[#334155]">{label}</span><span className="relative block">{icon && <Icon name={icon} size={16} className="absolute left-3.5 top-3.5 text-[#94A3B8]" />}<input type={type} placeholder={placeholder} className={`h-11 w-full rounded-lg border border-[#D7E0EA] bg-white px-3.5 text-[13px] outline-none placeholder:text-[#94A3B8] focus:border-[#0B58A6] focus:ring-2 focus:ring-blue-100 ${icon ? 'pl-10' : ''}`} /></span></label>;
+}
+
+function Settings() {
+  return <div className="mx-auto max-w-[870px]">
+    <div className="mb-5"><h2 className="text-[18px] font-bold text-[#1E293B]">Thông tin tài khoản</h2><p className="mt-1 text-[12px] text-[#64748B]">Cập nhật thông tin cá nhân và bảo mật tài khoản.</p></div>
+    <Card className="p-6">
+      <div className="mb-6 flex items-center gap-5 border-b border-[#EDF1F5] pb-6"><button className="group relative flex h-20 w-20 items-center justify-center rounded-full border-2 border-dashed border-[#BCD0E4] bg-[#F4F7FA] text-[#94A3B8]"><Icon name="user" size={28} /><span className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full bg-[#0B58A6] text-white shadow-sm"><Icon name="camera" size={13} /></span></button><div><h3 className="text-[13px] font-semibold text-[#1E293B]">Ảnh đại diện</h3><p className="mt-1 text-[11px] text-[#94A3B8]">Tải lên ảnh đại diện của bạn</p><button className="mt-2 text-[11px] font-semibold text-[#0B58A6]">Chọn ảnh</button></div></div>
+      <div className="grid grid-cols-2 gap-5"><InputField label="Họ và tên" placeholder="Họ và tên" icon="user" /><InputField label="Email" placeholder="Email" type="email" /><InputField label="Số điện thoại" placeholder="Số điện thoại" /><div /><InputField label="Mật khẩu mới" placeholder="Mật khẩu mới" type="password" icon="lock" /><InputField label="Xác nhận mật khẩu" placeholder="Xác nhận mật khẩu" type="password" icon="lock" /></div>
+      <div className="mt-6 flex justify-end"><Button className="h-11 px-6">Lưu thay đổi</Button></div>
+    </Card>
+  </div>;
+}
+
+function Support() {
+  return <div className="mx-auto flex h-[calc(100vh-120px)] min-h-[570px] max-w-[920px] flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white">
+    <div className="flex h-17 shrink-0 items-center gap-3 border-b border-[#E2E8F0] px-5"><span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#EBF4FF] text-[#0B58A6]"><Icon name="support" size={19} /></span><div><h2 className="text-[14px] font-bold text-[#1E293B]">Trung tâm hỗ trợ</h2><p className="mt-0.5 flex items-center gap-1.5 text-[10px] text-[#64748B]"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />Kênh hỗ trợ học viên</p></div></div>
+    <div className="flex flex-1 flex-col items-center justify-center bg-[#FAFCFE] text-center"><div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[#EEF2F7] text-[#94A3B8]"><Icon name="message" size={25} /></div><h3 className="text-[13px] font-semibold text-[#334155]">Chưa có tin nhắn với trung tâm hỗ trợ</h3><p className="mt-1 text-[11px] text-[#94A3B8]">Gửi tin nhắn để bắt đầu cuộc trò chuyện.</p></div>
+    <div className="shrink-0 border-t border-[#E2E8F0] p-4"><div className="flex items-end gap-2 rounded-xl border border-[#D7E0EA] bg-white p-2"><button className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#64748B] hover:bg-slate-100" aria-label="Đính kèm tệp"><Icon name="paperclip" size={19} /></button><textarea rows={1} placeholder="Nhập nội dung cần hỗ trợ..." className="max-h-24 min-h-9 flex-1 resize-none py-2 text-[12px] outline-none placeholder:text-[#94A3B8]" /><Button className="h-9 px-3"><Icon name="send" size={16} />Gửi</Button></div></div>
+  </div>;
+}
+
+export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
+  const [page, setPage] = useState<Page>('dashboard');
+  return <div className="min-h-screen bg-[#F4F7FA] text-[#1E293B]">
+    <Sidebar page={page} setPage={setPage} onLogout={onLogout} />
+    <Header title={pageTitles[page]} />
+    <main className="ml-[244px] min-h-screen pt-[72px]"><div className="p-6">{page === 'dashboard' && <Dashboard setPage={setPage} />}{page === 'schedule' && <Schedule />}{page === 'courses' && <Courses setPage={setPage} />}{page === 'classroom' && <Classroom />}{page === 'settings' && <Settings />}{page === 'support' && <Support />}</div></main>
+    {page !== 'support' && <button onClick={() => setPage('support')} className="fixed bottom-6 right-6 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-[#4F46E5] text-white shadow-[0_10px_30px_rgba(79,70,229,0.35)] transition-transform hover:-translate-y-0.5" aria-label="Mở chat hỗ trợ"><Icon name="message" size={23} /></button>}
+  </div>;
+}
