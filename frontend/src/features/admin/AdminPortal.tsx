@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { EduConnectLogo } from '../../components/common/EduConnectLogo'
+import { EduConnectExerciseViewer } from '../../components/common/EduConnectExerciseViewer'
+import { EduConnectSlideViewer } from '../../components/common/EduConnectSlideViewer'
 import { useAuth } from '../../contexts/AuthContext'
 import { apiRequest } from '../../services/apiClient'
+import { safeParseJson, type CourseLevel, type EduExercise, type EduSlide } from '../../types/curriculum'
+import { LevelCurriculumPanel } from './LevelCurriculumPanel'
 
 type IconName = 'grid' | 'users' | 'teacher' | 'parents' | 'book' | 'logout' | 'bell' | 'search' | 'plus' | 'chevron' | 'arrow' | 'close' | 'upload' | 'check' | 'link' | 'clock' | 'file' | 'shield'
 function Icon({ name, size = 20, className = '' }: { name: IconName; size?: number; className?: string }) {
@@ -57,6 +61,8 @@ interface AdminCourse {
   id: string
   title: string
   description?: string
+  levelId?: string
+  levelName?: string
   teacherId: string
   teacherName: string
   slotCount: number
@@ -71,12 +77,16 @@ interface AdminLessonItem {
   assignmentUrl?: string
   recordUrl?: string
   orderIndex: number
+  slidesJson?: string
+  exercisesJson?: string
 }
 
 interface AdminCourseDetail {
   id: string
   title: string
   description?: string
+  levelId?: string
+  levelName?: string
   teacherId: string
   teacherName: string
   teacherEmail: string
@@ -138,10 +148,11 @@ function EmptyArt() {
 
 export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
   const { user: currentUser } = useAuth()
-  const [view, setView] = useState<'overview' | 'users' | 'courses' | 'schedules'>('users')
+  const [view, setView] = useState<'overview' | 'users' | 'levels' | 'courses' | 'schedules'>('users')
   const [role, setRole] = useState<RoleLabel>('Học viên')
   const [modal, setModal] = useState(false)
   const [users, setUsers] = useState<AdminUser[]>([])
+  const [levels, setLevels] = useState<CourseLevel[]>([])
   const [courses, setCourses] = useState<AdminCourse[]>([])
   const [schedules, setSchedules] = useState<AdminScheduleSlot[]>([])
   const [loading, setLoading] = useState(true)
@@ -173,6 +184,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
   // Course form state
   const [courseTitle, setCourseTitle] = useState('')
   const [courseDesc, setCourseDesc] = useState('')
+  const [courseLevelId, setCourseLevelId] = useState('')
   const [teacherId, setTeacherId] = useState('')
   const [slots, setSlots] = useState<SlotDraft[]>([{ id: 0, dayOfWeek: '', startTime: '', endTime: '' }])
   const [unitTitle, setUnitTitle] = useState('')
@@ -181,6 +193,9 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
   const [recordUrl, setRecordUrl] = useState('')
   const [selectedCourse, setSelectedCourse] = useState<AdminCourseDetail | null>(null)
   const [loadingCourseDetail, setLoadingCourseDetail] = useState(false)
+  const [slidePreview, setSlidePreview] = useState<{ courseTitle: string; lessonTitle: string; slides: EduSlide[] } | null>(null)
+  const [exercisePreview, setExercisePreview] = useState<{ courseTitle: string; lessonTitle: string; exercises: EduExercise[] } | null>(null)
+  const [courseDetailTab, setCourseDetailTab] = useState<'lessons' | 'exercises'>('lessons')
 
   const dialog = useRef<HTMLDialogElement>(null)
   const courseDialog = useRef<HTMLDialogElement>(null)
@@ -193,13 +208,15 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
     async function loadAdminData() {
       setLoading(true)
       try {
-        const [usersData, coursesData, schedulesData] = await Promise.all([
+        const [usersData, levelsData, coursesData, schedulesData] = await Promise.all([
           apiRequest<AdminUser[]>('/admin/users'),
+          apiRequest<CourseLevel[]>('/admin/levels'),
           apiRequest<AdminCourse[]>('/admin/courses'),
           apiRequest<AdminScheduleSlot[]>('/admin/schedules'),
         ])
         if (activeFetch) {
           setUsers(usersData)
+          setLevels(levelsData)
           setCourses(coursesData)
           setSchedules(schedulesData)
         }
@@ -277,6 +294,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
           title: courseTitle,
           description: courseDesc,
           teacherId,
+          levelId: courseLevelId || undefined,
           slots: slots.map(({ dayOfWeek, startTime, endTime }) => ({ dayOfWeek, startTime, endTime })),
           lesson: unitTitle.trim()
             ? {
@@ -294,6 +312,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
       setSchedules(refreshedSchedules)
       setCourseTitle('')
       setCourseDesc('')
+      setCourseLevelId('')
       setTeacherId('')
       setSlots([{ id: 0, dayOfWeek: '', startTime: '', endTime: '' }])
       setUnitTitle('')
@@ -383,9 +402,10 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
       (!schedStatusFilter || s.status === schedStatusFilter),
   )
 
-  const menu: { label: string; icon: IconName; key: 'overview' | 'users' | 'courses' | 'schedules'; role?: RoleLabel }[] = [
+  const menu: { label: string; icon: IconName; key: 'overview' | 'users' | 'levels' | 'courses' | 'schedules'; role?: RoleLabel }[] = [
     { label: 'Tổng quan', icon: 'grid', key: 'overview' },
     ...roles.map((r, i) => ({ label: `Quản lý ${r}`, icon: (['users', 'teacher', 'parents'] as IconName[])[i], key: 'users' as const, role: r })),
+    { label: 'Quản lý Level & Slide', icon: 'file', key: 'levels' },
     { label: 'Quản lý Khóa học', icon: 'book', key: 'courses' },
     { label: 'Quản lý Thời gian biểu', icon: 'clock', key: 'schedules' },
   ]
@@ -399,10 +419,12 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
       <div className="mt-auto p-4"><div className="mb-5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 max-lg:hidden"><span className="mb-3 flex size-8 items-center justify-center rounded-lg bg-white text-[#0B58A6]"><Icon name="shield" size={19}/></span><p className="text-sm font-semibold">Không gian quản trị</p><p className="mt-1 text-[12px] leading-5 text-[#64748B]">Quản lý tập trung.<br/>Kết nối hành trình học tập.</p></div><div className="mb-3 border-t border-[#E2E8F0]"/><button className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-[#EF4444] hover:bg-red-50" onClick={() => onLogout && onLogout()}><Icon name="logout"/><span className="max-lg:hidden">Đăng xuất</span></button></div>
     </aside>
     <div className="ml-[248px] max-lg:ml-[80px]">
-      <header className="flex h-[88px] items-center justify-between border-b border-[#E2E8F0] bg-white px-9 max-md:px-5"><div className="flex items-center gap-2 text-sm text-[#64748B]"><span>Không gian quản trị</span><span className="px-2 text-slate-300">/</span><span className="font-medium text-[#1E293B]">{view === 'courses' ? 'Quản lý Khóa học' : view === 'schedules' ? 'Quản lý Thời gian biểu' : view === 'overview' ? 'Tổng quan' : `Quản lý ${role}`}</span></div><div className="flex items-center gap-6"><div className="relative"><button onClick={() => setNotifications(!notifications)} aria-label="Thông báo, 0 thông báo" aria-expanded={notifications} className="relative flex size-11 items-center justify-center text-[#64748B]"><Icon name="bell" size={22}/><span className="absolute right-0 top-0 rounded-full border-2 border-white bg-[#0B58A6] px-1 text-[12px] leading-4 text-white">0</span></button>{notifications && <div className="absolute right-0 top-14 z-30 w-64 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-lg"><p className="font-semibold">Thông báo</p><p className="mt-4 text-sm text-[#64748B]">Chưa có thông báo</p></div>}</div><div className="h-8 border-l border-[#E2E8F0]"/><div className="flex items-center gap-3"><div className="flex size-10 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#EBF4FF] text-sm font-bold text-[#0B58A6]">{(currentUser?.fullName || 'A').charAt(0).toUpperCase()}</div><div className="max-sm:hidden"><p className="text-sm font-semibold">{currentUser?.fullName || 'Admin EduConnect'}</p><p className="mt-1 text-[12px] text-[#64748B]">{currentUser?.email || 'Quản trị viên'}</p></div></div></div></header>
+      <header className="flex h-[88px] items-center justify-between border-b border-[#E2E8F0] bg-white px-9 max-md:px-5"><div className="flex items-center gap-2 text-sm text-[#64748B]"><span>Không gian quản trị</span><span className="px-2 text-slate-300">/</span><span className="font-medium text-[#1E293B]">{view === 'levels' ? 'Quản lý Level & Slide' : view === 'courses' ? 'Quản lý Khóa học' : view === 'schedules' ? 'Quản lý Thời gian biểu' : view === 'overview' ? 'Tổng quan' : `Quản lý ${role}`}</span></div><div className="flex items-center gap-6"><div className="relative"><button onClick={() => setNotifications(!notifications)} aria-label="Thông báo, 0 thông báo" aria-expanded={notifications} className="relative flex size-11 items-center justify-center text-[#64748B]"><Icon name="bell" size={22}/><span className="absolute right-0 top-0 rounded-full border-2 border-white bg-[#0B58A6] px-1 text-[12px] leading-4 text-white">0</span></button>{notifications && <div className="absolute right-0 top-14 z-30 w-64 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-lg"><p className="font-semibold">Thông báo</p><p className="mt-4 text-sm text-[#64748B]">Chưa có thông báo</p></div>}</div><div className="h-8 border-l border-[#E2E8F0]"/><div className="flex items-center gap-3"><div className="flex size-10 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#EBF4FF] text-sm font-bold text-[#0B58A6]">{(currentUser?.fullName || 'A').charAt(0).toUpperCase()}</div><div className="max-sm:hidden"><p className="text-sm font-semibold">{currentUser?.fullName || 'Admin EduConnect'}</p><p className="mt-1 text-[12px] text-[#64748B]">{currentUser?.email || 'Quản trị viên'}</p></div></div></div></header>
       <main className="mx-auto max-w-[1600px] px-9 py-8 max-md:px-5">
-        <div className="mb-7 flex flex-wrap items-center justify-between gap-4"><div><div className="mb-2 flex items-center gap-2 text-[12px] font-semibold tracking-[1.6px] text-[#0B58A6]"><span className="h-1 w-5 rounded bg-[#0B58A6]"/>QUẢN TRỊ HỆ THỐNG</div><h1 className="text-[28px] font-bold tracking-[-0.8px]">{view === 'courses' ? 'Tạo khóa học mới' : view === 'schedules' ? 'Quản lý Thời gian biểu' : view === 'overview' ? 'Tổng quan hệ thống' : `Quản lý ${role}`}</h1><p className="mt-2 text-sm text-[#64748B]">{view === 'courses' ? 'Thiết lập khóa học, phân công giáo viên và xây dựng nội dung học tập.' : view === 'schedules' ? 'Điều phối toàn bộ khung giờ dạy cố định, theo dõi trạng thái đặt lịch và xử lý trùng lịch.' : view === 'overview' ? 'Thống kê tổng hợp toàn bộ tài khoản và khóa học trong hệ thống.' : `Theo dõi số liệu và quản lý danh sách tài khoản ${role.toLowerCase()}.`}</p></div><span className="flex items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] font-medium text-[#64748B]"><span className="size-1.5 rounded-full bg-[#10B981]"/>Kết nối Supabase</span></div>
-        {view === 'schedules' ? <div className="space-y-6">
+        <div className="mb-7 flex flex-wrap items-center justify-between gap-4"><div><div className="mb-2 flex items-center gap-2 text-[12px] font-semibold tracking-[1.6px] text-[#0B58A6]"><span className="h-1 w-5 rounded bg-[#0B58A6]"/>QUẢN TRỊ HỆ THỐNG</div><h1 className="text-[28px] font-bold tracking-[-0.8px]">{view === 'levels' ? 'Quản lý Level & Giáo trình Slide' : view === 'courses' ? 'Tạo khóa học mới' : view === 'schedules' ? 'Quản lý Thời gian biểu' : view === 'overview' ? 'Tổng quan hệ thống' : `Quản lý ${role}`}</h1><p className="mt-2 text-sm text-[#64748B]">{view === 'levels' ? 'Thiết kế Level học, soạn Slide bài giảng theo format riêng của EduConnect và bộ bài tập Pre-class / Post-class.' : view === 'courses' ? 'Thiết lập khóa học, chọn Level có sẵn giáo trình và phân công giáo viên.' : view === 'schedules' ? 'Điều phối toàn bộ khung giờ dạy cố định, theo dõi trạng thái đặt lịch và xử lý trùng lịch.' : view === 'overview' ? 'Thống kê tổng hợp toàn bộ tài khoản và khóa học trong hệ thống.' : `Theo dõi số liệu và quản lý danh sách tài khoản ${role.toLowerCase()}.`}</p></div><span className="flex items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] font-medium text-[#64748B]"><span className="size-1.5 rounded-full bg-[#10B981]"/>Kết nối Supabase</span></div>
+        {view === 'levels' ? (
+          <LevelCurriculumPanel levels={levels} onLevelsChange={setLevels} onNotice={setNotice} />
+        ) : view === 'schedules' ? <div className="space-y-6">
           <div className="grid grid-cols-3 gap-5 max-md:grid-cols-1">
             <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-white p-5">
               <div><p className="text-sm text-[#64748B]">Tổng số khung giờ</p><p className="mt-2 text-[30px] font-semibold leading-tight">{schedules.length}<span className="ml-2 text-[12px] font-normal text-[#64748B]">buổi</span></p></div>
@@ -601,8 +623,14 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
           <form onSubmit={handleCreateCourse} className="space-y-6">
             <section className="rounded-xl border border-[#E2E8F0] bg-white p-6">
               <SectionTitle number="01" title="Thông tin khóa học" description="Thiết lập thông tin cơ bản và lịch học cố định."/>
-              <div className="mt-6 grid grid-cols-2 gap-5 max-md:grid-cols-1">
+              <div className="mt-6 grid grid-cols-3 gap-5 max-md:grid-cols-1">
                 <Field label="Tên khóa học" required><input required value={courseTitle} onChange={e => setCourseTitle(e.target.value)} className={fieldClass} placeholder="Nhập tên khóa học"/></Field>
+                <Field label="Level khóa học">
+                  <select className={fieldClass} value={courseLevelId} onChange={e => setCourseLevelId(e.target.value)}>
+                    <option value="">Chọn Level (tự động nạp Slide &amp; Bài tập)</option>
+                    {levels.map(l => <option key={l.id} value={l.id}>{l.name}{l.targetRange ? ` — ${l.targetRange}` : ''} ({l.lessonCount} bài)</option>)}
+                  </select>
+                </Field>
                 <Field label="Giáo viên phụ trách" required>
                   <select required className={fieldClass} value={teacherId} onChange={e => setTeacherId(e.target.value)}>
                     <option value="" disabled>Chọn Giáo viên phụ trách</option>
@@ -649,7 +677,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
           {courses.length > 0 && (
             <section className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
               <div className="border-b border-[#E2E8F0] px-6 py-4"><h2 className="text-base font-semibold">Danh sách khóa học đã tạo ({courses.length})</h2></div>
-              <div className="overflow-x-auto"><table className="w-full min-w-[680px] border-collapse text-left text-sm"><thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs text-[#64748B]"><tr><th className="px-6 py-3 font-medium">Tên khóa học</th><th className="px-4 py-3 font-medium">Giáo viên</th><th className="px-4 py-3 font-medium">Số khung giờ</th><th className="px-4 py-3 font-medium">Số bài học</th><th className="px-4 py-3 font-medium">Thao tác</th></tr></thead><tbody>{courses.map(c => <tr key={c.id} className="border-b border-[#E2E8F0] hover:bg-slate-50/70"><td className="px-6 py-3.5 font-medium">{c.title}</td><td className="px-4 py-3.5">{c.teacherName}</td><td className="px-4 py-3.5">{c.slotCount}</td><td className="px-4 py-3.5">{c.lessonCount}</td><td className="px-4 py-3.5"><button type="button" disabled={loadingCourseDetail} onClick={() => handleOpenCourseDetail(c.id)} className="rounded-md border border-[#E2E8F0] px-3 py-1.5 text-xs font-medium text-[#0B58A6] hover:bg-[#EBF4FF]">Xem chi tiết</button></td></tr>)}</tbody></table></div>
+              <div className="overflow-x-auto"><table className="w-full min-w-[740px] border-collapse text-left text-sm"><thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs text-[#64748B]"><tr><th className="px-6 py-3 font-medium">Tên khóa học</th><th className="px-4 py-3 font-medium">Level</th><th className="px-4 py-3 font-medium">Giáo viên</th><th className="px-4 py-3 font-medium">Số khung giờ</th><th className="px-4 py-3 font-medium">Số bài học</th><th className="px-4 py-3 font-medium">Thao tác</th></tr></thead><tbody>{courses.map(c => <tr key={c.id} className="border-b border-[#E2E8F0] hover:bg-slate-50/70"><td className="px-6 py-3.5 font-medium">{c.title}</td><td className="px-4 py-3.5">{c.levelName ? <span className="rounded-full bg-[#EBF4FF] px-2.5 py-0.5 text-xs font-semibold text-[#0B58A6]">{c.levelName}</span> : <span className="text-[#94A3B8]">--</span>}</td><td className="px-4 py-3.5">{c.teacherName}</td><td className="px-4 py-3.5">{c.slotCount}</td><td className="px-4 py-3.5">{c.lessonCount}</td><td className="px-4 py-3.5"><button type="button" disabled={loadingCourseDetail} onClick={() => handleOpenCourseDetail(c.id)} className="rounded-md border border-[#E2E8F0] px-3 py-1.5 text-xs font-medium text-[#0B58A6] hover:bg-[#EBF4FF]">Xem chi tiết</button></td></tr>)}</tbody></table></div>
             </section>
           )}
         </div>}
@@ -720,22 +748,68 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
               )}
             </div>
             <div>
-              <h3 className="mb-3 text-sm font-semibold text-[#1E293B]">Nội dung bài học ({selectedCourse.lessons.length})</h3>
+              <div className="mb-4 flex items-center gap-2 border-b border-[#E2E8F0]">
+                <button
+                  type="button"
+                  onClick={() => setCourseDetailTab('lessons')}
+                  className={`rounded-t-xl px-4 py-2 text-sm font-bold transition ${courseDetailTab === 'lessons' ? 'bg-[#0B58A6] text-white' : 'text-[#0B58A6] hover:bg-[#EBF4FF]'}`}
+                >
+                  Bài học ({selectedCourse.lessons.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCourseDetailTab('exercises')}
+                  className={`rounded-t-xl px-4 py-2 text-sm font-bold transition ${courseDetailTab === 'exercises' ? 'bg-[#0B58A6] text-white' : 'text-[#0B58A6] hover:bg-[#EBF4FF]'}`}
+                >
+                  Bài tập
+                </button>
+              </div>
               {selectedCourse.lessons.length === 0 ? (
                 <p className="text-sm text-[#64748B]">Chưa có bài học nào.</p>
+              ) : courseDetailTab === 'lessons' ? (
+                <div className="space-y-2.5">
+                  {selectedCourse.lessons.map((l, idx) => {
+                    const parsedSlides = safeParseJson<EduSlide[]>(l.slidesJson, [])
+                    return (
+                      <div key={l.id} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-sm font-semibold text-[#1E293B]">{idx + 1}. {l.unitTitle} — {l.title}</p>
+                          {parsedSlides.length > 0 && (
+                            <button type="button" onClick={() => setSlidePreview({ courseTitle: selectedCourse.levelName ? `${selectedCourse.title} · ${selectedCourse.levelName}` : selectedCourse.title, lessonTitle: l.title, slides: parsedSlides })} className="rounded-md bg-[#0B58A6] px-2.5 py-1 text-xs font-semibold text-white">Xem bài giảng (Slide · {parsedSlides.length})</button>
+                          )}
+                        </div>
+                        <div className="mt-2 flex flex-wrap gap-3 text-xs">
+                          {l.lectureUrl && <a href={l.lectureUrl} target="_blank" rel="noreferrer" className="font-medium text-[#0B58A6] underline">Link bài giảng</a>}
+                          {l.recordUrl && <a href={l.recordUrl} target="_blank" rel="noreferrer" className="font-medium text-[#0B58A6] underline">Record buổi học</a>}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
               ) : (
                 <div className="space-y-2.5">
-                  {selectedCourse.lessons.map((l, idx) => (
-                    <div key={l.id} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-                      <p className="text-sm font-semibold text-[#1E293B]">{idx + 1}. {l.unitTitle}</p>
-                      <div className="mt-2 flex flex-wrap gap-3 text-xs">
-                        {l.lectureUrl && <a href={l.lectureUrl} target="_blank" rel="noreferrer" className="font-medium text-[#0B58A6] underline">Bài giảng</a>}
-                        {l.assignmentUrl && <a href={l.assignmentUrl} target="_blank" rel="noreferrer" className="font-medium text-[#0B58A6] underline">Bài tập</a>}
-                        {l.recordUrl && <a href={l.recordUrl} target="_blank" rel="noreferrer" className="font-medium text-[#0B58A6] underline">Record buổi học</a>}
-                        {!l.lectureUrl && !l.assignmentUrl && !l.recordUrl && <span className="text-[#94A3B8]">Chưa gắn link tài liệu</span>}
+                  {selectedCourse.lessons.map((l, idx) => {
+                    const parsedExercises = safeParseJson<EduExercise[]>(l.exercisesJson, [])
+                    return (
+                      <div key={l.id} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-sm font-semibold text-[#1E293B]">{idx + 1}. {l.unitTitle} — {l.title}</p>
+                          {parsedExercises.length > 0 && (
+                            <button type="button" onClick={() => setExercisePreview({ courseTitle: selectedCourse.levelName ? `${selectedCourse.title} · ${selectedCourse.levelName}` : selectedCourse.title, lessonTitle: l.title, exercises: parsedExercises })} className="rounded-md bg-[#0B58A6] px-2.5 py-1 text-xs font-semibold text-white">Xem bài tập ({parsedExercises.length})</button>
+                          )}
+                        </div>
+                        <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                          {parsedExercises.map(ex => (
+                            <span key={ex.id} className="rounded bg-[#EBF4FF] px-2 py-0.5 font-medium text-[#0B58A6]">
+                              {ex.phase === 'PRE_CLASS' ? 'Pre-class' : 'Post-class'}: {ex.title} ({ex.questions.length} câu)
+                            </span>
+                          ))}
+                          {l.assignmentUrl && <a href={l.assignmentUrl} target="_blank" rel="noreferrer" className="font-medium text-[#0B58A6] underline">Link bài tập</a>}
+                          {parsedExercises.length === 0 && !l.assignmentUrl && <span className="text-[#94A3B8]">Chưa có bài tập</span>}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               )}
             </div>
@@ -746,6 +820,30 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
         </div>
       )}
     </dialog>
+    {slidePreview && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2742]/60 p-4">
+        <div className="w-full max-w-4xl">
+          <EduConnectSlideViewer
+            courseOrLevelName={slidePreview.courseTitle}
+            lessonTitle={slidePreview.lessonTitle}
+            slides={slidePreview.slides}
+            onClose={() => setSlidePreview(null)}
+          />
+        </div>
+      </div>
+    )}
+    {exercisePreview && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2742]/60 p-4">
+        <div className="w-full max-w-4xl">
+          <EduConnectExerciseViewer
+            courseOrLevelName={exercisePreview.courseTitle}
+            lessonTitle={exercisePreview.lessonTitle}
+            exercises={exercisePreview.exercises}
+            onClose={() => setExercisePreview(null)}
+          />
+        </div>
+      </div>
+    )}
     {notice && <div role="status" className="fixed bottom-6 right-6 z-50 flex max-w-[440px] items-start gap-3 rounded-xl border border-[#C7DBEF] bg-white p-4 text-sm shadow-lg"><Icon name="check" className="shrink-0 text-[#0B58A6]"/><span>{notice}</span><button aria-label="Đóng thông báo" onClick={() => setNotice('')} className="-my-2 flex size-9 shrink-0 items-center justify-center"><Icon name="close" size={16}/></button></div>}
   </div>
 }

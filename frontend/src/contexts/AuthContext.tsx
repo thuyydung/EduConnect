@@ -22,7 +22,11 @@ function readStoredAuth(): AuthState {
   try {
     const rawUser = localStorage.getItem(STORAGE_USER_KEY);
     const token = localStorage.getItem(STORAGE_TOKEN_KEY);
-    if (!rawUser || !token) return { user: null, token: null, isAuthenticated: false };
+    if (!rawUser || !token || token.startsWith('local-session-')) {
+      localStorage.removeItem(STORAGE_USER_KEY);
+      localStorage.removeItem(STORAGE_TOKEN_KEY);
+      return { user: null, token: null, isAuthenticated: false };
+    }
     const user = JSON.parse(rawUser) as AuthUser;
     return { user, token, isAuthenticated: true };
   } catch {

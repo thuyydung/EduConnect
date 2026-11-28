@@ -6,6 +6,8 @@ public record AdminCourseResponse(
     UUID id,
     String title,
     String description,
+    UUID levelId,
+    String levelName,
     UUID teacherId,
     String teacherName,
     long slotCount,

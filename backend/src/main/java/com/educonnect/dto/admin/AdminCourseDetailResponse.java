@@ -7,6 +7,8 @@ public record AdminCourseDetailResponse(
     UUID id,
     String title,
     String description,
+    UUID levelId,
+    String levelName,
     UUID teacherId,
     String teacherName,
     String teacherEmail,
@@ -20,6 +22,8 @@ public record AdminCourseDetailResponse(
         String lectureUrl,
         String assignmentUrl,
         String recordUrl,
-        int orderIndex
+        int orderIndex,
+        String slidesJson,
+        String exercisesJson
     ) {}
 }

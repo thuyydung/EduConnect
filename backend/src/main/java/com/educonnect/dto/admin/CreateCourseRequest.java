@@ -16,6 +16,8 @@ public record CreateCourseRequest(
     @NotNull(message = "Vui lòng chọn giáo viên phụ trách")
     UUID teacherId,
 
+    UUID levelId,
+
     @Valid
     List<SlotInput> slots,
 

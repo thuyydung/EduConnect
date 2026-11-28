@@ -13,10 +13,17 @@ export async function apiRequest<T>(
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const response = await fetch(`${env.apiBaseUrl}${endpoint}`, {
-    ...options,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${env.apiBaseUrl}${endpoint}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new Error(
+      `Không thể kết nối tới máy chủ Backend (${env.apiBaseUrl}). Hãy chắc chắn Backend Java Spring Boot đang chạy.`,
+    );
+  }
 
   if (response.status === 401) {
     localStorage.removeItem(TOKEN_KEY);
@@ -24,7 +31,10 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok) {
-    let errorMessage = `API Error ${response.status}: ${response.statusText}`;
+    let errorMessage =
+      response.status === 403
+        ? 'Phiên đăng nhập không hợp lệ hoặc bạn không có quyền thực hiện thao tác này (403). Vui lòng đăng xuất và đăng nhập lại.'
+        : `API Error ${response.status}: ${response.statusText}`;
     try {
       const payload = (await response.json()) as { message?: string };
       if (payload?.message) {

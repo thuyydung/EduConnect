@@ -8,8 +8,10 @@ import com.educonnect.dto.admin.CreateAdminUserRequest;
 import com.educonnect.dto.admin.CreateCourseRequest;
 import com.educonnect.dto.admin.CreateScheduleSlotRequest;
 import com.educonnect.entity.*;
+import com.educonnect.repository.CourseLevelRepository;
 import com.educonnect.repository.CourseRepository;
 import com.educonnect.repository.LessonRepository;
+import com.educonnect.repository.LevelLessonRepository;
 import com.educonnect.repository.ScheduleSlotRepository;
 import com.educonnect.repository.UserRepository;
 import jakarta.validation.Valid;
@@ -41,6 +43,8 @@ public class AdminController {
     private final CourseRepository courseRepository;
     private final ScheduleSlotRepository scheduleSlotRepository;
     private final LessonRepository lessonRepository;
+    private final CourseLevelRepository courseLevelRepository;
+    private final LevelLessonRepository levelLessonRepository;
     private final PasswordEncoder passwordEncoder;
 
     public AdminController(
@@ -48,12 +52,16 @@ public class AdminController {
         CourseRepository courseRepository,
         ScheduleSlotRepository scheduleSlotRepository,
         LessonRepository lessonRepository,
+        CourseLevelRepository courseLevelRepository,
+        LevelLessonRepository levelLessonRepository,
         PasswordEncoder passwordEncoder
     ) {
         this.userRepository = userRepository;
         this.courseRepository = courseRepository;
         this.scheduleSlotRepository = scheduleSlotRepository;
         this.lessonRepository = lessonRepository;
+        this.courseLevelRepository = courseLevelRepository;
+        this.levelLessonRepository = levelLessonRepository;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -149,7 +157,9 @@ public class AdminController {
                 lesson.getLectureUrl(),
                 lesson.getAssignmentUrl(),
                 lesson.getRecordUrl(),
-                lesson.getOrderIndex()
+                lesson.getOrderIndex(),
+                lesson.getSlidesJson(),
+                lesson.getExercisesJson()
             ))
             .toList();
 
@@ -157,6 +167,8 @@ public class AdminController {
             course.getId(),
             course.getTitle(),
             course.getDescription(),
+            course.getLevelId(),
+            course.getLevelName(),
             course.getTeacher().getId(),
             course.getTeacher().getFullName(),
             course.getTeacher().getEmail(),
@@ -174,6 +186,15 @@ public class AdminController {
                 .body(Map.of("message", "Giáo viên phụ trách không hợp lệ."));
         }
 
+        CourseLevel selectedLevel = null;
+        if (request.levelId() != null) {
+            selectedLevel = courseLevelRepository.findById(request.levelId()).orElse(null);
+            if (selectedLevel == null) {
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("message", "Level khóa học được chọn không tồn tại."));
+            }
+        }
+
         Course course = new Course();
         course.setTitle(request.title().trim());
         course.setDescription(
@@ -181,6 +202,10 @@ public class AdminController {
                 ? request.description().trim()
                 : null
         );
+        if (selectedLevel != null) {
+            course.setLevelId(selectedLevel.getId());
+            course.setLevelName(selectedLevel.getName());
+        }
         course.setTeacher(teacher);
         Course savedCourse = courseRepository.save(course);
 
@@ -208,6 +233,21 @@ public class AdminController {
             }
         }
 
+        int nextOrder = 1;
+        if (selectedLevel != null) {
+            List<LevelLesson> levelLessons = levelLessonRepository.findByLevelIdOrderByOrderIndexAsc(selectedLevel.getId());
+            for (LevelLesson template : levelLessons) {
+                Lesson cloned = new Lesson();
+                cloned.setCourse(savedCourse);
+                cloned.setUnitTitle(template.getUnitTitle());
+                cloned.setTitle(template.getTitle());
+                cloned.setOrderIndex(nextOrder++);
+                cloned.setSlidesJson(template.getSlidesJson());
+                cloned.setExercisesJson(template.getExercisesJson());
+                lessonRepository.save(cloned);
+            }
+        }
+
         if (request.lesson() != null && request.lesson().unitTitle() != null && !request.lesson().unitTitle().isBlank()) {
             Lesson lesson = new Lesson();
             lesson.setCourse(savedCourse);
@@ -220,7 +260,7 @@ public class AdminController {
             lesson.setLectureUrl(blankToNull(request.lesson().lectureUrl()));
             lesson.setAssignmentUrl(blankToNull(request.lesson().assignmentUrl()));
             lesson.setRecordUrl(blankToNull(request.lesson().recordUrl()));
-            lesson.setOrderIndex(1);
+            lesson.setOrderIndex(nextOrder);
             lessonRepository.save(lesson);
         }
 
@@ -328,6 +368,8 @@ public class AdminController {
             course.getId(),
             course.getTitle(),
             course.getDescription(),
+            course.getLevelId(),
+            course.getLevelName(),
             course.getTeacher().getId(),
             course.getTeacher().getFullName(),
             scheduleSlotRepository.countByCourseId(course.getId()),
