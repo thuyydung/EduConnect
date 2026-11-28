@@ -1,5 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { EduConnectLogo } from '../../components/common/EduConnectLogo';
+import { LiveClassroom, type CallEndSummary } from '../../components/classroom/LiveClassroom';
+import { CallHistoryPanel, loadCallHistory, saveCallHistory, type CallHistoryEntry } from '../../components/classroom/CallHistoryPanel';
+import { WeeklyCalendarGrid } from '../../components/schedule/WeeklyCalendarGrid';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiRequest } from '../../services/apiClient';
 
@@ -86,6 +89,7 @@ const navItems: { id: Page; label: string; icon: IconName }[] = [
   { id: 'dashboard', label: 'Trang tổng quan', icon: 'grid' },
   { id: 'courses', label: 'Khóa học của tôi', icon: 'book' },
   { id: 'schedule', label: 'Chọn lịch học', icon: 'calendar' },
+  { id: 'classroom', label: 'Phòng học 1:1', icon: 'video' },
   { id: 'settings', label: 'Cài đặt tài khoản', icon: 'settings' },
   { id: 'support', label: 'Yêu cầu hỗ trợ', icon: 'support' },
 ];
@@ -115,7 +119,7 @@ function Sidebar({ page, setPage, onLogout }: { page: Page; setPage: (page: Page
     </div>
     <nav className="space-y-1.5">
       {navItems.map(item => {
-        const active = page === item.id || (item.id === 'courses' && page === 'classroom');
+        const active = page === item.id;
         return <button key={item.id} onClick={() => setPage(item.id)} className={`flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[13px] font-semibold transition-colors ${active ? 'bg-[#EBF4FF] text-[#0B58A6]' : 'text-[#64748B] hover:bg-slate-50 hover:text-[#1E293B]'}`}>
           <Icon name={item.icon} size={19} /><span>{item.label}</span>{active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#0B58A6]" />}
         </button>;
@@ -146,10 +150,12 @@ function Header({ title }: { title: string }) {
 
 function Dashboard({
   setPage,
+  onEnterClassroom,
   mySlots,
   availableCount,
 }: {
   setPage: (page: Page) => void;
+  onEnterClassroom: (slot: StudentScheduleSlot) => void;
   mySlots: StudentScheduleSlot[];
   availableCount: number;
 }) {
@@ -186,7 +192,7 @@ function Dashboard({
             </div>
           </div>
           {nextClass ? (
-            <Button variant="outline" onClick={() => setPage('classroom')} className="relative border-white/30 bg-white !text-[#0B58A6] hover:bg-blue-50">Vào lớp học <Icon name="arrow" size={16} /></Button>
+            <Button variant="outline" onClick={() => onEnterClassroom(nextClass)} className="relative border-white/30 bg-white !text-[#0B58A6] hover:bg-blue-50">Vào lớp học <Icon name="arrow" size={16} /></Button>
           ) : (
             <Button variant="outline" onClick={() => setPage('schedule')} className="relative border-white/30 bg-white !text-[#0B58A6] hover:bg-blue-50">Chọn lịch học ngay <Icon name="arrow" size={16} /></Button>
           )}
@@ -216,7 +222,7 @@ function Dashboard({
                   <p className="text-[13px] font-semibold text-[#1E293B]">{s.courseTitle}</p>
                   <p className="mt-0.5 text-[12px] text-[#64748B]">Giáo viên: {s.teacherName} · {s.dayOfWeek} ({s.startTime} - {s.endTime})</p>
                 </div>
-                <Button variant="outline" onClick={() => setPage('classroom')} className="h-9 text-[12px]">Vào lớp</Button>
+                <Button variant="outline" onClick={() => onEnterClassroom(s)} className="h-9 text-[12px]">Vào lớp</Button>
               </div>
             ))}
           </div>
@@ -330,32 +336,20 @@ function Schedule({
         </button>
       </div>
     </Card>
-    <Card className="mt-5 p-5">
-      <div className="mb-3 flex items-center gap-2 text-[14px] font-bold text-[#1E293B]"><Icon name="calendar" size={18} className="text-[#0B58A6]" />Lịch đã chọn của bạn ({mySlots.length})</div>
-      {mySlots.length === 0 ? (
-        <div className="flex min-h-24 items-center justify-center rounded-xl border border-dashed border-[#D7E0EA] bg-[#F8FAFC] text-[12px] text-[#94A3B8]">Chưa có lịch nào được chọn</div>
-      ) : (
-        <div className="space-y-2.5">
-          {mySlots.map(s => (
-            <div key={s.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
-              <div>
-                <p className="text-[13px] font-semibold text-[#1E293B]">{s.courseTitle}</p>
-                <p className="mt-0.5 text-[12px] text-[#64748B]">GV: {s.teacherName} · {s.dayOfWeek} ({s.startTime} - {s.endTime})</p>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${s.status === 'BOOKED' ? 'bg-emerald-50 text-emerald-700' : 'bg-violet-50 text-violet-700'}`}>
-                  {s.status === 'BOOKED' ? 'Đã đặt' : 'Hoàn thành'}
-                </span>
-                {s.status === 'BOOKED' && (
-                  <button type="button" disabled={busy} onClick={() => onCancel(s.id)} className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-[12px] font-medium text-red-600 hover:bg-red-50 disabled:opacity-50">
-                    Hủy lịch
-                  </button>
-                )}
-              </div>
+    <Card className="mt-5 overflow-hidden">
+      <div className="flex items-center gap-2 border-b border-[#E2E8F0] px-5 py-4 text-[14px] font-bold text-[#1E293B]"><Icon name="calendar" size={18} className="text-[#0B58A6]" />Thời khóa biểu tuần của bạn ({mySlots.length})</div>
+      <WeeklyCalendarGrid
+        slots={mySlots}
+        renderFooter={(s) => (
+          s.status === 'BOOKED' ? (
+            <div className="flex justify-end">
+              <button type="button" disabled={busy} onClick={() => onCancel(s.id)} className="rounded-md border border-red-200 bg-white px-2.5 py-1 text-[11px] font-medium text-red-600 hover:bg-red-50 disabled:opacity-50">
+                Hủy lịch
+              </button>
             </div>
-          ))}
-        </div>
-      )}
+          ) : null
+        )}
+      />
     </Card>
   </div>;
 }
@@ -455,9 +449,15 @@ function Support() {
 }
 
 export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
+  const { user } = useAuth();
   const [page, setPage] = useState<Page>('dashboard');
   const [availableSlots, setAvailableSlots] = useState<StudentScheduleSlot[]>([]);
   const [mySlots, setMySlots] = useState<StudentScheduleSlot[]>([]);
+  const [activeRoomSlot, setActiveRoomSlot] = useState<StudentScheduleSlot | null>(null);
+  const [inCall, setInCall] = useState(false);
+  const [callHistory, setCallHistory] = useState<CallHistoryEntry[]>(() =>
+    loadCallHistory(user?.id || 'student'),
+  );
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -508,25 +508,70 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
     }
   };
 
-  return <div className="min-h-screen bg-[#F4F7FA] text-[#1E293B]">
-    <Sidebar page={page} setPage={setPage} onLogout={onLogout} />
+  const currentRoomSlot = activeRoomSlot ?? mySlots.find(s => s.status === 'BOOKED') ?? null;
+
+  return <div className={`bg-[#F4F7FA] text-[#1E293B] ${page === 'classroom' && inCall ? 'h-screen overflow-hidden' : 'min-h-screen'}`}>
+    <Sidebar page={page} setPage={(next) => { if (next === 'classroom') setInCall(false); setPage(next); }} onLogout={onLogout} />
     <Header title={pageTitles[page]} />
-    <main className="ml-[244px] min-h-screen pt-[72px]">
-      <div className="p-6">
+    <main className={`ml-[244px] pt-[72px] ${page === 'classroom' && inCall ? 'h-screen overflow-hidden' : 'min-h-screen'}`}>
+      <div className={page === 'classroom' && inCall ? 'h-full p-3' : 'p-6'}>
         {notice && (
           <div role="status" className="mb-5 flex items-center justify-between gap-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-[13px] text-[#0B58A6]">
             <span>{notice}</span>
             <button onClick={() => setNotice('')} className="font-semibold">×</button>
           </div>
         )}
-        {page === 'dashboard' && <Dashboard setPage={setPage} mySlots={mySlots} availableCount={availableSlots.length} />}
+        {page === 'dashboard' && (
+          <Dashboard
+            setPage={setPage}
+            onEnterClassroom={(slot) => { setActiveRoomSlot(slot); setInCall(true); setPage('classroom'); }}
+            mySlots={mySlots}
+            availableCount={availableSlots.length}
+          />
+        )}
         {page === 'schedule' && <Schedule availableSlots={availableSlots} mySlots={mySlots} onBook={handleBookSlot} onCancel={handleCancelBooking} busy={busy} />}
         {page === 'courses' && <Courses setPage={setPage} />}
-        {page === 'classroom' && <Classroom />}
+        {page === 'classroom' && (
+          inCall ? (
+            <LiveClassroom
+              roomId={currentRoomSlot?.id || 'demo-room'}
+              role="STUDENT"
+              selfName={user?.fullName || 'Học viên'}
+              peerName={currentRoomSlot?.teacherName || 'Giáo viên'}
+              courseTitle={currentRoomSlot?.courseTitle || 'Phòng học 1:1'}
+              onLeave={(summary: CallEndSummary) => {
+                const entry: CallHistoryEntry = {
+                  id: `${Date.now()}`,
+                  roomId: currentRoomSlot?.id || 'demo-room',
+                  courseTitle: currentRoomSlot?.courseTitle || 'Phòng học 1:1',
+                  lessonTitle: currentRoomSlot
+                    ? `${currentRoomSlot.dayOfWeek} (${currentRoomSlot.startTime} - ${currentRoomSlot.endTime})`
+                    : 'Buổi học trực tuyến 1:1',
+                  peerName: currentRoomSlot?.teacherName || 'Giáo viên',
+                  durationSeconds: summary.durationSeconds,
+                  endedAt: new Date().toLocaleString('vi-VN'),
+                  recordUrl: summary.recordUrl,
+                };
+                setCallHistory(saveCallHistory(user?.id || 'student', entry));
+                setInCall(false);
+                setNotice('Đã kết thúc buổi học và lưu vào lịch sử!');
+              }}
+            />
+          ) : (
+            <CallHistoryPanel
+              role="STUDENT"
+              history={callHistory}
+              activeCourseTitle={currentRoomSlot?.courseTitle || 'Phòng học 1:1'}
+              activePeerName={currentRoomSlot?.teacherName || 'Giáo viên'}
+              onStartCall={() => setInCall(true)}
+              onBackDashboard={() => setPage('dashboard')}
+            />
+          )
+        )}
         {page === 'settings' && <Settings />}
         {page === 'support' && <Support />}
       </div>
     </main>
-    {page !== 'support' && <button onClick={() => setPage('support')} className="fixed bottom-6 right-6 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-[#4F46E5] text-white shadow-[0_10px_30px_rgba(79,70,229,0.35)] transition-transform hover:-translate-y-0.5" aria-label="Mở chat hỗ trợ"><Icon name="message" size={23} /></button>}
+    {page !== 'support' && page !== 'classroom' && <button onClick={() => setPage('support')} className="fixed bottom-6 right-6 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-[#4F46E5] text-white shadow-[0_10px_30px_rgba(79,70,229,0.35)] transition-transform hover:-translate-y-0.5" aria-label="Mở chat hỗ trợ"><Icon name="message" size={23} /></button>}
   </div>;
 }
