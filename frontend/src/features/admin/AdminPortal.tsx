@@ -3,7 +3,7 @@ import { EduConnectLogo } from '../../components/common/EduConnectLogo'
 import { useAuth } from '../../contexts/AuthContext'
 import { apiRequest } from '../../services/apiClient'
 
-type IconName = 'grid' | 'users' | 'teacher' | 'parents' | 'book' | 'logout' | 'bell' | 'search' | 'plus' | 'chevron' | 'arrow' | 'close' | 'upload' | 'check' | 'link' | 'clock' | 'file' | 'shield'
+type IconName = 'grid' | 'users' | 'teacher' | 'parents' | 'book' | 'logout' | 'bell' | 'search' | 'plus' | 'chevron' | 'arrow' | 'close' | 'upload' | 'check' | 'link' | 'clock' | 'file' | 'shield' | 'edit' | 'lock' | 'unlock' | 'eye' | 'trash'
 function Icon({ name, size = 20, className = '' }: { name: IconName; size?: number; className?: string }) {
   const paths: Record<IconName, ReactNode> = {
     grid: <><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></>,
@@ -24,6 +24,11 @@ function Icon({ name, size = 20, className = '' }: { name: IconName; size?: numb
     clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
     file: <><path d="M14 2H5v20h14V7l-5-5Zm0 0v6h5M8 13h8m-8 4h5"/></>,
     shield: <><path d="m12 2 8 3v6c0 6-8 11-8 11S4 17 4 11V5l8-3Z"/><path d="m8 11 3 3 5-5"/></>,
+    edit: <><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></>,
+    lock: <><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></>,
+    unlock: <><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.4-2"/></>,
+    eye: <><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/></>,
+    trash: <><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14"/></>,
   }
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">{paths[name]}</svg>
 }
@@ -51,6 +56,7 @@ interface AdminUser {
   role: BackendRole
   active: boolean
   linkedNames: string[]
+  linkedEmails: string[]
 }
 
 interface AdminCourse {
@@ -145,6 +151,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
   const [courses, setCourses] = useState<AdminCourse[]>([])
   const [schedules, setSchedules] = useState<AdminScheduleSlot[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [savingUser, setSavingUser] = useState(false)
   const [savingCourse, setSavingCourse] = useState(false)
   const [savingSchedule, setSavingSchedule] = useState(false)
@@ -156,15 +163,22 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
 
   // Schedule filter & quick-add state
   const [schedTeacherFilter, setSchedTeacherFilter] = useState('')
+  const [schedStudentFilter, setSchedStudentFilter] = useState('')
   const [schedDayFilter, setSchedDayFilter] = useState('')
   const [schedStatusFilter, setSchedStatusFilter] = useState('')
   const [schedCourseId, setSchedCourseId] = useState('')
+  const [schedStudentId, setSchedStudentId] = useState('')
   const [schedDay, setSchedDay] = useState('')
   const [schedStart, setSchedStart] = useState('')
   const [schedEnd, setSchedEnd] = useState('')
   const [schedNote, setSchedNote] = useState('')
 
   // User modal form state
+  const [editingUser, setEditingUser] = useState<AdminUser | null>(null)
+  const [formName, setFormName] = useState('')
+  const [formEmail, setFormEmail] = useState('')
+  const [formPhone, setFormPhone] = useState('')
+  const [formPassword, setFormPassword] = useState('')
   const [formRole, setFormRole] = useState<RoleLabel>('Học viên')
   const [active, setActive] = useState(true)
   const [linkedEmail, setLinkedEmail] = useState('')
@@ -188,34 +202,35 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
   useEffect(() => { if (selectedCourse) courseDialog.current?.showModal(); else courseDialog.current?.close() }, [selectedCourse])
   useEffect(() => { if (notice) { const timer = setTimeout(() => setNotice(''), 6000); return () => clearTimeout(timer) } }, [notice])
 
-  useEffect(() => {
-    let activeFetch = true
-    async function loadAdminData() {
-      setLoading(true)
-      try {
-        const [usersData, coursesData, schedulesData] = await Promise.all([
-          apiRequest<AdminUser[]>('/admin/users'),
-          apiRequest<AdminCourse[]>('/admin/courses'),
-          apiRequest<AdminScheduleSlot[]>('/admin/schedules'),
-        ])
-        if (activeFetch) {
-          setUsers(usersData)
-          setCourses(coursesData)
-          setSchedules(schedulesData)
-        }
-      } catch (err) {
-        if (activeFetch) {
-          setNotice(err instanceof Error ? err.message : 'Không tải được dữ liệu quản trị.')
-        }
-      } finally {
-        if (activeFetch) setLoading(false)
-      }
+  const loadAdminData = async () => {
+    setLoading(true)
+    setLoadError('')
+    try {
+      const [usersData, coursesData, schedulesData] = await Promise.all([
+        apiRequest<AdminUser[]>('/admin/users'),
+        apiRequest<AdminCourse[]>('/admin/courses'),
+        apiRequest<AdminScheduleSlot[]>('/admin/schedules'),
+      ])
+      setUsers(usersData)
+      setCourses(coursesData)
+      setSchedules(schedulesData)
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Không kết nối được tới Backend. Hãy kiểm tra Backend đã chạy chưa.')
+    } finally {
+      setLoading(false)
     }
+  }
+
+  useEffect(() => {
     loadAdminData()
-    return () => { activeFetch = false }
   }, [])
 
   const openForm = () => {
+    setEditingUser(null)
+    setFormName('')
+    setFormEmail('')
+    setFormPhone('')
+    setFormPassword('')
     setFormRole(role)
     setActive(true)
     setLinkedEmail('')
@@ -223,35 +238,61 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
     setModal(true)
   }
 
-  const handleCreateUser = async (e: FormEvent<HTMLFormElement>) => {
+  const openEditForm = (u: AdminUser) => {
+    setEditingUser(u)
+    setFormName(u.fullName)
+    setFormEmail(u.email)
+    setFormPhone(u.phone || '')
+    setFormPassword('')
+    setFormRole(BACKEND_TO_ROLE[u.role])
+    setActive(u.active)
+    setLinkedEmail(u.linkedEmails?.[0] || '')
+    setUserError('')
+    setModal(true)
+  }
+
+  const handleSaveUser = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    const formEl = e.currentTarget
-    const data = new FormData(formEl)
     setUserError('')
     setSavingUser(true)
     try {
-      const created = await apiRequest<AdminUser>('/admin/users', {
-        method: 'POST',
-        body: JSON.stringify({
-          fullName: String(data.get('name') || ''),
-          email: String(data.get('email') || ''),
-          phone: String(data.get('phone') || ''),
-          role: ROLE_TO_BACKEND[formRole],
-          password: String(data.get('password') || ''),
-          active,
-          linkedEmail: linkedEmail.trim() || undefined,
-        }),
-      })
+      const saved = editingUser
+        ? await apiRequest<AdminUser>(`/admin/users/${editingUser.id}`, {
+            method: 'PUT',
+            body: JSON.stringify({
+              fullName: formName,
+              phone: formPhone,
+              active,
+              linkedEmail: formRole === 'Giáo viên' ? '' : linkedEmail.trim(),
+            }),
+          })
+        : await apiRequest<AdminUser>('/admin/users', {
+            method: 'POST',
+            body: JSON.stringify({
+              fullName: formName,
+              email: formEmail,
+              phone: formPhone,
+              role: ROLE_TO_BACKEND[formRole],
+              password: formPassword,
+              active,
+              linkedEmail: formRole === 'Giáo viên' ? undefined : linkedEmail.trim() || undefined,
+            }),
+          })
+
       // Reload users so both sides of parent_student link stay in sync.
       const refreshed = await apiRequest<AdminUser[]>('/admin/users')
       setUsers(refreshed)
-      setRole(BACKEND_TO_ROLE[created.role])
+      setRole(BACKEND_TO_ROLE[saved.role])
       setView('users')
       setModal(false)
-      formEl.reset()
-      setNotice(`Đã tạo tài khoản ${created.fullName} (${created.email}) vào Supabase.`)
+      setEditingUser(null)
+      setNotice(
+        editingUser
+          ? `Đã cập nhật thông tin cho ${saved.fullName}.`
+          : `Đã tạo tài khoản ${saved.fullName} (${saved.email}) vào Supabase.`,
+      )
     } catch (err) {
-      setUserError(err instanceof Error ? err.message : 'Không tạo được tài khoản.')
+      setUserError(err instanceof Error ? err.message : 'Không lưu được tài khoản.')
     } finally {
       setSavingUser(false)
     }
@@ -319,11 +360,13 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
           dayOfWeek: schedDay,
           startTime: schedStart,
           endTime: schedEnd,
+          studentId: schedStudentId || undefined,
           note: schedNote.trim() || undefined,
         }),
       })
       setSchedules(prev => [created, ...prev])
       setCourses(prev => prev.map(c => (c.id === created.courseId ? { ...c, slotCount: c.slotCount + 1 } : c)))
+      setSchedStudentId('')
       setSchedDay('')
       setSchedStart('')
       setSchedEnd('')
@@ -369,8 +412,26 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
     }
   }
 
+  const handleAssignStudent = async (slotId: string, studentId: string) => {
+    try {
+      const updated = await apiRequest<AdminScheduleSlot>(`/admin/schedules/${slotId}/assign`, {
+        method: 'PATCH',
+        body: JSON.stringify({ studentId: studentId || null }),
+      })
+      setSchedules(prev => prev.map(s => (s.id === updated.id ? updated : s)))
+      setNotice(
+        updated.studentName
+          ? `Đã gán học viên ${updated.studentName} vào khung giờ ${updated.dayOfWeek} (${updated.startTime}).`
+          : `Đã gỡ học viên khỏi khung giờ ${updated.dayOfWeek} (${updated.startTime}).`,
+      )
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Không gán được học viên.')
+    }
+  }
+
   const roleUsers = users.filter(u => BACKEND_TO_ROLE[u.role] === role)
   const teachers = users.filter(u => u.role === 'TEACHER')
+  const students = users.filter(u => u.role === 'STUDENT')
   const filtered = roleUsers.filter(
     u =>
       `${u.fullName} ${u.email}`.toLowerCase().includes(search.toLowerCase()) &&
@@ -379,6 +440,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
   const filteredSchedules = schedules.filter(
     s =>
       (!schedTeacherFilter || s.teacherId === schedTeacherFilter) &&
+      (!schedStudentFilter || s.studentId === schedStudentFilter) &&
       (!schedDayFilter || s.dayOfWeek === schedDayFilter) &&
       (!schedStatusFilter || s.status === schedStatusFilter),
   )
@@ -401,7 +463,13 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
     <div className="ml-[248px] max-lg:ml-[80px]">
       <header className="flex h-[88px] items-center justify-between border-b border-[#E2E8F0] bg-white px-9 max-md:px-5"><div className="flex items-center gap-2 text-sm text-[#64748B]"><span>Không gian quản trị</span><span className="px-2 text-slate-300">/</span><span className="font-medium text-[#1E293B]">{view === 'courses' ? 'Quản lý Khóa học' : view === 'schedules' ? 'Quản lý Thời gian biểu' : view === 'overview' ? 'Tổng quan' : `Quản lý ${role}`}</span></div><div className="flex items-center gap-6"><div className="relative"><button onClick={() => setNotifications(!notifications)} aria-label="Thông báo, 0 thông báo" aria-expanded={notifications} className="relative flex size-11 items-center justify-center text-[#64748B]"><Icon name="bell" size={22}/><span className="absolute right-0 top-0 rounded-full border-2 border-white bg-[#0B58A6] px-1 text-[12px] leading-4 text-white">0</span></button>{notifications && <div className="absolute right-0 top-14 z-30 w-64 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-lg"><p className="font-semibold">Thông báo</p><p className="mt-4 text-sm text-[#64748B]">Chưa có thông báo</p></div>}</div><div className="h-8 border-l border-[#E2E8F0]"/><div className="flex items-center gap-3"><div className="flex size-10 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#EBF4FF] text-sm font-bold text-[#0B58A6]">{(currentUser?.fullName || 'A').charAt(0).toUpperCase()}</div><div className="max-sm:hidden"><p className="text-sm font-semibold">{currentUser?.fullName || 'Admin EduConnect'}</p><p className="mt-1 text-[12px] text-[#64748B]">{currentUser?.email || 'Quản trị viên'}</p></div></div></div></header>
       <main className="mx-auto max-w-[1600px] px-9 py-8 max-md:px-5">
-        <div className="mb-7 flex flex-wrap items-center justify-between gap-4"><div><div className="mb-2 flex items-center gap-2 text-[12px] font-semibold tracking-[1.6px] text-[#0B58A6]"><span className="h-1 w-5 rounded bg-[#0B58A6]"/>QUẢN TRỊ HỆ THỐNG</div><h1 className="text-[28px] font-bold tracking-[-0.8px]">{view === 'courses' ? 'Tạo khóa học mới' : view === 'schedules' ? 'Quản lý Thời gian biểu' : view === 'overview' ? 'Tổng quan hệ thống' : `Quản lý ${role}`}</h1><p className="mt-2 text-sm text-[#64748B]">{view === 'courses' ? 'Thiết lập khóa học, phân công giáo viên và xây dựng nội dung học tập.' : view === 'schedules' ? 'Điều phối toàn bộ khung giờ dạy cố định, theo dõi trạng thái đặt lịch và xử lý trùng lịch.' : view === 'overview' ? 'Thống kê tổng hợp toàn bộ tài khoản và khóa học trong hệ thống.' : `Theo dõi số liệu và quản lý danh sách tài khoản ${role.toLowerCase()}.`}</p></div><span className="flex items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] font-medium text-[#64748B]"><span className="size-1.5 rounded-full bg-[#10B981]"/>Kết nối Supabase</span></div>
+        <div className="mb-7 flex flex-wrap items-center justify-between gap-4"><div><div className="mb-2 flex items-center gap-2 text-[12px] font-semibold tracking-[1.6px] text-[#0B58A6]"><span className="h-1 w-5 rounded bg-[#0B58A6]"/>QUẢN TRỊ HỆ THỐNG</div><h1 className="text-[28px] font-bold tracking-[-0.8px]">{view === 'courses' ? 'Tạo khóa học mới' : view === 'schedules' ? 'Quản lý Thời gian biểu' : view === 'overview' ? 'Tổng quan hệ thống' : `Quản lý ${role}`}</h1><p className="mt-2 text-sm text-[#64748B]">{view === 'courses' ? 'Thiết lập khóa học, phân công giáo viên và xây dựng nội dung học tập.' : view === 'schedules' ? 'Điều phối toàn bộ khung giờ dạy cố định, theo dõi trạng thái đặt lịch và xử lý trùng lịch.' : view === 'overview' ? 'Thống kê tổng hợp toàn bộ tài khoản và khóa học trong hệ thống.' : `Theo dõi số liệu và quản lý danh sách tài khoản ${role.toLowerCase()}.`}</p></div><span className="flex items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] font-medium text-[#64748B]"><span className={`size-1.5 rounded-full ${loadError ? 'bg-red-500' : 'bg-[#10B981]'}`}/>{loadError ? 'Mất kết nối Backend' : 'Kết nối Supabase'}</span></div>
+        {loadError && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-5 py-3.5 text-sm text-red-700">
+            <span>Không tải được dữ liệu từ Backend ({loadError}). Hãy chắc chắn Backend đang chạy ở cổng 8080.</span>
+            <button type="button" onClick={loadAdminData} className="rounded-lg border border-red-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100">Thử tải lại</button>
+          </div>
+        )}
         {view === 'schedules' ? <div className="space-y-6">
           <div className="grid grid-cols-3 gap-5 max-md:grid-cols-1">
             <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-white p-5">
@@ -438,9 +506,17 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
               <Field label="Giờ bắt đầu" required><input type="time" required className={fieldClass} value={schedStart} onChange={e => setSchedStart(e.target.value)}/></Field>
               <Field label="Giờ kết thúc" required><input type="time" required min={schedStart || undefined} className={fieldClass} value={schedEnd} onChange={e => setSchedEnd(e.target.value)}/></Field>
             </div>
-            <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-              <div className="min-w-[240px] flex-1"><Field label="Ghi chú (tùy chọn)"><input className={fieldClass} value={schedNote} onChange={e => setSchedNote(e.target.value)} placeholder="Ví dụ: Lịch cố định buổi tối"/></Field></div>
-              <button type="submit" disabled={savingSchedule || courses.length === 0} className={primary}><Icon name="plus" size={18}/>{savingSchedule ? 'Đang thêm...' : 'Thêm khung giờ'}</button>
+            <div className="mt-4 grid grid-cols-3 gap-4 max-md:grid-cols-1">
+              <Field label="Gán học viên (tùy chọn)">
+                <select className={fieldClass} value={schedStudentId} onChange={e => setSchedStudentId(e.target.value)}>
+                  <option value="">Để trống (Học viên tự đặt)</option>
+                  {students.map(st => <option key={st.id} value={st.id}>{st.fullName} ({st.email})</option>)}
+                </select>
+              </Field>
+              <div className="col-span-2 flex items-end gap-4 max-md:col-span-1 max-sm:flex-col max-sm:items-stretch">
+                <div className="flex-1"><Field label="Ghi chú (tùy chọn)"><input className={fieldClass} value={schedNote} onChange={e => setSchedNote(e.target.value)} placeholder="Ví dụ: Lịch cố định buổi tối"/></Field></div>
+                <button type="submit" disabled={savingSchedule || courses.length === 0} className={primary}><Icon name="plus" size={18}/>{savingSchedule ? 'Đang thêm...' : 'Thêm khung giờ'}</button>
+              </div>
             </div>
           </form>
 
@@ -451,6 +527,10 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                 <select className="rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm" value={schedTeacherFilter} onChange={e => setSchedTeacherFilter(e.target.value)}>
                   <option value="">Tất cả giáo viên</option>
                   {teachers.map(t => <option key={t.id} value={t.id}>{t.fullName}</option>)}
+                </select>
+                <select className="rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm" value={schedStudentFilter} onChange={e => setSchedStudentFilter(e.target.value)}>
+                  <option value="">Tất cả học viên</option>
+                  {students.map(st => <option key={st.id} value={st.id}>{st.fullName}</option>)}
                 </select>
                 <select className="rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm" value={schedDayFilter} onChange={e => setSchedDayFilter(e.target.value)}>
                   <option value="">Tất cả các thứ</option>
@@ -475,17 +555,31 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                     <tr key={s.id} className="border-b border-[#E2E8F0] hover:bg-slate-50/70">
                       <td className="px-6 py-3.5 font-medium">{s.courseTitle}</td>
                       <td className="px-4 py-3.5">{s.teacherName}</td>
-                      <td className="px-4 py-3.5">{s.studentName || <span className="text-[#94A3B8]">Chưa có</span>}</td>
+                      <td className="px-4 py-3.5">
+                        {s.status === 'AVAILABLE' || s.status === 'BOOKED' ? (
+                          <select
+                            aria-label={`Chọn học viên cho ${s.courseTitle}`}
+                            value={s.studentId || ''}
+                            onChange={e => handleAssignStudent(s.id, e.target.value)}
+                            className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs text-[#1E293B] focus:border-[#0B58A6]"
+                          >
+                            <option value="">-- Chưa có --</option>
+                            {students.map(st => <option key={st.id} value={st.id}>{st.fullName}</option>)}
+                          </select>
+                        ) : (
+                          s.studentName || <span className="text-[#94A3B8]">Chưa có</span>
+                        )}
+                      </td>
                       <td className="px-4 py-3.5">{s.dayOfWeek}</td>
                       <td className="px-4 py-3.5 font-mono text-xs">{s.startTime} - {s.endTime}</td>
                       <td className="px-4 py-3.5"><span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${SCHEDULE_STATUS_CLASS[s.status]}`}>{SCHEDULE_STATUS_LABEL[s.status]}</span></td>
                       <td className="px-4 py-3.5">
-                        <div className="flex gap-2">
+                        <div className="flex items-center gap-1.5">
                           {(s.status === 'AVAILABLE' || s.status === 'BOOKED') && (
-                            <button type="button" onClick={() => handleCancelSchedule(s.id)} className="rounded-md border border-[#E2E8F0] px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-50">Hủy lịch</button>
+                            <button type="button" title="Hủy lịch" aria-label="Hủy lịch" onClick={() => handleCancelSchedule(s.id)} className="flex size-8 items-center justify-center rounded-lg border border-[#E2E8F0] text-amber-600 transition hover:bg-amber-50"><Icon name="close" size={15}/></button>
                           )}
                           {(s.status === 'AVAILABLE' || s.status === 'CANCELLED') && (
-                            <button type="button" onClick={() => handleDeleteSchedule(s)} className="rounded-md border border-[#E2E8F0] px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50">Xóa</button>
+                            <button type="button" title="Xóa khung giờ" aria-label="Xóa khung giờ" onClick={() => handleDeleteSchedule(s)} className="flex size-8 items-center justify-center rounded-lg border border-[#E2E8F0] text-red-600 transition hover:bg-red-50"><Icon name="trash" size={15}/></button>
                           )}
                         </div>
                       </td>
@@ -592,7 +686,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
               </select>
               <button className={primary} onClick={openForm}><Icon name="plus" size={18}/>Thêm {role.toLowerCase()}</button>
             </div>
-            <div className="overflow-x-auto"><table className="w-full min-w-[940px] border-collapse text-left text-[12px]"><thead className="border-y border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]"><tr>{['ID', 'Họ và tên', 'Email', 'Số điện thoại', 'Vai trò', ...(role !== 'Giáo viên' ? ['Liên kết Phụ huynh / Học viên'] : []), 'Trạng thái', 'Thao tác'].map(h => <th key={h} className="px-4 py-4 font-medium first:pl-6">{h}</th>)}</tr></thead><tbody>{filtered.map(u => <tr key={u.id} className="border-b border-[#E2E8F0] text-sm hover:bg-slate-50/70"><td className="p-4 pl-6 font-mono text-xs text-[#64748B]">{u.id.slice(0, 8)}</td><td className="p-4 font-medium">{u.fullName}</td><td className="p-4">{u.email}</td><td className="p-4">{u.phone || '--'}</td><td className="p-4">{BACKEND_TO_ROLE[u.role]}</td>{role !== 'Giáo viên' && <td className="p-4">{u.linkedNames.length > 0 ? u.linkedNames.join(', ') : '--'}</td>}<td className="p-4"><span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${u.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{u.active ? 'Kích hoạt' : 'Tạm khóa'}</span></td><td className="p-4"><button type="button" onClick={() => handleToggleStatus(u.id)} className="rounded-md border border-[#E2E8F0] px-2.5 py-1 text-xs font-medium text-[#0B58A6] hover:bg-[#EBF4FF]">{u.active ? 'Tạm khóa' : 'Kích hoạt'}</button></td></tr>)}</tbody></table></div>
+            <div className="overflow-x-auto"><table className="w-full min-w-[940px] border-collapse text-left text-[12px]"><thead className="border-y border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]"><tr>{['ID', 'Họ và tên', 'Email', 'Số điện thoại', 'Vai trò', ...(role !== 'Giáo viên' ? ['Liên kết Phụ huynh / Học viên'] : []), 'Trạng thái', 'Thao tác'].map(h => <th key={h} className="px-4 py-4 font-medium first:pl-6">{h}</th>)}</tr></thead><tbody>{filtered.map(u => <tr key={u.id} className="border-b border-[#E2E8F0] text-sm hover:bg-slate-50/70"><td className="p-4 pl-6 font-mono text-xs text-[#64748B]">{u.id.slice(0, 8)}</td><td className="p-4 font-medium">{u.fullName}</td><td className="p-4">{u.email}</td><td className="p-4">{u.phone || '--'}</td><td className="p-4">{BACKEND_TO_ROLE[u.role]}</td>{role !== 'Giáo viên' && <td className="p-4">{u.linkedNames.length > 0 ? u.linkedNames.join(', ') : '--'}</td>}<td className="p-4"><span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${u.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{u.active ? 'Kích hoạt' : 'Tạm khóa'}</span></td><td className="p-4"><div className="flex items-center gap-1.5"><button type="button" title="Chỉnh sửa" aria-label={`Chỉnh sửa ${u.fullName}`} onClick={() => openEditForm(u)} className="flex size-8 items-center justify-center rounded-lg border border-[#E2E8F0] text-[#0B58A6] transition hover:bg-[#EBF4FF]"><Icon name="edit" size={15}/></button><button type="button" title={u.active ? 'Tạm khóa tài khoản' : 'Kích hoạt tài khoản'} aria-label={u.active ? `Tạm khóa ${u.fullName}` : `Kích hoạt ${u.fullName}`} onClick={() => handleToggleStatus(u.id)} className={`flex size-8 items-center justify-center rounded-lg border border-[#E2E8F0] transition ${u.active ? 'text-amber-600 hover:bg-amber-50' : 'text-emerald-600 hover:bg-emerald-50'}`}><Icon name={u.active ? 'lock' : 'unlock'} size={15}/></button></div></td></tr>)}</tbody></table></div>
             {!loading && filtered.length === 0 && <div className="flex min-h-[333px] flex-col items-center justify-center px-5 pb-8 pt-5"><EmptyArt/><h2 className="mt-3 text-base font-semibold">{search || status ? `Không tìm thấy ${role.toLowerCase()}` : `Chưa có dữ liệu ${role.toLowerCase()}`}</h2><p className="mt-2 max-w-[380px] text-center text-sm leading-6 text-[#64748B]">{search || status ? 'Thử thay đổi từ khóa hoặc trạng thái tìm kiếm.' : `Danh sách tài khoản ${role.toLowerCase()} sẽ xuất hiện tại đây.`}</p><button onClick={openForm} className="mt-4 flex min-h-11 items-center gap-2 text-sm font-semibold text-[#0B58A6]"><Icon name="plus" size={17}/>Thêm {role.toLowerCase()} đầu tiên</button></div>}
             <div className="flex min-h-[68px] items-center justify-between gap-3 border-t border-[#E2E8F0] px-6 text-[12px] text-[#64748B]"><span>{loading ? 'Đang tải dữ liệu...' : `Hiển thị ${filtered.length} / ${roleUsers.length} ${role.toLowerCase()}`}</span></div>
           </section>}
@@ -647,9 +741,59 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
           </form>
 
           {courses.length > 0 && (
-            <section className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
-              <div className="border-b border-[#E2E8F0] px-6 py-4"><h2 className="text-base font-semibold">Danh sách khóa học đã tạo ({courses.length})</h2></div>
-              <div className="overflow-x-auto"><table className="w-full min-w-[680px] border-collapse text-left text-sm"><thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs text-[#64748B]"><tr><th className="px-6 py-3 font-medium">Tên khóa học</th><th className="px-4 py-3 font-medium">Giáo viên</th><th className="px-4 py-3 font-medium">Số khung giờ</th><th className="px-4 py-3 font-medium">Số bài học</th><th className="px-4 py-3 font-medium">Thao tác</th></tr></thead><tbody>{courses.map(c => <tr key={c.id} className="border-b border-[#E2E8F0] hover:bg-slate-50/70"><td className="px-6 py-3.5 font-medium">{c.title}</td><td className="px-4 py-3.5">{c.teacherName}</td><td className="px-4 py-3.5">{c.slotCount}</td><td className="px-4 py-3.5">{c.lessonCount}</td><td className="px-4 py-3.5"><button type="button" disabled={loadingCourseDetail} onClick={() => handleOpenCourseDetail(c.id)} className="rounded-md border border-[#E2E8F0] px-3 py-1.5 text-xs font-medium text-[#0B58A6] hover:bg-[#EBF4FF]">Xem chi tiết</button></td></tr>)}</tbody></table></div>
+            <section className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <h2 className="text-base font-semibold text-[#1E293B]">Danh sách khóa học đã tạo</h2>
+                  <span className="rounded-md bg-[#EBF4FF] px-2.5 py-0.5 text-xs font-semibold text-[#0B58A6]">{courses.length}</span>
+                </div>
+                <span className="text-xs text-[#64748B]">Bấm vào thẻ để xem chi tiết khung giờ &amp; bài học</span>
+              </div>
+              <div className="grid grid-cols-3 gap-5 max-xl:grid-cols-2 max-md:grid-cols-1">
+                {courses.map(c => (
+                  <article
+                    key={c.id}
+                    onClick={() => !loadingCourseDetail && handleOpenCourseDetail(c.id)}
+                    className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-white p-5 transition duration-200 hover:-translate-y-0.5 hover:border-[#B8D0EA] hover:shadow-md"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-3">
+                        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#EBF4FF] text-[#0B58A6]">
+                          <Icon name="book" size={20}/>
+                        </span>
+                        <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+                          Đang hoạt động
+                        </span>
+                      </div>
+                      <h3 className="mt-4 text-base font-bold text-[#1E293B] transition group-hover:text-[#0B58A6]">
+                        {c.title}
+                      </h3>
+                      <p className="mt-1.5 line-clamp-2 min-h-[36px] text-xs leading-5 text-[#64748B]">
+                        {c.description || 'Chưa có mô tả cho khóa học này.'}
+                      </p>
+                    </div>
+                    <div className="mt-4 border-t border-[#F1F5F9] pt-4">
+                      <div className="flex items-center gap-2 text-xs text-[#475569]">
+                        <Icon name="teacher" size={15} className="text-[#0B58A6]"/>
+                        <span>GV: <strong className="font-semibold text-[#1E293B]">{c.teacherName}</strong></span>
+                      </div>
+                      <div className="mt-3 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-[#F8FAFC] px-2.5 py-1 font-medium text-[#475569]">
+                            <Icon name="clock" size={13} className="text-[#0B58A6]"/>{c.slotCount} khung giờ
+                          </span>
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-[#F8FAFC] px-2.5 py-1 font-medium text-[#475569]">
+                            <Icon name="file" size={13} className="text-[#7955B4]"/>{c.lessonCount} bài học
+                          </span>
+                        </div>
+                        <span className="flex size-8 items-center justify-center rounded-lg border border-[#E2E8F0] text-[#0B58A6] transition group-hover:bg-[#EBF4FF]">
+                          <Icon name="eye" size={15}/>
+                        </span>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
             </section>
           )}
         </div>}
@@ -657,26 +801,28 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
       </main>
     </div>
     <dialog ref={dialog} onCancel={() => setModal(false)} onClick={e => { if (e.target === dialog.current) setModal(false) }} className="fixed inset-0 m-auto max-h-[90vh] w-[640px] max-w-[calc(100%-32px)] overflow-y-auto rounded-2xl border border-[#E2E8F0] bg-white p-0 text-[#1E293B] shadow-2xl backdrop:bg-[#152b46]/40">
-      <form onSubmit={handleCreateUser}>
-        <div className="flex items-start justify-between border-b border-[#E2E8F0] p-6"><div><h2 className="text-xl font-bold">Thêm {formRole.toLowerCase()} mới</h2><p className="mt-2 text-sm text-[#64748B]">{formRole === 'Giáo viên' ? 'Tạo tài khoản giáo viên mới trong hệ thống.' : 'Tạo tài khoản và liên kết người dùng trong hệ thống.'}</p></div><button type="button" className="flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-slate-50" onClick={() => setModal(false)} aria-label="Đóng biểu mẫu"><Icon name="close"/></button></div>
+      <form onSubmit={handleSaveUser}>
+        <div className="flex items-start justify-between border-b border-[#E2E8F0] p-6"><div><h2 className="text-xl font-bold">{editingUser ? `Chỉnh sửa ${formRole.toLowerCase()}` : `Thêm ${formRole.toLowerCase()} mới`}</h2><p className="mt-2 text-sm text-[#64748B]">{formRole === 'Giáo viên' ? 'Thông tin tài khoản giáo viên trong hệ thống.' : 'Cập nhật thông tin và liên kết Phụ huynh / Học viên.'}</p></div><button type="button" className="flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-slate-50" onClick={() => setModal(false)} aria-label="Đóng biểu mẫu"><Icon name="close"/></button></div>
         <div className="grid grid-cols-2 gap-5 p-6 max-sm:grid-cols-1">
-          <div className="col-span-full"><Field label="Họ và tên" required><input name="name" required className={fieldClass} placeholder="Nhập họ và tên" autoFocus/></Field></div>
-          <Field label="Email" required><input name="email" type="email" required className={fieldClass} placeholder="Nhập địa chỉ email"/></Field>
-          <Field label="Số điện thoại"><input name="phone" type="tel" className={fieldClass} placeholder="Nhập số điện thoại"/></Field>
-          <div className="col-span-full"><Field label="Vai trò" required><select className={fieldClass} value={formRole} onChange={e => { const nextRole = e.target.value as RoleLabel; setFormRole(nextRole); if (nextRole === 'Giáo viên') setLinkedEmail('') }}>{roles.map(r => <option key={r} value={r}>{r}</option>)}</select></Field></div>
+          <div className="col-span-full"><Field label="Họ và tên" required><input required value={formName} onChange={e => setFormName(e.target.value)} className={fieldClass} placeholder="Nhập họ và tên" autoFocus/></Field></div>
+          <Field label="Email" required><input type="email" required disabled={Boolean(editingUser)} value={formEmail} onChange={e => setFormEmail(e.target.value)} className={`${fieldClass} disabled:bg-slate-50 disabled:text-[#64748B]`} placeholder="Nhập địa chỉ email"/></Field>
+          <Field label="Số điện thoại"><input type="tel" value={formPhone} onChange={e => setFormPhone(e.target.value)} className={fieldClass} placeholder="Nhập số điện thoại"/></Field>
+          <div className="col-span-full"><Field label="Vai trò" required><select disabled={Boolean(editingUser)} className={`${fieldClass} disabled:bg-slate-50 disabled:text-[#64748B]`} value={formRole} onChange={e => { const nextRole = e.target.value as RoleLabel; setFormRole(nextRole); if (nextRole === 'Giáo viên') setLinkedEmail('') }}>{roles.map(r => <option key={r} value={r}>{r}</option>)}</select></Field></div>
           {formRole !== 'Giáo viên' && (
             <div className="col-span-full">
-              <Field label="Liên kết tài khoản (tùy chọn)">
-                <input list="linked-users" value={linkedEmail} onChange={e => setLinkedEmail(e.target.value)} className={fieldClass} placeholder={formRole === 'Phụ huynh' ? 'Chọn hoặc nhập email Học viên' : 'Chọn hoặc nhập email Phụ huynh'}/>
+              <Field label={formRole === 'Phụ huynh' ? 'Liên kết email Học viên (tùy chọn)' : 'Liên kết email Phụ huynh (tùy chọn)'}>
+                <input list="linked-users" value={linkedEmail} onChange={e => setLinkedEmail(e.target.value)} className={fieldClass} placeholder={formRole === 'Phụ huynh' ? 'Chọn hoặc nhập email Học viên (để trống để gỡ)' : 'Chọn hoặc nhập email Phụ huynh (để trống để gỡ)'}/>
                 <datalist id="linked-users">{users.filter(u => BACKEND_TO_ROLE[u.role] === (formRole === 'Phụ huynh' ? 'Học viên' : 'Phụ huynh')).map(u => <option key={u.id} value={u.email}>{u.fullName}</option>)}</datalist>
               </Field>
             </div>
           )}
-          <div className="col-span-full"><Field label="Mật khẩu mặc định" required><input name="password" type="password" minLength={6} required className={fieldClass} placeholder="Nhập mật khẩu (ít nhất 6 ký tự)" autoComplete="new-password"/></Field></div>
+          {!editingUser && (
+            <div className="col-span-full"><Field label="Mật khẩu mặc định" required><input type="password" minLength={6} required value={formPassword} onChange={e => setFormPassword(e.target.value)} className={fieldClass} placeholder="Nhập mật khẩu (ít nhất 6 ký tự)" autoComplete="new-password"/></Field></div>
+          )}
           <div className="col-span-full flex items-center justify-between rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-4"><div><p className="text-sm font-semibold">Kích hoạt</p><p className="mt-1 text-[12px] text-[#64748B]">Trạng thái hoạt động của tài khoản</p></div><button type="button" role="switch" aria-checked={active} aria-label="Kích hoạt tài khoản" onClick={() => setActive(!active)} className="flex size-11 items-center justify-center"><span className={`flex h-6 w-10 items-center rounded-full p-1 ${active ? 'bg-[#0B58A6]' : 'bg-slate-400'}`}><span className={`size-4 rounded-full bg-white transition-transform ${active ? 'translate-x-4' : ''}`}/></span></button></div>
           {userError && <div className="col-span-full rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">{userError}</div>}
         </div>
-        <div className="flex justify-end gap-3 border-t border-[#E2E8F0] bg-[#F8FAFC] px-6 py-4"><button type="button" className={secondary} onClick={() => setModal(false)}>Hủy</button><button type="submit" disabled={savingUser} className={primary}>{savingUser ? 'Đang lưu...' : 'Lưu tài khoản'}</button></div>
+        <div className="flex justify-end gap-3 border-t border-[#E2E8F0] bg-[#F8FAFC] px-6 py-4"><button type="button" className={secondary} onClick={() => setModal(false)}>Hủy</button><button type="submit" disabled={savingUser} className={primary}>{savingUser ? 'Đang lưu...' : editingUser ? 'Cập nhật tài khoản' : 'Lưu tài khoản'}</button></div>
       </form>
     </dialog>
     <dialog ref={courseDialog} onCancel={() => setSelectedCourse(null)} onClick={e => { if (e.target === courseDialog.current) setSelectedCourse(null) }} className="fixed inset-0 m-auto max-h-[90vh] w-[720px] max-w-[calc(100%-32px)] overflow-y-auto rounded-2xl border border-[#E2E8F0] bg-white p-0 text-[#1E293B] shadow-2xl backdrop:bg-[#152b46]/40">

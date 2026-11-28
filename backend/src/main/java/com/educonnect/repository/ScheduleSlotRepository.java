@@ -9,7 +9,10 @@ import java.util.UUID;
 
 public interface ScheduleSlotRepository extends JpaRepository<ScheduleSlot, UUID> {
     List<ScheduleSlot> findByTeacherId(UUID teacherId);
+    List<ScheduleSlot> findByTeacherIdOrderByCreatedAtDesc(UUID teacherId);
     List<ScheduleSlot> findByStudentId(UUID studentId);
+    List<ScheduleSlot> findByStudentIdOrderByCreatedAtDesc(UUID studentId);
+    List<ScheduleSlot> findByStatusOrderByCreatedAtDesc(ScheduleStatus status);
     List<ScheduleSlot> findByCourseIdAndStatus(UUID courseId, ScheduleStatus status);
     List<ScheduleSlot> findByCourseIdOrderByCreatedAtAsc(UUID courseId);
     List<ScheduleSlot> findAllByOrderByCreatedAtDesc();

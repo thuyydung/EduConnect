@@ -18,5 +18,6 @@ public record CreateScheduleSlotRequest(
     @NotBlank(message = "Vui lòng nhập giờ kết thúc")
     String endTime,
 
+    UUID studentId,
     String note
 ) {}
