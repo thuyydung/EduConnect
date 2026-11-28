@@ -13,6 +13,8 @@ public record StudentCourseResponse(
     String teacherName,
     int lessonCount,
     int slotCount,
+    boolean enrolled,
+    int mySlotCount,
     List<StudentLessonItem> lessons
 ) {
     public record StudentLessonItem(

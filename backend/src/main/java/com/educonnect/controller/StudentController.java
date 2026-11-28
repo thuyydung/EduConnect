@@ -47,11 +47,20 @@ public class StudentController {
 
     @GetMapping("/courses")
     @Transactional(readOnly = true)
-    public List<StudentCourseResponse> listCourses() {
+    public List<StudentCourseResponse> listCourses(@AuthenticationPrincipal JwtClaims claims) {
+        Map<UUID, Long> mySlotCountByCourse = scheduleSlotRepository.findByStudentIdOrderByCreatedAtDesc(claims.userId())
+            .stream()
+            .filter(s -> s.getStatus() == ScheduleStatus.BOOKED || s.getStatus() == ScheduleStatus.COMPLETED)
+            .collect(java.util.stream.Collectors.groupingBy(
+                s -> s.getCourse().getId(),
+                java.util.stream.Collectors.counting()
+            ));
+
         return courseRepository.findAll().stream()
             .map(c -> {
                 List<Lesson> lessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(c.getId());
                 long slotCount = scheduleSlotRepository.countByCourseId(c.getId());
+                int myCount = mySlotCountByCourse.getOrDefault(c.getId(), 0L).intValue();
                 return new StudentCourseResponse(
                     c.getId(),
                     c.getTitle(),
@@ -62,6 +71,8 @@ public class StudentController {
                     c.getTeacher().getFullName(),
                     lessons.size(),
                     (int) slotCount,
+                    myCount > 0,
+                    myCount,
                     lessons.stream().map(l -> new StudentCourseResponse.StudentLessonItem(
                         l.getId(),
                         l.getUnitTitle(),

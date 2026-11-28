@@ -28,6 +28,8 @@ interface StudentCourseItem {
   teacherName: string;
   lessonCount: number;
   slotCount: number;
+  enrolled: boolean;
+  mySlotCount: number;
   lessons: StudentLessonItem[];
 }
 
@@ -383,19 +385,28 @@ function Courses({ setPage }: { setPage: (page: Page) => void }) {
   const [courses, setCourses] = useState<StudentCourseItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [courseTab, setCourseTab] = useState<'enrolled' | 'all'>('enrolled');
   const [selectedCourse, setSelectedCourse] = useState<StudentCourseItem | null>(null);
 
   useEffect(() => {
     apiRequest<StudentCourseItem[]>('/student/courses')
-      .then(data => setCourses(data))
+      .then(data => {
+        setCourses(data);
+        if (!data.some(c => c.enrolled)) {
+          setCourseTab('all');
+        }
+      })
       .catch(() => setCourses([]))
       .finally(() => setLoading(false));
   }, []);
 
+  const enrolledCount = courses.filter(c => c.enrolled).length;
+
   const filtered = courses.filter(c =>
-    c.title.toLowerCase().includes(search.toLowerCase()) ||
-    c.teacherName.toLowerCase().includes(search.toLowerCase()) ||
-    (c.levelName && c.levelName.toLowerCase().includes(search.toLowerCase()))
+    (courseTab === 'all' || c.enrolled) &&
+    (c.title.toLowerCase().includes(search.toLowerCase()) ||
+      c.teacherName.toLowerCase().includes(search.toLowerCase()) ||
+      (c.levelName && c.levelName.toLowerCase().includes(search.toLowerCase())))
   );
 
   return <div>
@@ -407,7 +418,7 @@ function Courses({ setPage }: { setPage: (page: Page) => void }) {
         <p className="mt-1 text-[12px] text-[#64748B]">
           {selectedCourse
             ? (selectedCourse.description || `Giáo viên phụ trách: ${selectedCourse.teacherName} · Level: ${selectedCourse.levelName || 'EduConnect'}`)
-            : 'Toàn bộ khóa học được đồng bộ theo chương trình chuẩn từ EduConnect.'}
+            : 'Theo dõi các khóa học bạn đã đăng ký và khám phá chương trình học từ EduConnect.'}
         </p>
       </div>
       {selectedCourse && <Button variant="outline" onClick={() => setSelectedCourse(null)}>← Quay lại danh sách</Button>}
@@ -417,10 +428,15 @@ function Courses({ setPage }: { setPage: (page: Page) => void }) {
     ) : (
       <CourseList
         courses={filtered}
+        enrolledCount={enrolledCount}
+        totalCount={courses.length}
+        courseTab={courseTab}
+        onTabChange={setCourseTab}
         loading={loading}
         search={search}
         onSearchChange={setSearch}
         onSelectCourse={setSelectedCourse}
+        onGoSchedule={() => setPage('schedule')}
       />
     )}
   </div>;
@@ -428,20 +444,46 @@ function Courses({ setPage }: { setPage: (page: Page) => void }) {
 
 function CourseList({
   courses,
+  enrolledCount,
+  totalCount,
+  courseTab,
+  onTabChange,
   loading,
   search,
   onSearchChange,
   onSelectCourse,
+  onGoSchedule,
 }: {
   courses: StudentCourseItem[];
+  enrolledCount: number;
+  totalCount: number;
+  courseTab: 'enrolled' | 'all';
+  onTabChange: (t: 'enrolled' | 'all') => void;
   loading: boolean;
   search: string;
   onSearchChange: (v: string) => void;
   onSelectCourse: (c: StudentCourseItem) => void;
+  onGoSchedule: () => void;
 }) {
   return <>
-    <div className="mb-4 flex gap-3">
-      <label className="relative block flex-1">
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="inline-flex rounded-xl border border-[#D7E0EA] bg-white p-1 text-[12px] font-semibold">
+        <button
+          type="button"
+          onClick={() => onTabChange('enrolled')}
+          className={`rounded-lg px-3.5 py-2 transition ${courseTab === 'enrolled' ? 'bg-[#0B58A6] text-white' : 'text-[#64748B] hover:text-[#1E293B]'}`}
+        >
+          Đã đăng ký ({enrolledCount})
+        </button>
+        <button
+          type="button"
+          onClick={() => onTabChange('all')}
+          className={`rounded-lg px-3.5 py-2 transition ${courseTab === 'all' ? 'bg-[#0B58A6] text-white' : 'text-[#64748B] hover:text-[#1E293B]'}`}
+        >
+          Tất cả khóa học ({totalCount})
+        </button>
+      </div>
+      <label className="relative block min-w-[240px] flex-1">
         <Icon name="search" size={18} className="absolute left-3.5 top-3 text-[#94A3B8]" />
         <input
           value={search}
@@ -454,7 +496,17 @@ function CourseList({
     {loading ? (
       <Card className="p-8 text-center text-[13px] text-[#64748B]">Đang tải danh sách khóa học...</Card>
     ) : courses.length === 0 ? (
-      <Card className="p-8 text-center text-[13px] text-[#64748B]">Không tìm thấy khóa học nào phù hợp.</Card>
+      <Card className="p-8 text-center">
+        <p className="text-[13px] font-medium text-[#64748B]">
+          {courseTab === 'enrolled' ? 'Bạn chưa đăng ký khóa học nào.' : 'Không tìm thấy khóa học nào phù hợp.'}
+        </p>
+        {courseTab === 'enrolled' && (
+          <div className="mt-4 flex justify-center gap-2">
+            <Button onClick={onGoSchedule}><Icon name="calendar" size={15} />Chọn lịch học ngay</Button>
+            <Button variant="outline" onClick={() => onTabChange('all')}>Xem tất cả khóa học</Button>
+          </div>
+        )}
+      </Card>
     ) : (
       <div className="space-y-4">
         {courses.map(course => (
@@ -468,15 +520,21 @@ function CourseList({
               <div className="flex flex-col p-6">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       {course.levelName && (
                         <span className="rounded-full bg-[#EBF4FF] px-2.5 py-0.5 text-[11px] font-bold text-[#0B58A6]">
                           {course.levelName}
                         </span>
                       )}
-                      <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
-                        Đang hoạt động
-                      </span>
+                      {course.enrolled ? (
+                        <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                          Đã đăng ký ({course.mySlotCount} lịch học)
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-[#64748B]">
+                          Chưa đăng ký lịch
+                        </span>
+                      )}
                     </div>
                     <h3 className="mt-2.5 text-[17px] font-bold text-[#1E293B]">{course.title}</h3>
                     <p className="mt-1 text-[12px] text-[#64748B]">
@@ -496,9 +554,16 @@ function CourseList({
                       <Icon name="clock" size={13} className="text-[#0B58A6]" />{course.slotCount} khung giờ
                     </span>
                   </div>
-                  <Button onClick={() => onSelectCourse(course)}>
-                    Xem bài giảng &amp; bài tập <Icon name="arrow" size={15} />
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    {!course.enrolled && (
+                      <Button variant="outline" onClick={onGoSchedule}>
+                        <Icon name="calendar" size={15} />Đăng ký lịch
+                      </Button>
+                    )}
+                    <Button onClick={() => onSelectCourse(course)}>
+                      Xem bài giảng &amp; bài tập <Icon name="arrow" size={15} />
+                    </Button>
+                  </div>
                 </div>
               </div>
             </div>
