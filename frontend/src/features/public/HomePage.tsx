@@ -55,6 +55,175 @@ const ROLE_HOME: Record<UserRole, string> = {
   PARENT: '/parent',
 };
 
+const FALLBACK_DEMO_LEVELS: PublicLevel[] = [
+  {
+    id: 'demo-lvl-1',
+    name: 'Introduction',
+    targetRange: 'Đầu vào: CEFR A1 | Đầu ra: 3.0 - 3.5',
+    description: 'Làm quen 4 kỹ năng, xây dựng vốn từ vựng giao tiếp & ngữ pháp câu đơn.',
+    lessonCount: 2,
+  },
+  {
+    id: 'demo-lvl-2',
+    name: 'Foundation',
+    targetRange: 'Đầu vào: 3.0 - 3.5 | Đầu ra: 4.0 - 4.5',
+    description: 'Củng cố nền tảng Reading Skimming/Scanning & phản xạ Speaking Part 1.',
+    lessonCount: 2,
+  },
+  {
+    id: 'demo-lvl-3',
+    name: 'Preparation',
+    targetRange: 'Đầu vào: 4.0 - 4.5 | Đầu ra: 5.0 - 5.5',
+    description: 'Chiến lược viết Writing Task 1 và xử lý dạng bài Reading Matching Headings.',
+    lessonCount: 2,
+  },
+  {
+    id: 'demo-lvl-4',
+    name: 'Intensive',
+    targetRange: 'Đầu vào: 5.0 - 5.5 | Đầu ra: 6.0 - 6.5',
+    description: 'Tăng tốc Writing Task 2 mô hình PEEL và thảo luận chuyên sâu Speaking Part 2 & 3.',
+    lessonCount: 2,
+  },
+  {
+    id: 'demo-lvl-5',
+    name: 'Master',
+    targetRange: 'Đầu vào: 6.0 - 6.5 | Đầu ra: 7.0+',
+    description: 'Academic Collocations, Hedging Language và Critical Reading đạt Band 7.0+.',
+    lessonCount: 2,
+  },
+];
+
+const FALLBACK_DEMO_COURSES: PublicCourse[] = [
+  {
+    id: 'demo-course-1',
+    title: 'Demo: Tiếng Anh Nền Tảng 1:1 (Introduction)',
+    description: 'Lộ trình 36 buổi dành cho người mất gốc: chuẩn hóa phát âm, từ vựng giao tiếp và câu đơn.',
+    levelName: 'Introduction',
+    totalSessions: 36,
+    startDate: '01/12/2026',
+    endDate: '28/02/2027',
+    teacherName: 'Thùy Dung',
+    slotCount: 2,
+    lessonCount: 2,
+    demoLessons: [
+      {
+        id: 'demo-l-1',
+        unitTitle: 'Unit 1: Everyday Greetings',
+        title: 'Lesson 1: Reading & Vocabulary Basics (Demo)',
+        slidesJson: JSON.stringify([
+          {
+            id: 'd1-s1',
+            layout: 'TITLE_COVER',
+            title: 'Demo Slide · Unit 1: Everyday Greetings',
+            subtitle: 'Làm quen từ vựng giao tiếp hàng ngày & cấu trúc câu đơn CEFR A1',
+            points: ['Level: Introduction (CEFR A1 → 3.0 - 3.5)', 'Lộ trình: 36 buổi · Học 1:1 cùng giáo viên'],
+          },
+          {
+            id: 'd1-s2',
+            layout: 'BULLET_POINTS',
+            title: 'Từ vựng trọng tâm (Core Vocabulary)',
+            subtitle: 'Chủ đề: Greetings & Daily Introduction',
+            points: [
+              'introduce (v) — giới thiệu bản thân hoặc ai đó.',
+              'hometown (n) — quê hương, nơi bạn sinh ra và lớn lên.',
+              'friendly (adj) — thân thiện, dễ gần.',
+            ],
+            note: 'Học viên thực hành đặt câu trực tiếp 1:1 với giáo viên trong phòng học.',
+          },
+          {
+            id: 'd1-s3',
+            layout: 'KEY_TAKEAWAY',
+            title: 'Kết quả đạt được sau khóa Introduction',
+            subtitle: 'Cam kết đầu ra 3.0 - 3.5 sau 36 buổi',
+            points: [
+              'Tự tin giới thiệu bản thân và giao tiếp chủ đề quen thuộc.',
+              'Hoàn thành bài tập Pre-class & Post-class gửi điểm tự động cho Phụ huynh.',
+            ],
+          },
+        ]),
+      },
+    ],
+  },
+  {
+    id: 'demo-course-2',
+    title: 'Demo: IELTS Foundation 1:1 (3.0 → 4.5)',
+    description: 'Lộ trình 36 buổi rèn kỹ năng Skimming/Scanning và công thức trả lời Speaking Part 1 3 bước.',
+    levelName: 'Foundation',
+    totalSessions: 36,
+    startDate: '05/12/2026',
+    endDate: '05/03/2027',
+    teacherName: 'Nhung Hồng',
+    slotCount: 2,
+    lessonCount: 2,
+    demoLessons: [
+      {
+        id: 'demo-l-2',
+        unitTitle: 'Unit 1: Relationships',
+        title: 'Lesson 1: Reading - Family & Friends (Demo)',
+        slidesJson: JSON.stringify([
+          {
+            id: 'd2-s1',
+            layout: 'TITLE_COVER',
+            title: 'Demo Slide · Unit 1: Reading - Family & Friends',
+            subtitle: 'Chiến lược Skimming & Scanning cho bài đọc Foundation (Band 4.0 - 4.5)',
+            points: ['Level: Foundation (3.0 - 3.5 → 4.0 - 4.5)', 'Lộ trình: 36 buổi · 1:1 P2P'],
+          },
+          {
+            id: 'd2-s2',
+            layout: 'BULLET_POINTS',
+            title: 'Quy trình đọc hiểu 3 bước',
+            subtitle: 'Tối ưu tốc độ làm bài Reading',
+            points: [
+              'Skimming: Đọc tiêu đề và câu chủ đề mỗi đoạn trong 60 giây.',
+              'Scanning: Gạch chân Keywords (tên riêng, năm, con số) ở câu hỏi.',
+              'Paraphrase: Đối chiếu từ đồng nghĩa giữa câu hỏi và đoạn văn.',
+            ],
+          },
+        ]),
+      },
+    ],
+  },
+  {
+    id: 'demo-course-3',
+    title: 'Demo: IELTS Intensive 1:1 (5.0 → 6.5)',
+    description: 'Lộ trình 36 buổi bứt phá Writing Task 2 mô hình PEEL và Speaking Part 2 & 3 chuyên sâu.',
+    levelName: 'Intensive',
+    totalSessions: 36,
+    startDate: '10/12/2026',
+    endDate: '10/03/2027',
+    teacherName: 'Thùy Dung',
+    slotCount: 2,
+    lessonCount: 2,
+    demoLessons: [
+      {
+        id: 'demo-l-3',
+        unitTitle: 'Unit 1: Environment & Society',
+        title: 'Lesson 1: Writing Task 2 - Opinion Essay (Demo)',
+        slidesJson: JSON.stringify([
+          {
+            id: 'd3-s1',
+            layout: 'TITLE_COVER',
+            title: 'Demo Slide · Writing Task 2: Opinion Essay',
+            subtitle: 'Phát triển đoạn thân bài chặt chẽ theo mô hình PEEL (Band 6.0 - 6.5)',
+            points: ['Level: Intensive (5.0 - 5.5 → 6.0 - 6.5)', 'Lộ trình: 36 buổi chuyên sâu'],
+          },
+          {
+            id: 'd3-s2',
+            layout: 'BULLET_POINTS',
+            title: 'Mô hình đoạn văn PEEL',
+            subtitle: 'Point → Explain → Example → Link',
+            points: [
+              'P (Point): Nêu luận điểm chính rõ ràng ngay đầu đoạn.',
+              'E (Explain): Giải thích nguyên nhân và cơ chế tác động.',
+              'E (Example) & L (Link): Đưa ví dụ thực tế và chốt lại câu hỏi đề bài.',
+            ],
+          },
+        ]),
+      },
+    ],
+  },
+];
+
 export default function HomePage() {
   const { isAuthenticated, user } = useAuth();
   const [catalog, setCatalog] = useState<PublicCatalog>({ levels: [], courses: [] });
@@ -101,9 +270,11 @@ export default function HomePage() {
     };
   }, []);
 
+  const displayLevels = catalog.levels.length > 0 ? catalog.levels : FALLBACK_DEMO_LEVELS;
+  const displayCourses = catalog.courses.length > 0 ? catalog.courses : FALLBACK_DEMO_COURSES;
   const filteredCourses = selectedLevel
-    ? catalog.courses.filter((c) => c.levelName === selectedLevel)
-    : catalog.courses;
+    ? displayCourses.filter((c) => c.levelName === selectedLevel)
+    : displayCourses;
 
   const openConsultForCourse = (courseTitle: string) => {
     setChatCourse(courseTitle);
@@ -299,13 +470,13 @@ export default function HomePage() {
           )}
         </div>
 
-        {catalog.levels.length === 0 ? (
+        {displayLevels.length === 0 ? (
           <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 text-center text-sm text-[#64748B]">
             {loading ? 'Đang tải danh sách Level...' : 'Chưa có dữ liệu Level từ trung tâm.'}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            {catalog.levels.map((lvl) => {
+            {displayLevels.map((lvl, idx) => {
               const active = selectedLevel === lvl.name;
               return (
                 <button
@@ -318,12 +489,25 @@ export default function HomePage() {
                       : 'border-[#E2E8F0] bg-white hover:border-[#0B58A6]/50'
                   }`}
                 >
-                  <p className={`text-sm font-bold ${active ? 'text-white' : 'text-[#0F2742]'}`}>
+                  <div className="flex items-center justify-between">
+                    <span className={`text-[11px] font-bold uppercase tracking-wider ${active ? 'text-blue-200' : 'text-[#0B58A6]'}`}>
+                      Chặng 0{idx + 1}
+                    </span>
+                    <span className={`text-[11px] font-semibold ${active ? 'text-blue-100' : 'text-[#64748B]'}`}>
+                      36 buổi
+                    </span>
+                  </div>
+                  <p className={`mt-1.5 text-sm font-bold ${active ? 'text-white' : 'text-[#0F2742]'}`}>
                     {lvl.name}
                   </p>
                   {lvl.targetRange && (
                     <p className={`mt-1 text-[11px] ${active ? 'text-blue-100' : 'text-[#64748B]'}`}>
                       {lvl.targetRange}
+                    </p>
+                  )}
+                  {lvl.description && (
+                    <p className={`mt-2 line-clamp-2 text-[11px] leading-4 ${active ? 'text-blue-50' : 'text-[#64748B]'}`}>
+                      {lvl.description}
                     </p>
                   )}
                   <span
