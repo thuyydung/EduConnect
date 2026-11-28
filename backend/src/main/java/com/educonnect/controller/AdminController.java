@@ -7,6 +7,7 @@ import com.educonnect.dto.admin.AdminUserResponse;
 import com.educonnect.dto.admin.CreateAdminUserRequest;
 import com.educonnect.dto.admin.CreateCourseRequest;
 import com.educonnect.dto.admin.CreateScheduleSlotRequest;
+import com.educonnect.dto.admin.UpdateAdminUserRequest;
 import com.educonnect.entity.*;
 import com.educonnect.repository.CourseLevelRepository;
 import com.educonnect.repository.CourseRepository;
@@ -109,6 +110,65 @@ public class AdminController {
         }
 
         return ResponseEntity.status(HttpStatus.CREATED).body(toUserResponse(saved));
+    }
+
+    @PutMapping("/users/{id}")
+    @Transactional
+    public ResponseEntity<?> updateUser(
+        @PathVariable UUID id,
+        @Valid @RequestBody UpdateAdminUserRequest request
+    ) {
+        User user = userRepository.findById(id).orElse(null);
+        if (user == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("message", "Không tìm thấy người dùng."));
+        }
+
+        user.setFullName(request.fullName().trim());
+        user.setPhone(blankToNull(request.phone()));
+        if (request.active() != null) {
+            user.setActive(request.active());
+        }
+
+        if (user.getRole() == UserRole.PARENT || user.getRole() == UserRole.STUDENT) {
+            String targetLinkedEmail = blankToNull(request.linkedEmail());
+            User linkedUser = null;
+            if (targetLinkedEmail != null) {
+                String normalized = targetLinkedEmail.toLowerCase();
+                linkedUser = userRepository.findByEmail(normalized).orElse(null);
+                if (linkedUser == null) {
+                    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                        .body(Map.of("message", "Không tìm thấy tài khoản liên kết với email: " + normalized));
+                }
+                if (user.getRole() == UserRole.PARENT && linkedUser.getRole() != UserRole.STUDENT) {
+                    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                        .body(Map.of("message", "Tài khoản liên kết với Phụ huynh phải là Học viên."));
+                }
+                if (user.getRole() == UserRole.STUDENT && linkedUser.getRole() != UserRole.PARENT) {
+                    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                        .body(Map.of("message", "Tài khoản liên kết với Học viên phải là Phụ huynh."));
+                }
+            }
+
+            if (user.getRole() == UserRole.PARENT) {
+                user.getChildren().clear();
+                if (linkedUser != null) {
+                    user.getChildren().add(linkedUser);
+                }
+            } else {
+                for (User existingParent : userRepository.findByChildrenId(user.getId())) {
+                    existingParent.getChildren().remove(user);
+                    userRepository.save(existingParent);
+                }
+                if (linkedUser != null) {
+                    linkedUser.getChildren().add(user);
+                    userRepository.save(linkedUser);
+                }
+            }
+        }
+
+        User saved = userRepository.save(user);
+        return ResponseEntity.ok(toUserResponse(saved));
     }
 
     @PatchMapping("/users/{id}/status")
@@ -297,7 +357,17 @@ public class AdminController {
         slot.setStartTime(start);
         slot.setEndTime(end);
         slot.setNote(blankToNull(request.note()));
-        slot.setStatus(ScheduleStatus.AVAILABLE);
+        if (request.studentId() != null) {
+            User student = userRepository.findById(request.studentId()).orElse(null);
+            if (student == null || student.getRole() != UserRole.STUDENT) {
+                return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Học viên được chọn không hợp lệ."));
+            }
+            slot.setStudent(student);
+            slot.setStatus(ScheduleStatus.BOOKED);
+        } else {
+            slot.setStatus(ScheduleStatus.AVAILABLE);
+        }
 
         try {
             ScheduleSlot saved = scheduleSlotRepository.saveAndFlush(slot);
@@ -307,6 +377,39 @@ public class AdminController {
                 "Giáo viên đã có lịch trùng vào " + request.dayOfWeek() + " lúc " + request.startTime()
             );
         }
+    }
+
+    @PatchMapping("/schedules/{id}/assign")
+    @Transactional
+    public ResponseEntity<?> assignStudentToSlot(
+        @PathVariable UUID id,
+        @RequestBody(required = false) Map<String, String> body
+    ) {
+        ScheduleSlot slot = scheduleSlotRepository.findById(id).orElse(null);
+        if (slot == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("message", "Không tìm thấy khung giờ."));
+        }
+        if (slot.getStatus() == ScheduleStatus.COMPLETED || slot.getStatus() == ScheduleStatus.CANCELLED) {
+            return ResponseEntity.badRequest()
+                .body(Map.of("message", "Không thể gán học viên cho khung giờ đã hoàn thành hoặc đã hủy."));
+        }
+
+        String studentIdRaw = body != null ? body.get("studentId") : null;
+        if (studentIdRaw == null || studentIdRaw.isBlank()) {
+            slot.setStudent(null);
+            slot.setStatus(ScheduleStatus.AVAILABLE);
+        } else {
+            UUID studentId = UUID.fromString(studentIdRaw.trim());
+            User student = userRepository.findById(studentId).orElse(null);
+            if (student == null || student.getRole() != UserRole.STUDENT) {
+                return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Học viên không hợp lệ."));
+            }
+            slot.setStudent(student);
+            slot.setStatus(ScheduleStatus.BOOKED);
+        }
+        return ResponseEntity.ok(toScheduleResponse(scheduleSlotRepository.save(slot)));
     }
 
     @PatchMapping("/schedules/{id}/cancel")
@@ -347,9 +450,9 @@ public class AdminController {
     }
 
     private AdminUserResponse toUserResponse(User user) {
-        List<String> linkedNames = switch (user.getRole()) {
-            case PARENT -> user.getChildren().stream().map(User::getFullName).toList();
-            case STUDENT -> userRepository.findByChildrenId(user.getId()).stream().map(User::getFullName).toList();
+        List<User> linkedUsers = switch (user.getRole()) {
+            case PARENT -> List.copyOf(user.getChildren());
+            case STUDENT -> userRepository.findByChildrenId(user.getId());
             default -> List.of();
         };
         return new AdminUserResponse(
@@ -359,7 +462,8 @@ public class AdminController {
             user.getPhone(),
             user.getRole(),
             user.isActive(),
-            linkedNames
+            linkedUsers.stream().map(User::getFullName).toList(),
+            linkedUsers.stream().map(User::getEmail).toList()
         );
     }
 

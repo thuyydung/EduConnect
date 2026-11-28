@@ -1,0 +1,98 @@
+package com.educonnect.controller;
+
+import com.educonnect.dto.schedule.ScheduleSlotDto;
+import com.educonnect.entity.ScheduleSlot;
+import com.educonnect.entity.ScheduleStatus;
+import com.educonnect.entity.User;
+import com.educonnect.repository.ScheduleSlotRepository;
+import com.educonnect.repository.UserRepository;
+import com.educonnect.security.JwtService.JwtClaims;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/student")
+@PreAuthorize("hasRole('STUDENT')")
+public class StudentController {
+
+    private final ScheduleSlotRepository scheduleSlotRepository;
+    private final UserRepository userRepository;
+
+    public StudentController(
+        ScheduleSlotRepository scheduleSlotRepository,
+        UserRepository userRepository
+    ) {
+        this.scheduleSlotRepository = scheduleSlotRepository;
+        this.userRepository = userRepository;
+    }
+
+    @GetMapping("/schedules/available")
+    @Transactional(readOnly = true)
+    public List<ScheduleSlotDto> listAvailableSchedules() {
+        return scheduleSlotRepository.findByStatusOrderByCreatedAtDesc(ScheduleStatus.AVAILABLE).stream()
+            .map(ScheduleSlotDto::from)
+            .toList();
+    }
+
+    @GetMapping("/schedules/mine")
+    @Transactional(readOnly = true)
+    public List<ScheduleSlotDto> listMySchedules(@AuthenticationPrincipal JwtClaims claims) {
+        return scheduleSlotRepository.findByStudentIdOrderByCreatedAtDesc(claims.userId()).stream()
+            .map(ScheduleSlotDto::from)
+            .toList();
+    }
+
+    @PostMapping("/schedules/{id}/book")
+    @Transactional
+    public ResponseEntity<?> bookScheduleSlot(
+        @AuthenticationPrincipal JwtClaims claims,
+        @PathVariable UUID id
+    ) {
+        ScheduleSlot slot = scheduleSlotRepository.findById(id).orElse(null);
+        if (slot == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("message", "Không tìm thấy khung giờ."));
+        }
+        if (slot.getStatus() != ScheduleStatus.AVAILABLE) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("message", "Khung giờ này đã được đặt hoặc không còn khả dụng."));
+        }
+
+        User student = userRepository.getReferenceById(claims.userId());
+        slot.setStudent(student);
+        slot.setStatus(ScheduleStatus.BOOKED);
+        ScheduleSlot saved = scheduleSlotRepository.save(slot);
+        return ResponseEntity.ok(ScheduleSlotDto.from(saved));
+    }
+
+    @PatchMapping("/schedules/{id}/cancel")
+    @Transactional
+    public ResponseEntity<?> cancelMyBooking(
+        @AuthenticationPrincipal JwtClaims claims,
+        @PathVariable UUID id
+    ) {
+        ScheduleSlot slot = scheduleSlotRepository.findById(id).orElse(null);
+        if (slot == null || slot.getStudent() == null || !slot.getStudent().getId().equals(claims.userId())) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("message", "Không tìm thấy lịch học của bạn."));
+        }
+        if (slot.getStatus() != ScheduleStatus.BOOKED) {
+            return ResponseEntity.badRequest()
+                .body(Map.of("message", "Chỉ có thể hủy lịch học đang ở trạng thái đã đặt."));
+        }
+
+        // Release slot back to AVAILABLE so another student or teacher can use it.
+        slot.setStudent(null);
+        slot.setStatus(ScheduleStatus.AVAILABLE);
+        ScheduleSlot saved = scheduleSlotRepository.save(slot);
+        return ResponseEntity.ok(ScheduleSlotDto.from(saved));
+    }
+}

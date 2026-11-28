@@ -12,5 +12,6 @@ public record AdminUserResponse(
     String phone,
     UserRole role,
     boolean active,
-    List<String> linkedNames
+    List<String> linkedNames,
+    List<String> linkedEmails
 ) {}
