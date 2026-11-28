@@ -22,6 +22,10 @@ interface TeacherCourse {
   id: string
   title: string
   description?: string
+  levelName?: string
+  totalSessions?: number
+  startDate?: string
+  endDate?: string
   lessons?: TeacherLessonItem[]
 }
 
@@ -154,15 +158,19 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
     let active = true
     async function loadTeacherData() {
       try {
-        const [courseList, scheduleList, studentList] = await Promise.all([
+        const [courseRes, scheduleRes, studentRes] = await Promise.allSettled([
           apiRequest<TeacherCourse[]>('/teacher/courses'),
           apiRequest<TeacherScheduleSlot[]>('/teacher/schedules'),
           apiRequest<TeacherStudentItem[]>('/teacher/students'),
         ])
         if (active) {
-          setCourses(courseList)
-          setSchedules(scheduleList)
-          setTeacherStudents(studentList)
+          if (courseRes.status === 'fulfilled') setCourses(courseRes.value)
+          if (scheduleRes.status === 'fulfilled') setSchedules(scheduleRes.value)
+          if (studentRes.status === 'fulfilled') setTeacherStudents(studentRes.value)
+          const firstFailed = [courseRes, scheduleRes, studentRes].find(r => r.status === 'rejected')
+          if (firstFailed && firstFailed.status === 'rejected') {
+            setNotice(firstFailed.reason instanceof Error ? firstFailed.reason.message : 'Một số dữ liệu chưa tải được (hãy thử restart Backend).')
+          }
         }
       } catch (err) {
         if (active) setNotice(err instanceof Error ? err.message : 'Không tải được dữ liệu giảng dạy.')
@@ -401,10 +409,23 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
                   ) : (
                     courses.map(course => (
                       <div key={course.id} className="rounded-xl border border-slate-200 p-4">
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
-                            <h4 className="text-sm font-bold text-[#1E293B]">{course.title}</h4>
-                            <p className="text-xs text-slate-500">{course.lessons?.length || 0} bài học chuẩn nạp từ Level</p>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h4 className="text-sm font-bold text-[#1E293B]">{course.title}</h4>
+                              {course.levelName && (
+                                <span className="rounded-full bg-[#EBF4FF] px-2 py-0.5 text-[11px] font-semibold text-[#0B58A6]">
+                                  {course.levelName}
+                                </span>
+                              )}
+                              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                                {course.totalSessions ?? 36} buổi
+                              </span>
+                            </div>
+                            <p className="mt-1 text-xs text-slate-500">
+                              {course.lessons?.length || 0} bài học chuẩn nạp từ Level
+                              {(course.startDate || course.endDate) && ` · Thời gian: ${course.startDate || '--'} → ${course.endDate || '--'}`}
+                            </p>
                           </div>
                         </div>
                         {course.lessons && course.lessons.length > 0 && (

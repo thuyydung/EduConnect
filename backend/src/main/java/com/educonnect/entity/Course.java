@@ -1,6 +1,7 @@
 package com.educonnect.entity;
 
 import jakarta.persistence.*;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -28,6 +29,15 @@ public class Course {
     @Column(name = "level_name", length = 100)
     private String levelName;
 
+    @Column(name = "total_sessions")
+    private Integer totalSessions = 36;
+
+    @Column(name = "start_date")
+    private LocalDate startDate;
+
+    @Column(name = "end_date")
+    private LocalDate endDate;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt = OffsetDateTime.now();
 
@@ -42,5 +52,11 @@ public class Course {
     public void setLevelId(UUID levelId) { this.levelId = levelId; }
     public String getLevelName() { return levelName; }
     public void setLevelName(String levelName) { this.levelName = levelName; }
+    public int getTotalSessions() { return totalSessions != null ? totalSessions : 36; }
+    public void setTotalSessions(Integer totalSessions) { this.totalSessions = totalSessions != null ? totalSessions : 36; }
+    public LocalDate getStartDate() { return startDate; }
+    public void setStartDate(LocalDate startDate) { this.startDate = startDate; }
+    public LocalDate getEndDate() { return endDate; }
+    public void setEndDate(LocalDate endDate) { this.endDate = endDate; }
     public OffsetDateTime getCreatedAt() { return createdAt; }
 }

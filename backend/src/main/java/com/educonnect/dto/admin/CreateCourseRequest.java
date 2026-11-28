@@ -18,6 +18,10 @@ public record CreateCourseRequest(
 
     UUID levelId,
 
+    Integer totalSessions,
+    String startDate,
+    String endDate,
+
     @Valid
     List<SlotInput> slots,
 

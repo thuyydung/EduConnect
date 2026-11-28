@@ -49,6 +49,28 @@ const STATUS_BADGE: Record<CalendarSlotStatus, { label: string; badge: string; c
   },
 };
 
+const DAY_ALIASES: Record<string, string> = {
+  'thứ hai': 'Thứ Hai',
+  'thứ 2': 'Thứ Hai',
+  'thứ ba': 'Thứ Ba',
+  'thứ 3': 'Thứ Ba',
+  'thứ tư': 'Thứ Tư',
+  'thứ 4': 'Thứ Tư',
+  'thứ năm': 'Thứ Năm',
+  'thứ 5': 'Thứ Năm',
+  'thứ sáu': 'Thứ Sáu',
+  'thứ 6': 'Thứ Sáu',
+  'thứ bảy': 'Thứ Bảy',
+  'thứ 7': 'Thứ Bảy',
+  'chủ nhật': 'Chủ nhật',
+  cn: 'Chủ nhật',
+};
+
+function normalizeDay(day: string): string {
+  const key = day.trim().toLowerCase();
+  return DAY_ALIASES[key] ?? day.trim();
+}
+
 export function WeeklyCalendarGrid<T extends CalendarSlotItem>({
   slots,
   emptyText = 'Trống',
@@ -63,7 +85,7 @@ export function WeeklyCalendarGrid<T extends CalendarSlotItem>({
       <div className="grid min-w-[980px] grid-cols-7 divide-x divide-[#E2E8F0] border-t border-[#E2E8F0]">
         {WEEK_DAYS.map((day) => {
           const daySlots = slots
-            .filter((s) => s.dayOfWeek.toLowerCase() === day.toLowerCase())
+            .filter((s) => normalizeDay(s.dayOfWeek) === day)
             .sort((a, b) => a.startTime.localeCompare(b.startTime));
           const isToday = day === JS_TODAY_VN;
 

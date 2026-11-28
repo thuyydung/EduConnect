@@ -71,6 +71,9 @@ interface AdminCourse {
   description?: string
   levelId?: string
   levelName?: string
+  totalSessions: number
+  startDate?: string
+  endDate?: string
   teacherId: string
   teacherName: string
   slotCount: number
@@ -95,6 +98,9 @@ interface AdminCourseDetail {
   description?: string
   levelId?: string
   levelName?: string
+  totalSessions: number
+  startDate?: string
+  endDate?: string
   teacherId: string
   teacherName: string
   teacherEmail: string
@@ -204,6 +210,9 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
   const [courseTitle, setCourseTitle] = useState('')
   const [courseDesc, setCourseDesc] = useState('')
   const [courseLevelId, setCourseLevelId] = useState('')
+  const [courseTotalSessions, setCourseTotalSessions] = useState(36)
+  const [courseStartDate, setCourseStartDate] = useState('')
+  const [courseEndDate, setCourseEndDate] = useState('')
   const [selectedLevelLessons, setSelectedLevelLessons] = useState<LevelLesson[]>([])
   const [loadingLevelPreview, setLoadingLevelPreview] = useState(false)
   const [courseLevelTab, setCourseLevelTab] = useState<'lessons' | 'exercises'>('lessons')
@@ -220,6 +229,9 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
   const [editCourseDesc, setEditCourseDesc] = useState('')
   const [editCourseTeacherId, setEditCourseTeacherId] = useState('')
   const [editCourseLevelId, setEditCourseLevelId] = useState('')
+  const [editCourseTotalSessions, setEditCourseTotalSessions] = useState(36)
+  const [editCourseStartDate, setEditCourseStartDate] = useState('')
+  const [editCourseEndDate, setEditCourseEndDate] = useState('')
   const [editCourseSlots, setEditCourseSlots] = useState<{ key: string; id?: string; dayOfWeek: string; startTime: string; endTime: string; status?: ScheduleStatus }[]>([])
   const [savingEditCourse, setSavingEditCourse] = useState(false)
   const [editCourseError, setEditCourseError] = useState('')
@@ -368,6 +380,9 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
           description: courseDesc,
           teacherId,
           levelId: courseLevelId || undefined,
+          totalSessions: courseTotalSessions || 36,
+          startDate: courseStartDate || undefined,
+          endDate: courseEndDate || undefined,
           slots: slots.map(({ dayOfWeek, startTime, endTime }) => ({ dayOfWeek, startTime, endTime })),
           lesson: unitTitle.trim()
             ? {
@@ -386,6 +401,9 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
       setCourseTitle('')
       setCourseDesc('')
       setCourseLevelId('')
+      setCourseTotalSessions(36)
+      setCourseStartDate('')
+      setCourseEndDate('')
       setTeacherId('')
       setSlots([{ id: 0, dayOfWeek: '', startTime: '', endTime: '' }])
       setUnitTitle('')
@@ -483,6 +501,9 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
     setEditCourseDesc(course.description || '')
     setEditCourseTeacherId(course.teacherId)
     setEditCourseLevelId(course.levelId || '')
+    setEditCourseTotalSessions(course.totalSessions || 36)
+    setEditCourseStartDate(course.startDate || '')
+    setEditCourseEndDate(course.endDate || '')
     const courseSlots = schedules
       .filter(s => s.courseId === course.id)
       .map(s => ({
@@ -510,6 +531,9 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
           description: editCourseDesc,
           teacherId: editCourseTeacherId,
           levelId: editCourseLevelId || null,
+          totalSessions: editCourseTotalSessions || 36,
+          startDate: editCourseStartDate || null,
+          endDate: editCourseEndDate || null,
           slots: editCourseSlots.map(s => ({
             id: s.id || null,
             dayOfWeek: s.dayOfWeek,
@@ -877,6 +901,15 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                   </select>
                   {teachers.length === 0 && <span className="text-[12px] font-normal text-[#64748B]">Chưa có giáo viên. Thêm tài khoản giáo viên để tiếp tục.</span>}
                 </Field>
+                <Field label="Số buổi học" required>
+                  <input type="number" min={1} max={500} required value={courseTotalSessions} onChange={e => setCourseTotalSessions(Math.max(1, Number(e.target.value) || 36))} className={fieldClass} placeholder="36"/>
+                </Field>
+                <Field label="Ngày bắt đầu học">
+                  <input type="date" value={courseStartDate} onChange={e => setCourseStartDate(e.target.value)} className={fieldClass}/>
+                </Field>
+                <Field label="Ngày kết thúc học">
+                  <input type="date" min={courseStartDate || undefined} value={courseEndDate} onChange={e => setCourseEndDate(e.target.value)} className={fieldClass}/>
+                </Field>
                 <div className="col-span-full"><Field label="Mô tả khóa học"><textarea value={courseDesc} onChange={e => setCourseDesc(e.target.value)} className={fieldClass} rows={3} placeholder="Nhập mô tả, mục tiêu và thông tin về khóa học..."/></Field></div>
               </div>
               <div className="mt-6 border-t border-[#E2E8F0] pt-5">
@@ -1030,8 +1063,16 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                         <Icon name="teacher" size={15} className="text-[#0B58A6]"/>
                         <span>GV: <strong className="font-semibold text-[#1E293B]">{c.teacherName}</strong></span>
                       </div>
+                      {(c.startDate || c.endDate) && (
+                        <p className="mt-1.5 text-[11px] text-[#64748B]">
+                          Thời gian: {c.startDate || '--'} → {c.endDate || '--'}
+                        </p>
+                      )}
                       <div className="mt-3 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-[#EBF4FF] px-2.5 py-1 font-semibold text-[#0B58A6]">
+                            {c.totalSessions ?? 36} buổi
+                          </span>
                           <span className="inline-flex items-center gap-1 rounded-lg bg-[#F8FAFC] px-2.5 py-1 font-medium text-[#475569]">
                             <Icon name="clock" size={13} className="text-[#0B58A6]"/>{c.slotCount} khung giờ
                           </span>
@@ -1116,6 +1157,17 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                 </select>
               </Field>
             </div>
+            <div className="grid grid-cols-3 gap-4 max-sm:grid-cols-1">
+              <Field label="Số buổi học" required>
+                <input type="number" min={1} max={500} required value={editCourseTotalSessions} onChange={e => setEditCourseTotalSessions(Math.max(1, Number(e.target.value) || 36))} className={fieldClass}/>
+              </Field>
+              <Field label="Ngày bắt đầu học">
+                <input type="date" value={editCourseStartDate} onChange={e => setEditCourseStartDate(e.target.value)} className={fieldClass}/>
+              </Field>
+              <Field label="Ngày kết thúc học">
+                <input type="date" min={editCourseStartDate || undefined} value={editCourseEndDate} onChange={e => setEditCourseEndDate(e.target.value)} className={fieldClass}/>
+              </Field>
+            </div>
             <Field label="Mô tả khóa học">
               <textarea value={editCourseDesc} onChange={e => setEditCourseDesc(e.target.value)} className={fieldClass} rows={3} placeholder="Nhập mô tả khóa học..."/>
             </Field>
@@ -1186,6 +1238,14 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
               <span className="inline-block rounded-full bg-[#EBF4FF] px-2.5 py-0.5 text-xs font-semibold text-[#0B58A6]">Chi tiết khóa học</span>
               <h2 className="mt-2 text-xl font-bold">{selectedCourse.title}</h2>
               <p className="mt-1 text-sm text-[#64748B]">Giáo viên phụ trách: <strong className="font-medium text-[#1E293B]">{selectedCourse.teacherName}</strong> ({selectedCourse.teacherEmail})</p>
+              <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                <span className="rounded-full bg-[#EBF4FF] px-2.5 py-0.5 font-semibold text-[#0B58A6]">{selectedCourse.totalSessions ?? 36} buổi học</span>
+                {(selectedCourse.startDate || selectedCourse.endDate) && (
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-[#475569]">
+                    Thời gian: {selectedCourse.startDate || '--'} → {selectedCourse.endDate || '--'}
+                  </span>
+                )}
+              </div>
             </div>
             <button type="button" className="flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-slate-50" onClick={() => setSelectedCourse(null)} aria-label="Đóng chi tiết khóa học"><Icon name="close"/></button>
           </div>

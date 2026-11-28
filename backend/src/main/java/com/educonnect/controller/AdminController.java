@@ -25,6 +25,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
@@ -230,6 +231,9 @@ public class AdminController {
             course.getDescription(),
             course.getLevelId(),
             course.getLevelName(),
+            course.getTotalSessions(),
+            course.getStartDate() != null ? course.getStartDate().toString() : null,
+            course.getEndDate() != null ? course.getEndDate().toString() : null,
             course.getTeacher().getId(),
             course.getTeacher().getFullName(),
             course.getTeacher().getEmail(),
@@ -266,6 +270,12 @@ public class AdminController {
         if (selectedLevel != null) {
             course.setLevelId(selectedLevel.getId());
             course.setLevelName(selectedLevel.getName());
+        }
+        course.setTotalSessions(request.totalSessions() != null && request.totalSessions() > 0 ? request.totalSessions() : 36);
+        course.setStartDate(parseDateOrNull(request.startDate()));
+        course.setEndDate(parseDateOrNull(request.endDate()));
+        if (course.getStartDate() != null && course.getEndDate() != null && course.getEndDate().isBefore(course.getStartDate())) {
+            throw new IllegalArgumentException("Ngày kết thúc học phải sau hoặc bằng ngày bắt đầu.");
         }
         course.setTeacher(teacher);
         Course savedCourse = courseRepository.save(course);
@@ -359,6 +369,14 @@ public class AdminController {
         boolean teacherChanged = !course.getTeacher().getId().equals(teacher.getId());
         course.setTitle(request.title().trim());
         course.setDescription(blankToNull(request.description()));
+        if (request.totalSessions() != null && request.totalSessions() > 0) {
+            course.setTotalSessions(request.totalSessions());
+        }
+        course.setStartDate(parseDateOrNull(request.startDate()));
+        course.setEndDate(parseDateOrNull(request.endDate()));
+        if (course.getStartDate() != null && course.getEndDate() != null && course.getEndDate().isBefore(course.getStartDate())) {
+            throw new IllegalArgumentException("Ngày kết thúc học phải sau hoặc bằng ngày bắt đầu.");
+        }
         course.setTeacher(teacher);
         Course saved = courseRepository.save(course);
 
@@ -594,6 +612,9 @@ public class AdminController {
             course.getDescription(),
             course.getLevelId(),
             course.getLevelName(),
+            course.getTotalSessions(),
+            course.getStartDate() != null ? course.getStartDate().toString() : null,
+            course.getEndDate() != null ? course.getEndDate().toString() : null,
             course.getTeacher().getId(),
             course.getTeacher().getFullName(),
             scheduleSlotRepository.countByCourseId(course.getId()),
@@ -620,5 +641,10 @@ public class AdminController {
 
     private String blankToNull(String value) {
         return value != null && !value.isBlank() ? value.trim() : null;
+    }
+
+    private LocalDate parseDateOrNull(String value) {
+        if (value == null || value.isBlank()) return null;
+        return LocalDate.parse(value.trim());
     }
 }

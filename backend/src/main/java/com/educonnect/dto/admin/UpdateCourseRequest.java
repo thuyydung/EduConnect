@@ -18,6 +18,10 @@ public record UpdateCourseRequest(
 
     UUID levelId,
 
+    Integer totalSessions,
+    String startDate,
+    String endDate,
+
     @Valid
     List<SlotUpdateInput> slots
 ) {

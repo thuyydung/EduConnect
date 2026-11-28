@@ -62,6 +62,10 @@ public class TeacherController {
         UUID id,
         String title,
         String description,
+        String levelName,
+        int totalSessions,
+        String startDate,
+        String endDate,
         List<TeacherLessonItem> lessons
     ) {}
 
@@ -75,6 +79,10 @@ public class TeacherController {
                     c.getId(),
                     c.getTitle(),
                     c.getDescription(),
+                    c.getLevelName(),
+                    c.getTotalSessions(),
+                    c.getStartDate() != null ? c.getStartDate().toString() : null,
+                    c.getEndDate() != null ? c.getEndDate().toString() : null,
                     lessons.stream().map(l -> new TeacherLessonItem(
                         l.getId(),
                         l.getUnitTitle(),
