@@ -11,4 +11,7 @@ public interface ScheduleSlotRepository extends JpaRepository<ScheduleSlot, UUID
     List<ScheduleSlot> findByTeacherId(UUID teacherId);
     List<ScheduleSlot> findByStudentId(UUID studentId);
     List<ScheduleSlot> findByCourseIdAndStatus(UUID courseId, ScheduleStatus status);
+    List<ScheduleSlot> findByCourseIdOrderByCreatedAtAsc(UUID courseId);
+    List<ScheduleSlot> findAllByOrderByCreatedAtDesc();
+    long countByCourseId(UUID courseId);
 }

@@ -1,0 +1,358 @@
+package com.educonnect.controller;
+
+import com.educonnect.dto.admin.AdminCourseDetailResponse;
+import com.educonnect.dto.admin.AdminCourseResponse;
+import com.educonnect.dto.admin.AdminScheduleSlotResponse;
+import com.educonnect.dto.admin.AdminUserResponse;
+import com.educonnect.dto.admin.CreateAdminUserRequest;
+import com.educonnect.dto.admin.CreateCourseRequest;
+import com.educonnect.dto.admin.CreateScheduleSlotRequest;
+import com.educonnect.entity.*;
+import com.educonnect.repository.CourseRepository;
+import com.educonnect.repository.LessonRepository;
+import com.educonnect.repository.ScheduleSlotRepository;
+import com.educonnect.repository.UserRepository;
+import jakarta.validation.Valid;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalTime;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/admin")
+@PreAuthorize("hasRole('ADMIN')")
+public class AdminController {
+
+    private static final List<UserRole> MANAGED_ROLES = List.of(
+        UserRole.STUDENT,
+        UserRole.TEACHER,
+        UserRole.PARENT
+    );
+
+    private final UserRepository userRepository;
+    private final CourseRepository courseRepository;
+    private final ScheduleSlotRepository scheduleSlotRepository;
+    private final LessonRepository lessonRepository;
+    private final PasswordEncoder passwordEncoder;
+
+    public AdminController(
+        UserRepository userRepository,
+        CourseRepository courseRepository,
+        ScheduleSlotRepository scheduleSlotRepository,
+        LessonRepository lessonRepository,
+        PasswordEncoder passwordEncoder
+    ) {
+        this.userRepository = userRepository;
+        this.courseRepository = courseRepository;
+        this.scheduleSlotRepository = scheduleSlotRepository;
+        this.lessonRepository = lessonRepository;
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    @GetMapping("/users")
+    @Transactional(readOnly = true)
+    public List<AdminUserResponse> listUsers() {
+        return userRepository.findByRoleInOrderByCreatedAtDesc(MANAGED_ROLES).stream()
+            .map(this::toUserResponse)
+            .toList();
+    }
+
+    @PostMapping("/users")
+    @Transactional
+    public ResponseEntity<?> createUser(@Valid @RequestBody CreateAdminUserRequest request) {
+        String normalizedEmail = request.email().trim().toLowerCase();
+        if (userRepository.findByEmail(normalizedEmail).isPresent()) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("message", "Email này đã tồn tại trong hệ thống."));
+        }
+
+        User user = new User();
+        user.setFullName(request.fullName().trim());
+        user.setEmail(normalizedEmail);
+        user.setPhone(request.phone() != null && !request.phone().isBlank() ? request.phone().trim() : null);
+        user.setPasswordHash(passwordEncoder.encode(request.password()));
+        user.setRole(request.role());
+        user.setActive(request.active() == null || request.active());
+
+        User saved = userRepository.save(user);
+
+        if (request.linkedEmail() != null && !request.linkedEmail().isBlank()) {
+            String linkedEmail = request.linkedEmail().trim().toLowerCase();
+            User linkedUser = userRepository.findByEmail(linkedEmail).orElse(null);
+            if (linkedUser == null) {
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("message", "Không tìm thấy tài khoản liên kết với email: " + linkedEmail));
+            }
+            if (saved.getRole() == UserRole.PARENT && linkedUser.getRole() == UserRole.STUDENT) {
+                saved.getChildren().add(linkedUser);
+                userRepository.save(saved);
+            } else if (saved.getRole() == UserRole.STUDENT && linkedUser.getRole() == UserRole.PARENT) {
+                linkedUser.getChildren().add(saved);
+                userRepository.save(linkedUser);
+            }
+        }
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(toUserResponse(saved));
+    }
+
+    @PatchMapping("/users/{id}/status")
+    @Transactional
+    public ResponseEntity<?> toggleUserStatus(@PathVariable UUID id) {
+        User user = userRepository.findById(id).orElse(null);
+        if (user == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("message", "Không tìm thấy người dùng."));
+        }
+        user.setActive(!user.isActive());
+        User saved = userRepository.save(user);
+        return ResponseEntity.ok(toUserResponse(saved));
+    }
+
+    @GetMapping("/courses")
+    @Transactional(readOnly = true)
+    public List<AdminCourseResponse> listCourses() {
+        return courseRepository.findAll().stream()
+            .map(this::toCourseResponse)
+            .toList();
+    }
+
+    @GetMapping("/courses/{id}")
+    @Transactional(readOnly = true)
+    public ResponseEntity<?> getCourseDetail(@PathVariable UUID id) {
+        Course course = courseRepository.findById(id).orElse(null);
+        if (course == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("message", "Không tìm thấy khóa học."));
+        }
+
+        List<AdminScheduleSlotResponse> slots = scheduleSlotRepository
+            .findByCourseIdOrderByCreatedAtAsc(id)
+            .stream()
+            .map(this::toScheduleResponse)
+            .toList();
+
+        List<AdminCourseDetailResponse.LessonItem> lessons = lessonRepository
+            .findByCourseIdOrderByOrderIndexAsc(id)
+            .stream()
+            .map(lesson -> new AdminCourseDetailResponse.LessonItem(
+                lesson.getId(),
+                lesson.getUnitTitle(),
+                lesson.getTitle(),
+                lesson.getLectureUrl(),
+                lesson.getAssignmentUrl(),
+                lesson.getRecordUrl(),
+                lesson.getOrderIndex()
+            ))
+            .toList();
+
+        return ResponseEntity.ok(new AdminCourseDetailResponse(
+            course.getId(),
+            course.getTitle(),
+            course.getDescription(),
+            course.getTeacher().getId(),
+            course.getTeacher().getFullName(),
+            course.getTeacher().getEmail(),
+            slots,
+            lessons
+        ));
+    }
+
+    @PostMapping("/courses")
+    @Transactional
+    public ResponseEntity<?> createCourse(@Valid @RequestBody CreateCourseRequest request) {
+        User teacher = userRepository.findById(request.teacherId()).orElse(null);
+        if (teacher == null || teacher.getRole() != UserRole.TEACHER) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Map.of("message", "Giáo viên phụ trách không hợp lệ."));
+        }
+
+        Course course = new Course();
+        course.setTitle(request.title().trim());
+        course.setDescription(
+            request.description() != null && !request.description().isBlank()
+                ? request.description().trim()
+                : null
+        );
+        course.setTeacher(teacher);
+        Course savedCourse = courseRepository.save(course);
+
+        if (request.slots() != null) {
+            for (var slotInput : request.slots()) {
+                LocalTime start = LocalTime.parse(slotInput.startTime());
+                LocalTime end = LocalTime.parse(slotInput.endTime());
+                if (!end.isAfter(start)) {
+                    throw new IllegalArgumentException("Giờ kết thúc phải sau giờ bắt đầu.");
+                }
+                ScheduleSlot slot = new ScheduleSlot();
+                slot.setCourse(savedCourse);
+                slot.setTeacher(teacher);
+                slot.setDayOfWeek(slotInput.dayOfWeek().trim());
+                slot.setStartTime(start);
+                slot.setEndTime(end);
+                slot.setStatus(ScheduleStatus.AVAILABLE);
+                try {
+                    scheduleSlotRepository.saveAndFlush(slot);
+                } catch (DataIntegrityViolationException ex) {
+                    throw new IllegalArgumentException(
+                        "Giáo viên đã có lịch trùng vào " + slotInput.dayOfWeek() + " lúc " + slotInput.startTime()
+                    );
+                }
+            }
+        }
+
+        if (request.lesson() != null && request.lesson().unitTitle() != null && !request.lesson().unitTitle().isBlank()) {
+            Lesson lesson = new Lesson();
+            lesson.setCourse(savedCourse);
+            lesson.setUnitTitle(request.lesson().unitTitle().trim());
+            lesson.setTitle(
+                request.lesson().title() != null && !request.lesson().title().isBlank()
+                    ? request.lesson().title().trim()
+                    : request.lesson().unitTitle().trim()
+            );
+            lesson.setLectureUrl(blankToNull(request.lesson().lectureUrl()));
+            lesson.setAssignmentUrl(blankToNull(request.lesson().assignmentUrl()));
+            lesson.setRecordUrl(blankToNull(request.lesson().recordUrl()));
+            lesson.setOrderIndex(1);
+            lessonRepository.save(lesson);
+        }
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(toCourseResponse(savedCourse));
+    }
+
+    @GetMapping("/schedules")
+    @Transactional(readOnly = true)
+    public List<AdminScheduleSlotResponse> listSchedules() {
+        return scheduleSlotRepository.findAllByOrderByCreatedAtDesc().stream()
+            .map(this::toScheduleResponse)
+            .toList();
+    }
+
+    @PostMapping("/schedules")
+    @Transactional
+    public ResponseEntity<?> createScheduleSlot(@Valid @RequestBody CreateScheduleSlotRequest request) {
+        Course course = courseRepository.findById(request.courseId()).orElse(null);
+        if (course == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("message", "Không tìm thấy khóa học."));
+        }
+
+        LocalTime start = LocalTime.parse(request.startTime());
+        LocalTime end = LocalTime.parse(request.endTime());
+        if (!end.isAfter(start)) {
+            throw new IllegalArgumentException("Giờ kết thúc phải sau giờ bắt đầu.");
+        }
+
+        ScheduleSlot slot = new ScheduleSlot();
+        slot.setCourse(course);
+        slot.setTeacher(course.getTeacher());
+        slot.setDayOfWeek(request.dayOfWeek().trim());
+        slot.setStartTime(start);
+        slot.setEndTime(end);
+        slot.setNote(blankToNull(request.note()));
+        slot.setStatus(ScheduleStatus.AVAILABLE);
+
+        try {
+            ScheduleSlot saved = scheduleSlotRepository.saveAndFlush(slot);
+            return ResponseEntity.status(HttpStatus.CREATED).body(toScheduleResponse(saved));
+        } catch (DataIntegrityViolationException ex) {
+            throw new IllegalArgumentException(
+                "Giáo viên đã có lịch trùng vào " + request.dayOfWeek() + " lúc " + request.startTime()
+            );
+        }
+    }
+
+    @PatchMapping("/schedules/{id}/cancel")
+    @Transactional
+    public ResponseEntity<?> cancelScheduleSlot(@PathVariable UUID id) {
+        ScheduleSlot slot = scheduleSlotRepository.findById(id).orElse(null);
+        if (slot == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("message", "Không tìm thấy khung giờ."));
+        }
+        if (slot.getStatus() == ScheduleStatus.COMPLETED) {
+            return ResponseEntity.badRequest()
+                .body(Map.of("message", "Không thể hủy buổi học đã hoàn thành."));
+        }
+        slot.setStatus(ScheduleStatus.CANCELLED);
+        return ResponseEntity.ok(toScheduleResponse(scheduleSlotRepository.save(slot)));
+    }
+
+    @DeleteMapping("/schedules/{id}")
+    @Transactional
+    public ResponseEntity<?> deleteScheduleSlot(@PathVariable UUID id) {
+        ScheduleSlot slot = scheduleSlotRepository.findById(id).orElse(null);
+        if (slot == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("message", "Không tìm thấy khung giờ."));
+        }
+        if (slot.getStatus() == ScheduleStatus.BOOKED || slot.getStatus() == ScheduleStatus.COMPLETED) {
+            return ResponseEntity.badRequest()
+                .body(Map.of("message", "Chỉ có thể xóa khung giờ đang trống hoặc đã hủy."));
+        }
+        scheduleSlotRepository.delete(slot);
+        return ResponseEntity.noContent().build();
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, String>> handleIllegalArgument(IllegalArgumentException ex) {
+        return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+    }
+
+    private AdminUserResponse toUserResponse(User user) {
+        List<String> linkedNames = switch (user.getRole()) {
+            case PARENT -> user.getChildren().stream().map(User::getFullName).toList();
+            case STUDENT -> userRepository.findByChildrenId(user.getId()).stream().map(User::getFullName).toList();
+            default -> List.of();
+        };
+        return new AdminUserResponse(
+            user.getId(),
+            user.getFullName(),
+            user.getEmail(),
+            user.getPhone(),
+            user.getRole(),
+            user.isActive(),
+            linkedNames
+        );
+    }
+
+    private AdminCourseResponse toCourseResponse(Course course) {
+        return new AdminCourseResponse(
+            course.getId(),
+            course.getTitle(),
+            course.getDescription(),
+            course.getTeacher().getId(),
+            course.getTeacher().getFullName(),
+            scheduleSlotRepository.countByCourseId(course.getId()),
+            lessonRepository.countByCourseId(course.getId())
+        );
+    }
+
+    private AdminScheduleSlotResponse toScheduleResponse(ScheduleSlot slot) {
+        return new AdminScheduleSlotResponse(
+            slot.getId(),
+            slot.getCourse().getId(),
+            slot.getCourse().getTitle(),
+            slot.getTeacher().getId(),
+            slot.getTeacher().getFullName(),
+            slot.getStudent() != null ? slot.getStudent().getId() : null,
+            slot.getStudent() != null ? slot.getStudent().getFullName() : null,
+            slot.getDayOfWeek(),
+            slot.getStartTime().toString().substring(0, 5),
+            slot.getEndTime().toString().substring(0, 5),
+            slot.getNote(),
+            slot.getStatus()
+        );
+    }
+
+    private String blankToNull(String value) {
+        return value != null && !value.isBlank() ? value.trim() : null;
+    }
+}

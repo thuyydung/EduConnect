@@ -11,4 +11,6 @@ import java.util.UUID;
 public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByEmail(String email);
     List<User> findByRole(UserRole role);
+    List<User> findByRoleInOrderByCreatedAtDesc(List<UserRole> roles);
+    List<User> findByChildrenId(UUID studentId);
 }
