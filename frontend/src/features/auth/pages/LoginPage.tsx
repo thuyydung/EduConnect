@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { EduConnectLogo } from '../../../components/common/EduConnectLogo';
 import { useAuth } from '../../../contexts/AuthContext';
 import type { UserRole } from '../../../types/auth';
@@ -19,8 +19,11 @@ const REGISTER_ROLE_OPTIONS = ROLE_OPTIONS.filter(
 export default function LoginPage() {
   const { login, register } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register'>(
+    searchParams.get('mode') === 'register' ? 'register' : 'login',
+  );
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -65,6 +68,14 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-[#F4F7FA] px-4 py-10 text-[#1E293B]">
+      <div className="mb-4 w-full max-w-[460px]">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B58A6] hover:underline"
+        >
+          ← Quay lại Trang chủ &amp; Khóa học Demo
+        </Link>
+      </div>
       <div className="w-full max-w-[460px] rounded-2xl border border-[#E2E8F0] bg-white p-8 shadow-sm">
         <div className="mb-6 flex items-center justify-between border-b border-[#E2E8F0] pb-5">
           <EduConnectLogo subtitle="Nền tảng học trực tuyến 1:1" />

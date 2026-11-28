@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import type { UserRole } from '../types/auth';
 import LoginPage from '../features/auth/pages/LoginPage';
+import HomePage from '../features/public/HomePage';
 import StudentPortal from '../features/student/StudentPortal';
 import TeacherPortal from '../features/teacher/TeacherPortal';
 import AdminPortal from '../features/admin/AdminPortal';
@@ -43,11 +44,12 @@ export function AppRouter() {
 
   const handleLogout = () => {
     logout();
-    navigate('/login', { replace: true });
+    navigate('/', { replace: true });
   };
 
   return (
     <Routes>
+      <Route path="/" element={<HomePage />} />
       <Route path="/login" element={<PublicOnlyLogin />} />
 
       <Route
@@ -86,7 +88,7 @@ export function AppRouter() {
         }
       />
 
-      <Route path="*" element={<Navigate to="/login" replace />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 }
