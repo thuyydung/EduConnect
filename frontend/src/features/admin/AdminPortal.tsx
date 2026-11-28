@@ -4,7 +4,7 @@ import { EduConnectExerciseViewer } from '../../components/common/EduConnectExer
 import { EduConnectSlideViewer } from '../../components/common/EduConnectSlideViewer'
 import { useAuth } from '../../contexts/AuthContext'
 import { apiRequest } from '../../services/apiClient'
-import { safeParseJson, type CourseLevel, type EduExercise, type EduSlide } from '../../types/curriculum'
+import { safeParseJson, type CourseLevel, type EduExercise, type EduSlide, type LevelLesson } from '../../types/curriculum'
 import { LevelCurriculumPanel } from './LevelCurriculumPanel'
 
 type IconName = 'grid' | 'users' | 'teacher' | 'parents' | 'book' | 'logout' | 'bell' | 'search' | 'plus' | 'chevron' | 'arrow' | 'close' | 'upload' | 'check' | 'link' | 'clock' | 'file' | 'shield' | 'edit' | 'lock' | 'unlock' | 'eye' | 'trash'
@@ -199,6 +199,9 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
   const [courseTitle, setCourseTitle] = useState('')
   const [courseDesc, setCourseDesc] = useState('')
   const [courseLevelId, setCourseLevelId] = useState('')
+  const [selectedLevelLessons, setSelectedLevelLessons] = useState<LevelLesson[]>([])
+  const [loadingLevelPreview, setLoadingLevelPreview] = useState(false)
+  const [courseLevelTab, setCourseLevelTab] = useState<'lessons' | 'exercises'>('lessons')
   const [teacherId, setTeacherId] = useState('')
   const [slots, setSlots] = useState<SlotDraft[]>([{ id: 0, dayOfWeek: '', startTime: '', endTime: '' }])
   const [unitTitle, setUnitTitle] = useState('')
@@ -237,6 +240,20 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
       setLoading(false)
     }
   }
+
+  useEffect(() => {
+    if (!courseLevelId) {
+      setSelectedLevelLessons([])
+      return
+    }
+    let active = true
+    setLoadingLevelPreview(true)
+    apiRequest<LevelLesson[]>(`/admin/levels/${courseLevelId}/lessons`)
+      .then(data => { if (active) setSelectedLevelLessons(data) })
+      .catch(() => { if (active) setSelectedLevelLessons([]) })
+      .finally(() => { if (active) setLoadingLevelPreview(false) })
+    return () => { active = false }
+  }, [courseLevelId])
 
   useEffect(() => {
     loadAdminData()
@@ -428,6 +445,18 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
       setNotice(err instanceof Error ? err.message : 'Không tải được chi tiết khóa học.')
     } finally {
       setLoadingCourseDetail(false)
+    }
+  }
+
+  const handleDeleteCourse = async (course: AdminCourseDetail) => {
+    try {
+      await apiRequest<void>(`/admin/courses/${course.id}`, { method: 'DELETE' })
+      setCourses(prev => prev.filter(c => c.id !== course.id))
+      setSchedules(prev => prev.filter(s => s.courseId !== course.id))
+      setSelectedCourse(null)
+      setNotice(`Đã xóa khóa học "${course.title}".`)
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Không xóa được khóa học.')
     }
   }
 
@@ -719,9 +748,9 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
               <SectionTitle number="01" title="Thông tin khóa học" description="Thiết lập thông tin cơ bản và lịch học cố định."/>
               <div className="mt-6 grid grid-cols-3 gap-5 max-md:grid-cols-1">
                 <Field label="Tên khóa học" required><input required value={courseTitle} onChange={e => setCourseTitle(e.target.value)} className={fieldClass} placeholder="Nhập tên khóa học"/></Field>
-                <Field label="Level khóa học">
-                  <select className={fieldClass} value={courseLevelId} onChange={e => setCourseLevelId(e.target.value)}>
-                    <option value="">Chọn Level (tự động nạp Slide &amp; Bài tập)</option>
+                <Field label="Level khóa học" required>
+                  <select required className={fieldClass} value={courseLevelId} onChange={e => setCourseLevelId(e.target.value)}>
+                    <option value="" disabled>Chọn Level (tự động nạp Slide &amp; Bài tập)</option>
                     {levels.map(l => <option key={l.id} value={l.id}>{l.name}{l.targetRange ? ` — ${l.targetRange}` : ''} ({l.lessonCount} bài)</option>)}
                   </select>
                 </Field>
@@ -753,14 +782,69 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
               </div>
             </section>
             <section className="rounded-xl border border-[#E2E8F0] bg-white p-6">
-              <SectionTitle number="02" title="Nội dung khóa học đầu tiên (tùy chọn)" description="Thêm bài học, tài liệu và đường dẫn cho học viên."/>
-              <div className="mb-5 mt-5 flex gap-7 border-b border-[#E2E8F0]" role="tablist" aria-label="Loại nội dung">{['Bài giảng', 'Bài tập', 'Record buổi học'].map(t => <button key={t} type="button" role="tab" aria-selected={contentTab === t} onClick={() => setContentTab(t)} className={`min-h-12 border-b-2 text-sm font-semibold ${t === contentTab ? 'border-[#0B58A6] text-[#0B58A6]' : 'border-transparent text-[#64748B]'}`}>{t}</button>)}</div>
-              <Field label="Tên Unit / Bài học"><input value={unitTitle} onChange={e => setUnitTitle(e.target.value)} className={fieldClass} placeholder="Nhập tên Unit hoặc bài học"/></Field>
-              <div className="mt-4">
-                {contentTab === 'Bài giảng' && <Field label="Link Bài giảng (PDF / Slide / Video)"><input type="url" value={lectureUrl} onChange={e => setLectureUrl(e.target.value)} className={fieldClass} placeholder="https://..."/></Field>}
-                {contentTab === 'Bài tập' && <Field label="Link / Tài liệu Bài tập"><input type="url" value={assignmentUrl} onChange={e => setAssignmentUrl(e.target.value)} className={fieldClass} placeholder="https://..."/></Field>}
-                {contentTab === 'Record buổi học' && <Field label="Link Record buổi học"><input type="url" value={recordUrl} onChange={e => setRecordUrl(e.target.value)} className={fieldClass} placeholder="https://..."/></Field>}
-              </div>
+              <SectionTitle number="02" title="Giáo trình chuẩn theo Level đã chọn" description="Khóa học sẽ tự động kế thừa toàn bộ Slide EduConnect và Bài tập Pre/Post-class từ Level bạn chọn ở mục 01."/>
+              {!courseLevelId ? (
+                <div className="mt-5 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-6 text-center text-sm text-[#64748B]">
+                  Chọn một <strong>Level khóa học</strong> ở mục 01 để xem trước bộ Slide &amp; Bài tập sẽ được nạp vào khóa học.
+                </div>
+              ) : (
+                <div className="mt-5 overflow-hidden rounded-xl border border-[#E2E8F0]">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] bg-[#F8FAFC] px-5 pt-3">
+                    <div className="flex items-center gap-2">
+                      <button type="button" onClick={() => setCourseLevelTab('lessons')} className={`rounded-t-xl px-4 py-2 text-sm font-bold transition ${courseLevelTab === 'lessons' ? 'bg-[#0B58A6] text-white' : 'text-[#0B58A6] hover:bg-[#EBF4FF]'}`}>Bài học ({selectedLevelLessons.length})</button>
+                      <button type="button" onClick={() => setCourseLevelTab('exercises')} className={`rounded-t-xl px-4 py-2 text-sm font-bold transition ${courseLevelTab === 'exercises' ? 'bg-[#0B58A6] text-white' : 'text-[#0B58A6] hover:bg-[#EBF4FF]'}`}>Bài tập</button>
+                    </div>
+                    <span className="pb-2 text-xs font-semibold text-[#0B58A6]">
+                      {levels.find(l => l.id === courseLevelId)?.name} {levels.find(l => l.id === courseLevelId)?.targetRange ? `· ${levels.find(l => l.id === courseLevelId)?.targetRange}` : ''}
+                    </span>
+                  </div>
+                  <div className="p-5">
+                    {loadingLevelPreview ? (
+                      <p className="text-sm text-[#64748B]">Đang tải giáo trình của Level...</p>
+                    ) : selectedLevelLessons.length === 0 ? (
+                      <p className="text-sm text-[#64748B]">Level này chưa có bài học chuẩn. Bạn có thể soạn thêm tại mục <strong>Quản lý Level &amp; Slide</strong>.</p>
+                    ) : courseLevelTab === 'lessons' ? (
+                      <div className="space-y-2.5">
+                        {selectedLevelLessons.map((l, idx) => {
+                          const parsedSlides = safeParseJson<EduSlide[]>(l.slidesJson, [])
+                          const activeLevelName = levels.find(lv => lv.id === courseLevelId)?.name || 'EduConnect'
+                          return (
+                            <div key={l.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+                              <div>
+                                <p className="text-xs font-semibold text-[#0B58A6]">{l.unitTitle}</p>
+                                <p className="text-sm font-bold text-[#1E293B]">{idx + 1}. {l.title}</p>
+                                <p className="mt-0.5 text-xs text-[#64748B]">{parsedSlides.length} trang Slide EduConnect</p>
+                              </div>
+                              {parsedSlides.length > 0 && (
+                                <button type="button" onClick={() => setSlidePreview({ courseTitle: `Level: ${activeLevelName}`, lessonTitle: l.title, slides: parsedSlides })} className="rounded-lg bg-[#0B58A6] px-3 py-1.5 text-xs font-semibold text-white">Xem Slide</button>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {selectedLevelLessons.map((l, idx) => {
+                          const parsedExercises = safeParseJson<EduExercise[]>(l.exercisesJson, [])
+                          const activeLevelName = levels.find(lv => lv.id === courseLevelId)?.name || 'EduConnect'
+                          return (
+                            <div key={l.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+                              <div>
+                                <p className="text-xs font-semibold text-[#0B58A6]">{l.unitTitle}</p>
+                                <p className="text-sm font-bold text-[#1E293B]">{idx + 1}. {l.title}</p>
+                                <p className="mt-0.5 text-xs text-[#64748B]">{parsedExercises.length} bộ bài tập Pre-class / Post-class</p>
+                              </div>
+                              {parsedExercises.length > 0 && (
+                                <button type="button" onClick={() => setExercisePreview({ courseTitle: `Level: ${activeLevelName}`, lessonTitle: l.title, exercises: parsedExercises })} className="rounded-lg bg-[#0B58A6] px-3 py-1.5 text-xs font-semibold text-white">Xem bài tập</button>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </section>
             <div className="flex flex-wrap items-center justify-between gap-4">
               <span className="text-[12px] text-[#64748B]">Dữ liệu sẽ được lưu trực tiếp vào Supabase PostgreSQL</span>
@@ -967,7 +1051,8 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
               )}
             </div>
           </div>
-          <div className="flex justify-end border-t border-[#E2E8F0] bg-[#F8FAFC] px-6 py-4">
+          <div className="flex justify-between border-t border-[#E2E8F0] bg-[#F8FAFC] px-6 py-4">
+            <button type="button" onClick={() => handleDeleteCourse(selectedCourse)} className="inline-flex min-h-11 items-center justify-center rounded-lg border border-red-200 bg-white px-4 text-sm font-semibold text-red-600 hover:bg-red-50">Xóa khóa học</button>
             <button type="button" className={secondary} onClick={() => setSelectedCourse(null)}>Đóng</button>
           </div>
         </div>

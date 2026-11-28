@@ -327,6 +327,20 @@ public class AdminController {
         return ResponseEntity.status(HttpStatus.CREATED).body(toCourseResponse(savedCourse));
     }
 
+    @DeleteMapping("/courses/{id}")
+    @Transactional
+    public ResponseEntity<?> deleteCourse(@PathVariable UUID id) {
+        Course course = courseRepository.findById(id).orElse(null);
+        if (course == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("message", "Không tìm thấy khóa học."));
+        }
+        scheduleSlotRepository.deleteAll(scheduleSlotRepository.findByCourseIdOrderByCreatedAtAsc(id));
+        lessonRepository.deleteAll(lessonRepository.findByCourseIdOrderByOrderIndexAsc(id));
+        courseRepository.delete(course);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/schedules")
     @Transactional(readOnly = true)
     public List<AdminScheduleSlotResponse> listSchedules() {
@@ -447,6 +461,12 @@ public class AdminController {
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, String>> handleIllegalArgument(IllegalArgumentException ex) {
         return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<Map<String, String>> handleUnexpected(Exception ex) {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+            .body(Map.of("message", ex.getClass().getSimpleName() + ": " + (ex.getMessage() != null ? ex.getMessage() : "Lỗi hệ thống")));
     }
 
     private AdminUserResponse toUserResponse(User user) {

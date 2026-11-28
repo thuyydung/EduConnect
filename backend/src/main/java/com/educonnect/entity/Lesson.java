@@ -33,10 +33,10 @@ public class Lesson {
     @Column(name = "order_index", nullable = false)
     private int orderIndex = 0;
 
-    @Column(name = "slides_json", nullable = false, columnDefinition = "TEXT")
+    @Column(name = "slides_json", columnDefinition = "TEXT")
     private String slidesJson = "[]";
 
-    @Column(name = "exercises_json", nullable = false, columnDefinition = "TEXT")
+    @Column(name = "exercises_json", columnDefinition = "TEXT")
     private String exercisesJson = "[]";
 
     public UUID getId() { return id; }
@@ -54,8 +54,8 @@ public class Lesson {
     public void setRecordUrl(String recordUrl) { this.recordUrl = recordUrl; }
     public int getOrderIndex() { return orderIndex; }
     public void setOrderIndex(int orderIndex) { this.orderIndex = orderIndex; }
-    public String getSlidesJson() { return slidesJson; }
+    public String getSlidesJson() { return slidesJson != null ? slidesJson : "[]"; }
     public void setSlidesJson(String slidesJson) { this.slidesJson = slidesJson != null ? slidesJson : "[]"; }
-    public String getExercisesJson() { return exercisesJson; }
+    public String getExercisesJson() { return exercisesJson != null ? exercisesJson : "[]"; }
     public void setExercisesJson(String exercisesJson) { this.exercisesJson = exercisesJson != null ? exercisesJson : "[]"; }
 }
