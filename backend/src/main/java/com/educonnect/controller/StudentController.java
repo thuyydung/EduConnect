@@ -1,9 +1,14 @@
 package com.educonnect.controller;
 
+import com.educonnect.dto.course.StudentCourseResponse;
 import com.educonnect.dto.schedule.ScheduleSlotDto;
+import com.educonnect.entity.Course;
+import com.educonnect.entity.Lesson;
 import com.educonnect.entity.ScheduleSlot;
 import com.educonnect.entity.ScheduleStatus;
 import com.educonnect.entity.User;
+import com.educonnect.repository.CourseRepository;
+import com.educonnect.repository.LessonRepository;
 import com.educonnect.repository.ScheduleSlotRepository;
 import com.educonnect.repository.UserRepository;
 import com.educonnect.security.JwtService.JwtClaims;
@@ -25,13 +30,49 @@ public class StudentController {
 
     private final ScheduleSlotRepository scheduleSlotRepository;
     private final UserRepository userRepository;
+    private final CourseRepository courseRepository;
+    private final LessonRepository lessonRepository;
 
     public StudentController(
         ScheduleSlotRepository scheduleSlotRepository,
-        UserRepository userRepository
+        UserRepository userRepository,
+        CourseRepository courseRepository,
+        LessonRepository lessonRepository
     ) {
         this.scheduleSlotRepository = scheduleSlotRepository;
         this.userRepository = userRepository;
+        this.courseRepository = courseRepository;
+        this.lessonRepository = lessonRepository;
+    }
+
+    @GetMapping("/courses")
+    @Transactional(readOnly = true)
+    public List<StudentCourseResponse> listCourses() {
+        return courseRepository.findAll().stream()
+            .map(c -> {
+                List<Lesson> lessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(c.getId());
+                long slotCount = scheduleSlotRepository.countByCourseId(c.getId());
+                return new StudentCourseResponse(
+                    c.getId(),
+                    c.getTitle(),
+                    c.getDescription(),
+                    c.getLevelId(),
+                    c.getLevelName(),
+                    c.getTeacher().getId(),
+                    c.getTeacher().getFullName(),
+                    lessons.size(),
+                    (int) slotCount,
+                    lessons.stream().map(l -> new StudentCourseResponse.StudentLessonItem(
+                        l.getId(),
+                        l.getUnitTitle(),
+                        l.getTitle(),
+                        l.getOrderIndex(),
+                        l.getSlidesJson(),
+                        l.getExercisesJson()
+                    )).toList()
+                );
+            })
+            .toList();
     }
 
     @GetMapping("/schedules/available")

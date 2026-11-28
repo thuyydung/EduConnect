@@ -2,11 +2,14 @@ package com.educonnect.controller;
 
 import com.educonnect.dto.admin.CreateScheduleSlotRequest;
 import com.educonnect.dto.schedule.ScheduleSlotDto;
+import com.educonnect.dto.teacher.TeacherStudentItem;
 import com.educonnect.entity.Course;
+import com.educonnect.entity.Lesson;
 import com.educonnect.entity.ScheduleSlot;
 import com.educonnect.entity.ScheduleStatus;
 import com.educonnect.entity.User;
 import com.educonnect.repository.CourseRepository;
+import com.educonnect.repository.LessonRepository;
 import com.educonnect.repository.ScheduleSlotRepository;
 import com.educonnect.repository.UserRepository;
 import com.educonnect.security.JwtService.JwtClaims;
@@ -32,24 +35,76 @@ public class TeacherController {
     private final CourseRepository courseRepository;
     private final ScheduleSlotRepository scheduleSlotRepository;
     private final UserRepository userRepository;
+    private final LessonRepository lessonRepository;
 
     public TeacherController(
         CourseRepository courseRepository,
         ScheduleSlotRepository scheduleSlotRepository,
-        UserRepository userRepository
+        UserRepository userRepository,
+        LessonRepository lessonRepository
     ) {
         this.courseRepository = courseRepository;
         this.scheduleSlotRepository = scheduleSlotRepository;
         this.userRepository = userRepository;
+        this.lessonRepository = lessonRepository;
     }
 
-    public record TeacherCourseItem(UUID id, String title, String description) {}
+    public record TeacherLessonItem(
+        UUID id,
+        String unitTitle,
+        String title,
+        int orderIndex,
+        String slidesJson,
+        String exercisesJson
+    ) {}
+
+    public record TeacherCourseItem(
+        UUID id,
+        String title,
+        String description,
+        List<TeacherLessonItem> lessons
+    ) {}
 
     @GetMapping("/courses")
     @Transactional(readOnly = true)
     public List<TeacherCourseItem> listMyCourses(@AuthenticationPrincipal JwtClaims claims) {
         return courseRepository.findByTeacherId(claims.userId()).stream()
-            .map(c -> new TeacherCourseItem(c.getId(), c.getTitle(), c.getDescription()))
+            .map(c -> {
+                List<Lesson> lessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(c.getId());
+                return new TeacherCourseItem(
+                    c.getId(),
+                    c.getTitle(),
+                    c.getDescription(),
+                    lessons.stream().map(l -> new TeacherLessonItem(
+                        l.getId(),
+                        l.getUnitTitle(),
+                        l.getTitle(),
+                        l.getOrderIndex(),
+                        l.getSlidesJson(),
+                        l.getExercisesJson()
+                    )).toList()
+                );
+            })
+            .toList();
+    }
+
+    @GetMapping("/students")
+    @Transactional(readOnly = true)
+    public List<TeacherStudentItem> listMyStudents(@AuthenticationPrincipal JwtClaims claims) {
+        List<ScheduleSlot> slots = scheduleSlotRepository.findByTeacherIdOrderByCreatedAtDesc(claims.userId());
+        return slots.stream()
+            .filter(s -> s.getStudent() != null)
+            .map(s -> new TeacherStudentItem(
+                s.getStudent().getId(),
+                s.getStudent().getFullName(),
+                s.getStudent().getEmail(),
+                s.getStudent().getPhone(),
+                s.getCourse().getId(),
+                s.getCourse().getTitle(),
+                s.getDayOfWeek() + " (" + s.getStartTime() + " - " + s.getEndTime() + ")",
+                s.getStatus().name(),
+                s.getCreatedAt()
+            ))
             .toList();
     }
 

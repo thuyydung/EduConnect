@@ -42,7 +42,8 @@ export function LevelCurriculumPanel({
   const [levelDesc, setLevelDesc] = useState('');
   const [savingLevel, setSavingLevel] = useState(false);
 
-  // Create Level Lesson + Slides + Exercises form
+  // Create Level Lesson + Slides + Exercises form (collapsed by default)
+  const [showLessonComposer, setShowLessonComposer] = useState(false);
   const [unitTitle, setUnitTitle] = useState('');
   const [lessonTitle, setLessonTitle] = useState('');
   const [activeTab, setActiveTab] = useState<'slides' | 'exercises'>('slides');
@@ -219,6 +220,7 @@ export function LevelCurriculumPanel({
       setLessonTitle('');
       setSlides([]);
       setExercises([]);
+      setShowLessonComposer(false);
       onNotice(`Đã lưu bài học "${created.title}" vào Level ${selectedLevel?.name}.`);
     } catch (err) {
       onNotice(err instanceof Error ? err.message : 'Không lưu được bài học.');
@@ -365,6 +367,7 @@ export function LevelCurriculumPanel({
             </div>
           ) : (
             <>
+              {showLessonComposer && (
               <form
                 onSubmit={handleSaveLevelLesson}
                 className="rounded-xl border border-[#E2E8F0] bg-white p-6 space-y-5"
@@ -378,20 +381,30 @@ export function LevelCurriculumPanel({
                       Soạn bài học chuẩn theo format EduConnect
                     </h2>
                   </div>
-                  {slides.length > 0 && (
+                  <div className="flex items-center gap-2">
+                    {slides.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewSlides({
+                            title: lessonTitle || 'Xem trước Slide EduConnect',
+                            slides,
+                          })
+                        }
+                        className={secondaryBtn}
+                      >
+                        Xem trước Slide ({slides.length})
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() =>
-                        setPreviewSlides({
-                          title: lessonTitle || 'Xem trước Slide EduConnect',
-                          slides,
-                        })
-                      }
+                      onClick={() => setShowLessonComposer(false)}
                       className={secondaryBtn}
+                      title="Đóng mục soạn bài học"
                     >
-                      Xem trước Slide ({slides.length})
+                      Đóng
                     </button>
-                  )}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -625,9 +638,10 @@ export function LevelCurriculumPanel({
                   </button>
                 </div>
               </form>
+              )}
 
               <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
-                <div className="flex items-center justify-between border-b border-[#E2E8F0] bg-[#F8FAFC] px-6 pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] bg-[#F8FAFC] px-6 pt-4">
                   <div className="flex items-center gap-2" role="tablist" aria-label="Giáo trình Level">
                     <button
                       type="button"
@@ -656,9 +670,26 @@ export function LevelCurriculumPanel({
                       Bài tập
                     </button>
                   </div>
-                  <span className="pb-2 text-xs font-medium text-[#64748B]">
-                    Level: {selectedLevel.name}
-                  </span>
+                  <div className="flex items-center gap-3 pb-2">
+                    <span className="text-xs font-medium text-[#64748B]">
+                      Level: {selectedLevel.name}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowLessonComposer((v) => !v)}
+                      title={showLessonComposer ? 'Ẩn mục soạn bài học' : 'Mở mục soạn bài học'}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0B58A6] px-3.5 text-xs font-semibold text-white transition hover:bg-[#084783]"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        {showLessonComposer ? (
+                          <path d="M18 6 6 18M6 6l12 12" />
+                        ) : (
+                          <path d="M12 5v14M5 12h14" />
+                        )}
+                      </svg>
+                      {showLessonComposer ? 'Đóng soạn bài' : 'Soạn bài học'}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="p-6">

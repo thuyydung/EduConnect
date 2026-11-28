@@ -8,6 +8,7 @@ import com.educonnect.dto.admin.CreateAdminUserRequest;
 import com.educonnect.dto.admin.CreateCourseRequest;
 import com.educonnect.dto.admin.CreateScheduleSlotRequest;
 import com.educonnect.dto.admin.UpdateAdminUserRequest;
+import com.educonnect.dto.admin.UpdateCourseRequest;
 import com.educonnect.entity.*;
 import com.educonnect.repository.CourseLevelRepository;
 import com.educonnect.repository.CourseRepository;
@@ -325,6 +326,105 @@ public class AdminController {
         }
 
         return ResponseEntity.status(HttpStatus.CREATED).body(toCourseResponse(savedCourse));
+    }
+
+    @PutMapping("/courses/{id}")
+    @Transactional
+    public ResponseEntity<?> updateCourse(
+        @PathVariable UUID id,
+        @Valid @RequestBody UpdateCourseRequest request
+    ) {
+        Course course = courseRepository.findById(id).orElse(null);
+        if (course == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("message", "Không tìm thấy khóa học."));
+        }
+
+        User teacher = userRepository.findById(request.teacherId()).orElse(null);
+        if (teacher == null || teacher.getRole() != UserRole.TEACHER) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Map.of("message", "Giáo viên phụ trách không hợp lệ."));
+        }
+
+        if (request.levelId() != null) {
+            CourseLevel selectedLevel = courseLevelRepository.findById(request.levelId()).orElse(null);
+            if (selectedLevel == null) {
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("message", "Level khóa học được chọn không tồn tại."));
+            }
+            course.setLevelId(selectedLevel.getId());
+            course.setLevelName(selectedLevel.getName());
+        }
+
+        boolean teacherChanged = !course.getTeacher().getId().equals(teacher.getId());
+        course.setTitle(request.title().trim());
+        course.setDescription(blankToNull(request.description()));
+        course.setTeacher(teacher);
+        Course saved = courseRepository.save(course);
+
+        List<ScheduleSlot> existingSlots = scheduleSlotRepository.findByCourseIdOrderByCreatedAtAsc(id);
+
+        if (request.slots() != null) {
+            Map<UUID, ScheduleSlot> existingById = new java.util.HashMap<>();
+            for (ScheduleSlot existing : existingSlots) {
+                existingById.put(existing.getId(), existing);
+            }
+
+            java.util.Set<UUID> keptIds = new java.util.HashSet<>();
+            for (var slotInput : request.slots()) {
+                if (slotInput.id() != null) {
+                    keptIds.add(slotInput.id());
+                }
+            }
+
+            for (ScheduleSlot existing : existingSlots) {
+                if (!keptIds.contains(existing.getId())) {
+                    if (existing.getStatus() != ScheduleStatus.AVAILABLE && existing.getStatus() != ScheduleStatus.CANCELLED) {
+                        throw new IllegalArgumentException("Không thể xóa khung giờ đã có học viên đặt hoặc đã hoàn thành.");
+                    }
+                    scheduleSlotRepository.delete(existing);
+                }
+            }
+            scheduleSlotRepository.flush();
+
+            for (var slotInput : request.slots()) {
+                LocalTime start = LocalTime.parse(slotInput.startTime());
+                LocalTime end = LocalTime.parse(slotInput.endTime());
+                if (!end.isAfter(start)) {
+                    throw new IllegalArgumentException("Giờ kết thúc phải sau giờ bắt đầu.");
+                }
+                ScheduleSlot slot = slotInput.id() != null ? existingById.get(slotInput.id()) : null;
+                if (slot == null) {
+                    slot = new ScheduleSlot();
+                    slot.setCourse(saved);
+                    slot.setStatus(ScheduleStatus.AVAILABLE);
+                }
+                slot.setTeacher(teacher);
+                slot.setDayOfWeek(slotInput.dayOfWeek().trim());
+                slot.setStartTime(start);
+                slot.setEndTime(end);
+                try {
+                    scheduleSlotRepository.saveAndFlush(slot);
+                } catch (DataIntegrityViolationException ex) {
+                    throw new IllegalArgumentException(
+                        "Giáo viên đã có lịch trùng vào " + slotInput.dayOfWeek() + " lúc " + slotInput.startTime()
+                    );
+                }
+            }
+        } else if (teacherChanged) {
+            for (ScheduleSlot slot : existingSlots) {
+                slot.setTeacher(teacher);
+                try {
+                    scheduleSlotRepository.saveAndFlush(slot);
+                } catch (DataIntegrityViolationException ex) {
+                    throw new IllegalArgumentException(
+                        "Giáo viên mới đã có lịch trùng vào " + slot.getDayOfWeek() + " lúc " + slot.getStartTime()
+                    );
+                }
+            }
+        }
+
+        return ResponseEntity.ok(toCourseResponse(saved));
     }
 
     @DeleteMapping("/courses/{id}")
