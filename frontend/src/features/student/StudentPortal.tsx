@@ -653,12 +653,44 @@ function CourseDetail({ course, setPage }: { course: StudentCourseItem; setPage:
   });
   const units = Array.from(unitMap.entries());
 
+  // Dedicated full view for Slide
+  if (slideModal) {
+    return (
+      <div className="space-y-4">
+        <EduConnectSlideViewer
+          courseOrLevelName={course.title}
+          lessonTitle={slideModal.title}
+          slides={slideModal.slides}
+          onClose={() => setSlideModal(null)}
+        />
+      </div>
+    );
+  }
+
+  // Dedicated full view for Exercise
+  if (exerciseModal) {
+    return (
+      <div className="space-y-4">
+        <EduConnectExerciseViewer
+          courseOrLevelName={course.title}
+          lessonTitle={exerciseModal.title}
+          exercises={exerciseModal.exercises}
+          onClose={() => setExerciseModal(null)}
+        />
+      </div>
+    );
+  }
+
   return <div className="space-y-5">
     <Card className="flex h-13 items-end gap-2 rounded-xl px-4">
       {tabs.map(t => (
         <button
           key={t}
-          onClick={() => setTab(t)}
+          onClick={() => {
+            setTab(t);
+            setSlideModal(null);
+            setExerciseModal(null);
+          }}
           className={`h-12 border-b-2 px-4 text-[13px] font-semibold transition ${
             tab === t ? 'border-[#0B58A6] text-[#0B58A6]' : 'border-transparent text-[#64748B]'
           }`}
@@ -687,7 +719,6 @@ function CourseDetail({ course, setPage }: { course: StudentCourseItem; setPage:
               <div className="divide-y divide-[#F1F5F9] p-4">
                 {unitLessons.map(lesson => {
                   const slides = safeParseJson<EduSlide[]>(lesson.slidesJson, []);
-                  const exercises = safeParseJson<EduExercise[]>(lesson.exercisesJson, []);
                   return (
                     <div key={lesson.id} className="flex flex-wrap items-center justify-between gap-4 py-3.5 first:pt-1 last:pb-1">
                       <div className="flex items-center gap-3">
@@ -697,26 +728,17 @@ function CourseDetail({ course, setPage }: { course: StudentCourseItem; setPage:
                         <div>
                           <h4 className="text-[13px] font-bold text-[#1E293B]">{lesson.title}</h4>
                           <p className="mt-0.5 text-[11px] text-[#64748B]">
-                            {slides.length} trang slide · {exercises.length} bộ bài tập
+                            {slides.length} trang slide bài giảng
                           </p>
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         {slides.length > 0 && (
                           <Button
-                            variant="outline"
                             onClick={() => setSlideModal({ title: lesson.title, slides })}
                             className="h-9 text-[11px]"
                           >
-                            <Icon name="book" size={14} />Xem Slide ({slides.length})
-                          </Button>
-                        )}
-                        {exercises.length > 0 && (
-                          <Button
-                            onClick={() => setExerciseModal({ title: lesson.title, exercises })}
-                            className="h-9 text-[11px]"
-                          >
-                            <Icon name="file" size={14} />Làm bài tập ({exercises.length})
+                            <Icon name="book" size={14} />Mở Slide ({slides.length})
                           </Button>
                         )}
                         <Button
@@ -758,24 +780,6 @@ function CourseDetail({ course, setPage }: { course: StudentCourseItem; setPage:
           );
         })}
       </div>
-    )}
-
-    {slideModal && (
-      <EduConnectSlideViewer
-        courseOrLevelName={course.title}
-        lessonTitle={slideModal.title}
-        slides={slideModal.slides}
-        onClose={() => setSlideModal(null)}
-      />
-    )}
-
-    {exerciseModal && (
-      <EduConnectExerciseViewer
-        courseOrLevelName={course.title}
-        lessonTitle={exerciseModal.title}
-        exercises={exerciseModal.exercises}
-        onClose={() => setExerciseModal(null)}
-      />
     )}
   </div>;
 }
