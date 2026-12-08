@@ -28,6 +28,9 @@ interface StudentCourseItem {
   teacherName: string;
   lessonCount: number;
   slotCount: number;
+  totalSessions?: number;
+  startDate?: string | null;
+  endDate?: string | null;
   enrolled: boolean;
   mySlotCount: number;
   lessons: StudentLessonItem[];
@@ -176,123 +179,518 @@ function Header({ title }: { title: string }) {
   </header>;
 }
 
+function normalizeDayKey(day: string): string {
+  const map: Record<string, string> = {
+    'Thứ 2': 'Thứ Hai',
+    'Thứ 3': 'Thứ Ba',
+    'Thứ 4': 'Thứ Tư',
+    'Thứ 5': 'Thứ Năm',
+    'Thứ 6': 'Thứ Sáu',
+    'Thứ 7': 'Thứ Bảy',
+    'Chủ Nhật': 'Chủ nhật',
+  };
+  return map[day] || day;
+}
+
+function formatDateVi(d: Date): string {
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+}
+
+function getNextSessionDate(slots: StudentScheduleSlot[], fromDate: Date): { slot: StudentScheduleSlot; date: Date } | null {
+  if (slots.length === 0) return null;
+  const slotDaySet = new Map<string, StudentScheduleSlot>();
+  slots.forEach(s => slotDaySet.set(normalizeDayKey(s.dayOfWeek), s));
+
+  for (let offset = 0; offset < 14; offset++) {
+    const candidate = new Date(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate() + offset);
+    const dayName = JS_DAY_TO_VN[candidate.getDay()];
+    const match = slotDaySet.get(dayName);
+    if (match) {
+      if (offset === 0) {
+        const [eh, em] = match.endTime.split(':').map(Number);
+        const endMinutes = (eh || 0) * 60 + (em || 0);
+        const nowMinutes = fromDate.getHours() * 60 + fromDate.getMinutes();
+        if (nowMinutes >= endMinutes) continue;
+      }
+      return { slot: match, date: candidate };
+    }
+  }
+  return { slot: slots[0], date: fromDate };
+}
+
+function computeSessionStats(
+  mySlots: StudentScheduleSlot[],
+  enrolledCourses: StudentCourseItem[],
+  now: Date,
+) {
+  const bookedSlots = mySlots.filter(s => s.status === 'BOOKED');
+  const completedSlots = mySlots.filter(s => s.status === 'COMPLETED');
+  const activeCourse = enrolledCourses[0];
+
+  if (!activeCourse && bookedSlots.length === 0 && completedSlots.length === 0) {
+    return { total: 0, completed: 0, scheduled: 0, unscheduled: 0 };
+  }
+
+  const total = activeCourse?.totalSessions || 36;
+  if (bookedSlots.length === 0 && completedSlots.length > 0) {
+    return { total, completed: total, scheduled: 0, unscheduled: 0 };
+  }
+
+  const weekdaySlots = new Map<string, StudentScheduleSlot>();
+  bookedSlots.forEach(s => weekdaySlots.set(normalizeDayKey(s.dayOfWeek), s));
+
+  let completed = 0;
+  if (activeCourse?.startDate && weekdaySlots.size > 0) {
+    const [sy, sm, sd] = activeCourse.startDate.split('-').map(Number);
+    if (sy && sm && sd) {
+      const cursor = new Date(sy, sm - 1, sd);
+      const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+      while (cursor <= todayMidnight && completed < total) {
+        const dayName = JS_DAY_TO_VN[cursor.getDay()];
+        const slot = weekdaySlots.get(dayName);
+        if (slot) {
+          if (cursor < todayMidnight) {
+            completed += 1;
+          } else {
+            const [eh, em] = slot.endTime.split(':').map(Number);
+            const endMinutes = (eh || 0) * 60 + (em || 0);
+            if (nowMinutes >= endMinutes) {
+              completed += 1;
+            }
+          }
+        }
+        cursor.setDate(cursor.getDate() + 1);
+      }
+    }
+  }
+
+  const scheduled = Math.max(0, total - completed);
+  return { total, completed, scheduled, unscheduled: 0 };
+}
+
 function Dashboard({
+  studentName,
   setPage,
   onEnterClassroom,
   mySlots,
-  availableCount,
+  enrolledCourses,
+  onSendLeaveRequest,
 }: {
+  studentName: string;
   setPage: (page: Page) => void;
   onEnterClassroom: (slot: StudentScheduleSlot) => void;
   mySlots: StudentScheduleSlot[];
-  availableCount: number;
+  enrolledCourses: StudentCourseItem[];
+  onSendLeaveRequest: (summary: string) => void;
 }) {
   const bookedSlots = mySlots.filter(s => s.status === 'BOOKED');
-  const completedSlots = mySlots.filter(s => s.status === 'COMPLETED');
-  const nextClass = bookedSlots[0];
   const now = new Date();
+  const [calMonth, setCalMonth] = useState(() => new Date(now.getFullYear(), now.getMonth(), 1));
   const [selectedDay, setSelectedDay] = useState(now.getDate());
-  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const firstDayOffset = (new Date(now.getFullYear(), now.getMonth(), 1).getDay() + 6) % 7;
-  const activeWeekdays = new Set(bookedSlots.map(s => s.dayOfWeek));
-  const selectedDayName = JS_DAY_TO_VN[new Date(now.getFullYear(), now.getMonth(), selectedDay).getDay()];
-  const daySlots = bookedSlots.filter(s => s.dayOfWeek === selectedDayName);
+  const [leaveModalOpen, setLeaveModalOpen] = useState(false);
+  const [leaveStart, setLeaveStart] = useState('');
+  const [leaveEnd, setLeaveEnd] = useState('');
+  const [leaveReason, setLeaveReason] = useState('');
+  const [selectedLeaveDates, setSelectedLeaveDates] = useState<string[]>([]);
+  const [activeExercise, setActiveExercise] = useState<{
+    courseTitle: string;
+    lessonTitle: string;
+    exercises: EduExercise[];
+  } | null>(null);
 
-  const stats = [
-    ['Tổng số buổi của tôi', String(mySlots.length), 'calendar'],
-    ['Buổi đã hoàn thành', String(completedSlots.length), 'check'],
-    ['Buổi đã lên lịch', String(bookedSlots.length), 'clock'],
-    ['Khung giờ còn trống', String(availableCount), 'plus'],
-  ] as const;
-  return <div className="grid grid-cols-[minmax(0,1.55fr)_330px] gap-5 max-xl:grid-cols-1">
-    <div className="space-y-5">
-      <section className="relative overflow-hidden rounded-2xl bg-[#0B58A6] px-7 py-6 text-white shadow-[0_8px_28px_rgba(11,88,166,0.15)]">
-        <div className="absolute -right-12 -top-20 h-52 w-52 rounded-full border-[28px] border-white/5" />
-        <div className="absolute -bottom-20 right-32 h-40 w-40 rounded-full bg-white/[0.04]" />
-        <div className="relative flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider"><span className="h-1.5 w-1.5 rounded-full bg-[#78C6FF]" />Lớp học sắp tới</div>
-            <h2 className="text-[22px] font-bold">{nextClass ? nextClass.courseTitle : 'Bạn chưa đặt lịch học nào'}</h2>
-            <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-[12px] text-blue-100">
-              <span className="flex items-center gap-2"><Icon name="user" size={16} />{nextClass ? nextClass.teacherName : 'Chưa có giáo viên'}</span>
-              <span className="flex items-center gap-2"><Icon name="calendar" size={16} />{nextClass ? nextClass.dayOfWeek : 'Chưa có ngày học'}</span>
-              <span className="flex items-center gap-2"><Icon name="clock" size={16} />{nextClass ? `${nextClass.startTime} - ${nextClass.endTime}` : 'Chưa có khung giờ'}</span>
+  const daysInMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 0).getDate();
+  const firstDayOffset = (new Date(calMonth.getFullYear(), calMonth.getMonth(), 1).getDay() + 6) % 7;
+  const activeWeekdays = new Set(bookedSlots.map(s => normalizeDayKey(s.dayOfWeek)));
+  const selectedDateObj = new Date(calMonth.getFullYear(), calMonth.getMonth(), Math.min(selectedDay, daysInMonth));
+  const selectedDayName = JS_DAY_TO_VN[selectedDateObj.getDay()];
+  const daySlots = bookedSlots.filter(s => normalizeDayKey(s.dayOfWeek) === selectedDayName);
+
+  const nextSession = getNextSessionDate(bookedSlots, now);
+  const nextClass = nextSession?.slot;
+  const sessionStats = computeSessionStats(mySlots, enrolledCourses, now);
+
+  // Exercises from enrolled courses only
+  const enrolledExercises = enrolledCourses.flatMap(course =>
+    course.lessons
+      .map(lesson => ({
+        courseTitle: course.title,
+        lessonId: lesson.id,
+        lessonTitle: lesson.title,
+        unitTitle: lesson.unitTitle,
+        exercises: safeParseJson<EduExercise[]>(lesson.exercisesJson, []),
+      }))
+      .filter(item => item.exercises.length > 0),
+  );
+
+  // Sessions matching leave date range
+  const leaveSessions = (() => {
+    if (!leaveStart || !leaveEnd || bookedSlots.length === 0) return [];
+    const [sy, sm, sd] = leaveStart.split('-').map(Number);
+    const [ey, em, ed] = leaveEnd.split('-').map(Number);
+    if (!sy || !sm || !sd || !ey || !em || !ed) return [];
+    const start = new Date(sy, sm - 1, sd);
+    const end = new Date(ey, em - 1, ed);
+    if (end < start) return [];
+
+    const slotByDay = new Map<string, StudentScheduleSlot>();
+    bookedSlots.forEach(s => slotByDay.set(normalizeDayKey(s.dayOfWeek), s));
+
+    const results: { key: string; dateStr: string; slot: StudentScheduleSlot }[] = [];
+    const cursor = new Date(start);
+    let guard = 0;
+    while (cursor <= end && guard < 60) {
+      const dayName = JS_DAY_TO_VN[cursor.getDay()];
+      const match = slotByDay.get(dayName);
+      if (match) {
+        const dateStr = formatDateVi(cursor);
+        results.push({ key: `${dateStr}-${match.id}`, dateStr, slot: match });
+      }
+      cursor.setDate(cursor.getDate() + 1);
+      guard += 1;
+    }
+    return results;
+  })();
+
+  if (activeExercise) {
+    return (
+      <EduConnectExerciseViewer
+        courseOrLevelName={activeExercise.courseTitle}
+        lessonTitle={activeExercise.lessonTitle}
+        exercises={activeExercise.exercises}
+        onClose={() => setActiveExercise(null)}
+      />
+    );
+  }
+
+  return <div className="space-y-5">
+    <h1 className="text-[22px] font-bold text-[#1E293B]">
+      Xin chào, <span className="text-[#0B58A6]">{studentName}</span>
+    </h1>
+
+    <div className="grid grid-cols-[minmax(0,1.55fr)_330px] gap-5 max-xl:grid-cols-1">
+      <div className="space-y-5">
+        <section className="relative overflow-hidden rounded-2xl bg-[#0B58A6] px-7 py-6 text-white shadow-[0_8px_28px_rgba(11,88,166,0.15)]">
+          <div className="absolute -right-12 -top-20 h-52 w-52 rounded-full border-[28px] border-white/5" />
+          <div className="absolute -bottom-20 right-32 h-40 w-40 rounded-full bg-white/[0.04]" />
+          <div className="relative flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#78C6FF]" />Lớp học sắp diễn ra
+              </div>
+              <h2 className="text-[22px] font-bold">{nextClass ? nextClass.courseTitle : 'Bạn chưa có lịch học được duyệt'}</h2>
+              <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-[12px] text-blue-100">
+                <span className="flex items-center gap-2"><Icon name="user" size={16} />Giáo viên: {nextClass ? nextClass.teacherName : 'Chưa có'}</span>
+                <span className="flex items-center gap-2"><Icon name="calendar" size={16} />{nextSession ? `${nextClass?.dayOfWeek} (${formatDateVi(nextSession.date)})` : 'Chưa có ngày học'}</span>
+                <span className="flex items-center gap-2"><Icon name="clock" size={16} />{nextClass ? `${nextClass.startTime} - ${nextClass.endTime}` : 'Chưa có khung giờ'}</span>
+              </div>
+            </div>
+            {nextClass ? (
+              <Button variant="outline" onClick={() => onEnterClassroom(nextClass)} className="relative border-white/30 bg-white !text-[#0B58A6] hover:bg-blue-50">Vào lớp học <Icon name="arrow" size={16} /></Button>
+            ) : (
+              <Button variant="outline" onClick={() => setPage('schedule')} className="relative border-white/30 bg-white !text-[#0B58A6] hover:bg-blue-50">Chọn lịch học ngay <Icon name="arrow" size={16} /></Button>
+            )}
+          </div>
+        </section>
+
+        {/* Session Stats Card ("BUỔI HỌC 1-1") */}
+        <Card className="p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <span className="text-[12px] font-bold uppercase tracking-wider text-[#64748B]">Buổi học 1-1</span>
+            {enrolledCourses[0] && (
+              <span className="rounded-full bg-[#EBF4FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#0B58A6]">
+                {enrolledCourses[0].title}
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-4 gap-3 max-sm:grid-cols-2">
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-center">
+              <div className="text-[26px] font-bold text-[#0B58A6]">{sessionStats.total}</div>
+              <div className="mt-1 text-[11px] font-medium text-[#64748B]">Tổng số buổi</div>
+            </div>
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-center">
+              <div className="text-[26px] font-bold text-[#0F2742]">{sessionStats.completed}</div>
+              <div className="mt-1 text-[11px] font-medium text-[#64748B]">Buổi đã hoàn thành</div>
+            </div>
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-center">
+              <div className="text-[26px] font-bold text-[#9333EA]">{sessionStats.scheduled}</div>
+              <div className="mt-1 text-[11px] font-medium text-[#64748B]">Buổi đã lên lịch</div>
+            </div>
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-center">
+              <div className="text-[26px] font-bold text-[#16A34A]">{sessionStats.unscheduled}</div>
+              <div className="mt-1 text-[11px] font-medium text-[#64748B]">Buổi chưa lên lịch</div>
             </div>
           </div>
-          {nextClass ? (
-            <Button variant="outline" onClick={() => onEnterClassroom(nextClass)} className="relative border-white/30 bg-white !text-[#0B58A6] hover:bg-blue-50">Vào lớp học <Icon name="arrow" size={16} /></Button>
+        </Card>
+
+        {/* Todo Exercises from Enrolled Course */}
+        <Card className="p-6">
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="text-[15px] font-bold text-[#0B58A6]">
+              Danh sách bài tập cần làm ({enrolledExercises.length})
+            </h3>
+            <button onClick={() => setPage('courses')} className="text-[12px] font-semibold text-[#0B58A6] hover:underline">
+              Xem khóa học của tôi
+            </button>
+          </div>
+          {enrolledExercises.length === 0 ? (
+            <div className="flex min-h-[110px] flex-col items-center justify-center text-center">
+              <p className="text-[13px] font-medium text-[#64748B]">
+                {enrolledCourses.length === 0
+                  ? 'Bạn chưa có khóa học nào được duyệt.'
+                  : 'Khóa học hiện tại chưa có bài tập nào.'}
+              </p>
+              {enrolledCourses.length === 0 && (
+                <p className="mt-1 text-[12px] text-[#94A3B8]">Đăng ký lịch học và chờ Admin duyệt để nhận bài tập.</p>
+              )}
+            </div>
           ) : (
-            <Button variant="outline" onClick={() => setPage('schedule')} className="relative border-white/30 bg-white !text-[#0B58A6] hover:bg-blue-50">Chọn lịch học ngay <Icon name="arrow" size={16} /></Button>
-          )}
-        </div>
-      </section>
-      <section>
-        <div className="mb-3 flex items-end justify-between"><div><h2 className="text-[16px] font-bold text-[#1E293B]">Buổi học 1-1</h2><p className="mt-1 text-[12px] text-[#64748B]">Tổng quan các buổi học cá nhân</p></div></div>
-        <div className="grid grid-cols-4 gap-3 max-sm:grid-cols-2">
-          {stats.map(([label, value, icon], index) => <Card key={label} className="p-4">
-            <div className={`mb-4 flex h-9 w-9 items-center justify-center rounded-lg ${index === 0 ? 'bg-blue-50 text-[#0B58A6]' : index === 1 ? 'bg-emerald-50 text-emerald-600' : index === 2 ? 'bg-violet-50 text-violet-600' : 'bg-amber-50 text-amber-600'}`}><Icon name={icon} size={17} /></div>
-            <div className="text-[25px] font-bold text-[#1E293B]">{value}</div><div className="mt-1 text-[11px] font-medium leading-tight text-[#64748B]">{label}</div>
-          </Card>)}
-        </div>
-      </section>
-      <Card className="p-6">
-        <div className="mb-4 flex items-center justify-between"><h3 className="text-[14px] font-bold text-[#1E293B]">Lịch học cố định của tôi ({bookedSlots.length})</h3><button onClick={() => setPage('schedule')} className="text-[12px] font-semibold text-[#0B58A6] hover:underline">Quản lý lịch học</button></div>
-        {bookedSlots.length === 0 ? (
-          <div className="flex min-h-[140px] flex-col items-center justify-center text-center">
-            <p className="text-[13px] font-medium text-[#64748B]">Bạn chưa có lịch học cố định nào</p>
-            <p className="mt-1 text-[12px] text-[#94A3B8]">Vào mục Chọn lịch học để đặt khung giờ phù hợp.</p>
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            {bookedSlots.map(s => (
-              <div key={s.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
-                <div>
-                  <p className="text-[13px] font-semibold text-[#1E293B]">{s.courseTitle}</p>
-                  <p className="mt-0.5 text-[12px] text-[#64748B]">Giáo viên: {s.teacherName} · {s.dayOfWeek} ({s.startTime} - {s.endTime})</p>
+            <div className="space-y-2.5">
+              {enrolledExercises.map(item => (
+                <div key={item.lessonId} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#EBF4FF] text-[#0B58A6]">
+                      <Icon name="book" size={16} />
+                    </span>
+                    <div>
+                      <p className="text-[13px] font-semibold text-[#1E293B]">{item.lessonTitle}</p>
+                      <p className="text-[11px] text-[#64748B]">{item.courseTitle} · {item.unitTitle}</p>
+                    </div>
+                  </div>
+                  <Button
+                    onClick={() =>
+                      setActiveExercise({
+                        courseTitle: item.courseTitle,
+                        lessonTitle: item.lessonTitle,
+                        exercises: item.exercises,
+                      })
+                    }
+                    className="h-9 px-4 text-[12px]"
+                  >
+                    Làm bài
+                  </Button>
                 </div>
-                <Button variant="outline" onClick={() => onEnterClassroom(s)} className="h-9 text-[12px]">Vào lớp</Button>
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
-    </div>
-    <div className="space-y-4">
-      <Card className="p-5">
-        <div className="mb-4 flex items-center justify-between"><div><h2 className="text-[15px] font-bold text-[#1E293B]">Thời khóa biểu</h2><p className="mt-0.5 text-[11px] text-[#94A3B8]">Tháng {now.getMonth() + 1} / {now.getFullYear()}</p></div></div>
-        <div className="grid grid-cols-7 text-center text-[10px] font-semibold uppercase text-[#94A3B8]">{['T2','T3','T4','T5','T6','T7','CN'].map(d => <div key={d} className="pb-2">{d}</div>)}</div>
-        <div className="grid grid-cols-7 gap-1 text-center">
-          {Array.from({ length: firstDayOffset }).map((_, i) => <div key={`b-${i}`} />)}
-          {Array.from({ length: daysInMonth }).map((_, i) => {
-            const d = i + 1;
-            const dName = JS_DAY_TO_VN[new Date(now.getFullYear(), now.getMonth(), d).getDay()];
-            const hasClass = activeWeekdays.has(dName);
-            return (
-              <button key={d} onClick={() => setSelectedDay(d)} className={`flex h-9 flex-col items-center justify-center rounded-lg text-[12px] ${selectedDay === d ? 'bg-[#0B58A6] font-bold text-white' : 'text-[#334155] hover:bg-blue-50'}`}>
-                <span>{d}</span>
-                {hasClass && <span className={`mt-0.5 h-1 w-1 rounded-full ${selectedDay === d ? 'bg-white' : 'bg-[#0B58A6]'}`} />}
+              ))}
+            </div>
+          )}
+        </Card>
+      </div>
+
+      {/* Right Column: Calendar + Daily Schedule + Xin nghỉ */}
+      <div className="space-y-4">
+        <Card className="p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-[15px] font-bold text-[#1E293B]">Thời khóa biểu</h2>
+            <div className="flex items-center gap-2 text-[12px] font-semibold text-[#334155]">
+              <button
+                type="button"
+                onClick={() => setCalMonth(new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1))}
+                className="rounded px-1.5 py-0.5 hover:bg-slate-100"
+                aria-label="Tháng trước"
+              >
+                &lsaquo;
               </button>
-            );
-          })}
-        </div>
-      </Card>
-      <Card className="p-5">
-        <div className="mb-3 flex items-center gap-2 text-[13px] font-bold text-[#1E293B]"><Icon name="clock" size={17} className="text-[#0B58A6]" />Lịch {selectedDayName} ({String(selectedDay).padStart(2, '0')}/{String(now.getMonth() + 1).padStart(2, '0')})</div>
-        {daySlots.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#D7E0EA] bg-[#F8FAFC] py-5 text-center text-[12px] text-[#94A3B8]">Chưa có lịch</div>
-        ) : (
-          <div className="space-y-2">
-            {daySlots.map(s => (
-              <div key={s.id} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
-                <p className="text-[12px] font-bold text-[#0B58A6]">{s.startTime} - {s.endTime}</p>
-                <p className="mt-0.5 text-[13px] font-semibold text-[#1E293B]">{s.courseTitle}</p>
-                <p className="text-[11px] text-[#64748B]">GV: {s.teacherName}</p>
-              </div>
-            ))}
+              <span>Tháng {calMonth.getMonth() + 1} / {calMonth.getFullYear()}</span>
+              <button
+                type="button"
+                onClick={() => setCalMonth(new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 1))}
+                className="rounded px-1.5 py-0.5 hover:bg-slate-100"
+                aria-label="Tháng sau"
+              >
+                &rsaquo;
+              </button>
+            </div>
           </div>
-        )}
-      </Card>
+          <div className="grid grid-cols-7 text-center text-[10px] font-semibold uppercase text-[#94A3B8]">
+            {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(d => <div key={d} className="pb-2">{d}</div>)}
+          </div>
+          <div className="grid grid-cols-7 gap-1 text-center">
+            {Array.from({ length: firstDayOffset }).map((_, i) => <div key={`b-${i}`} />)}
+            {Array.from({ length: daysInMonth }).map((_, i) => {
+              const d = i + 1;
+              const dName = JS_DAY_TO_VN[new Date(calMonth.getFullYear(), calMonth.getMonth(), d).getDay()];
+              const hasClass = activeWeekdays.has(dName);
+              return (
+                <button
+                  key={d}
+                  onClick={() => setSelectedDay(d)}
+                  className={`flex h-9 flex-col items-center justify-center rounded-lg text-[12px] ${
+                    selectedDay === d ? 'bg-[#0B58A6] font-bold text-white' : 'text-[#334155] hover:bg-blue-50'
+                  }`}
+                >
+                  <span>{d}</span>
+                  {hasClass && <span className={`mt-0.5 h-1 w-1 rounded-full ${selectedDay === d ? 'bg-white' : 'bg-[#0B58A6]'}`} />}
+                </button>
+              );
+            })}
+          </div>
+        </Card>
+
+        <Card className="p-5">
+          <div className="mb-3 flex items-center gap-2 text-[13px] font-bold text-[#1E293B]">
+            <Icon name="clock" size={17} className="text-[#0B58A6]" />
+            Lịch học ngày {formatDateVi(selectedDateObj)}
+          </div>
+          {daySlots.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-[#D7E0EA] bg-[#F8FAFC] py-5 text-center text-[12px] text-[#94A3B8]">
+              Chưa có lịch học ngày này
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {daySlots.map(s => (
+                <div key={s.id} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                  <p className="text-[12px] font-bold text-[#0B58A6]">{s.startTime} - {s.endTime}</p>
+                  <p className="mt-0.5 text-[13px] font-semibold text-[#1E293B]">{s.courseTitle}</p>
+                  <p className="text-[11px] text-[#64748B]">GV: {s.teacherName}</p>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="mt-4">
+            <button
+              type="button"
+              onClick={() => setLeaveModalOpen(true)}
+              className="w-full rounded-lg border border-[#E2E8F0] bg-[#F1F5F9] py-2.5 text-[13px] font-semibold text-[#0B58A6] transition hover:bg-[#E2E8F0]"
+            >
+              Xin nghỉ
+            </button>
+          </div>
+        </Card>
+      </div>
     </div>
+
+    {/* Leave Request Modal ("Tạo yêu cầu xin nghỉ") */}
+    {leaveModalOpen && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2742]/50 p-4">
+        <div className="w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div className="flex items-center justify-between border-b border-[#E2E8F0] px-6 py-4">
+            <h3 className="text-[17px] font-bold text-[#1E293B]">Tạo yêu cầu xin nghỉ</h3>
+            <button
+              type="button"
+              onClick={() => setLeaveModalOpen(false)}
+              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              aria-label="Đóng"
+            >
+              ×
+            </button>
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!leaveReason.trim()) return;
+              onSendLeaveRequest(
+                `Đã gửi yêu cầu xin nghỉ (${selectedLeaveDates.length || leaveSessions.length} buổi): "${leaveReason.trim()}".`,
+              );
+              setLeaveModalOpen(false);
+              setLeaveReason('');
+              setSelectedLeaveDates([]);
+            }}
+            className="space-y-4 p-6"
+          >
+            <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-[#334155]">Ngày bắt đầu</span>
+                <input
+                  type="date"
+                  value={leaveStart}
+                  onChange={e => setLeaveStart(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-[#CBD5E1] px-3 text-xs outline-none focus:border-[#0B58A6]"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-[#334155]">Ngày kết thúc</span>
+                <input
+                  type="date"
+                  value={leaveEnd}
+                  min={leaveStart || undefined}
+                  onChange={e => setLeaveEnd(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-[#CBD5E1] px-3 text-xs outline-none focus:border-[#0B58A6]"
+                />
+              </label>
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-[#E2E8F0]">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#475569]">
+                  <tr>
+                    <th className="px-3 py-2.5" />
+                    <th className="px-3 py-2.5 font-semibold">Ngày học</th>
+                    <th className="px-3 py-2.5 font-semibold">Giờ học</th>
+                    <th className="px-3 py-2.5 font-semibold">Loại buổi học</th>
+                    <th className="px-3 py-2.5 font-semibold">Tên buổi học</th>
+                    <th className="px-3 py-2.5 font-semibold">Giáo viên</th>
+                    <th className="px-3 py-2.5 font-semibold">Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {leaveSessions.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-8 text-center text-[#94A3B8]">
+                        Không có dữ liệu
+                      </td>
+                    </tr>
+                  ) : (
+                    leaveSessions.map(item => (
+                      <tr key={item.key} className="border-b border-[#F1F5F9]">
+                        <td className="px-3 py-2">
+                          <input
+                            type="checkbox"
+                            checked={selectedLeaveDates.includes(item.key)}
+                            onChange={e =>
+                              setSelectedLeaveDates(prev =>
+                                e.target.checked ? [...prev, item.key] : prev.filter(k => k !== item.key),
+                              )
+                            }
+                            className="accent-[#0B58A6]"
+                          />
+                        </td>
+                        <td className="px-3 py-2 font-medium">{item.dateStr}</td>
+                        <td className="px-3 py-2">{item.slot.startTime} - {item.slot.endTime}</td>
+                        <td className="px-3 py-2">1:1</td>
+                        <td className="px-3 py-2 font-medium">{item.slot.courseTitle}</td>
+                        <td className="px-3 py-2">{item.slot.teacherName}</td>
+                        <td className="px-3 py-2 text-[#0B58A6]">Đã lên lịch</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-semibold text-[#334155]">
+                Nhập lý do xin nghỉ <span className="text-red-500">*</span>
+              </span>
+              <textarea
+                required
+                rows={3}
+                value={leaveReason}
+                onChange={e => setLeaveReason(e.target.value)}
+                placeholder="Nhập lý do xin nghỉ..."
+                className="w-full rounded-lg border border-[#CBD5E1] p-3 text-xs outline-none focus:border-[#0B58A6]"
+              />
+            </label>
+
+            <div className="flex justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setLeaveModalOpen(false)}
+                className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2 text-xs font-semibold text-[#475569] hover:bg-slate-100"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-[#0B58A6] px-5 py-2 text-xs font-semibold text-white hover:bg-[#084681]"
+              >
+                Gửi yêu cầu
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    )}
   </div>;
 }
 
@@ -849,6 +1247,7 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
   const [page, setPage] = useState<Page>('dashboard');
   const [availableSlots, setAvailableSlots] = useState<StudentScheduleSlot[]>([]);
   const [mySlots, setMySlots] = useState<StudentScheduleSlot[]>([]);
+  const [myCourses, setMyCourses] = useState<StudentCourseItem[]>([]);
   const [activeRoomSlot, setActiveRoomSlot] = useState<StudentScheduleSlot | null>(null);
   const [inCall, setInCall] = useState(false);
   const [callHistory, setCallHistory] = useState<CallHistoryEntry[]>(() =>
@@ -859,12 +1258,14 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
 
   const loadSchedules = async () => {
     try {
-      const [avail, mine] = await Promise.all([
+      const [avail, mine, coursesData] = await Promise.all([
         apiRequest<StudentScheduleSlot[]>('/student/schedules/available'),
         apiRequest<StudentScheduleSlot[]>('/student/schedules/mine'),
+        apiRequest<StudentCourseItem[]>('/student/courses'),
       ]);
       setAvailableSlots(avail);
       setMySlots(mine);
+      setMyCourses(coursesData);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Không tải được thời khóa biểu.');
     }
@@ -937,10 +1338,12 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
         )}
         {page === 'dashboard' && (
           <Dashboard
+            studentName={user?.fullName || 'Học viên'}
             setPage={setPage}
             onEnterClassroom={(slot) => { setActiveRoomSlot(slot); setInCall(true); setPage('classroom'); }}
             mySlots={approvedMySlots}
-            availableCount={availableSlots.length}
+            enrolledCourses={myCourses.filter(c => c.enrolled)}
+            onSendLeaveRequest={(msg) => setNotice(msg)}
           />
         )}
         {page === 'schedule' && <Schedule availableSlots={availableSlots} mySlots={approvedMySlots} pendingSlots={pendingMySlots} onBookCourse={handleBookCourse} onCancel={handleCancelBooking} busy={busy} />}

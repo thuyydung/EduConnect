@@ -50,7 +50,8 @@ public class StudentController {
     public List<StudentCourseResponse> listCourses(@AuthenticationPrincipal JwtClaims claims) {
         Map<UUID, Long> mySlotCountByCourse = scheduleSlotRepository.findByStudentIdOrderByCreatedAtDesc(claims.userId())
             .stream()
-            .filter(s -> s.getStatus() == ScheduleStatus.BOOKED || s.getStatus() == ScheduleStatus.COMPLETED)
+            .filter(s -> (s.getStatus() == ScheduleStatus.BOOKED && !"PENDING".equals(s.getApprovalStatus()))
+                || s.getStatus() == ScheduleStatus.COMPLETED)
             .collect(java.util.stream.Collectors.groupingBy(
                 s -> s.getCourse().getId(),
                 java.util.stream.Collectors.counting()
@@ -71,6 +72,9 @@ public class StudentController {
                     c.getTeacher().getFullName(),
                     lessons.size(),
                     (int) slotCount,
+                    c.getTotalSessions(),
+                    c.getStartDate() != null ? c.getStartDate().toString() : null,
+                    c.getEndDate() != null ? c.getEndDate().toString() : null,
                     myCount > 0,
                     myCount,
                     lessons.stream().map(l -> new StudentCourseResponse.StudentLessonItem(
