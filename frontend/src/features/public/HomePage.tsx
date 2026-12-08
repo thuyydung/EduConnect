@@ -1,10 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { EduConnectDemoVideoPlayer } from '../../components/common/EduConnectDemoVideoPlayer';
 import { EduConnectLogo } from '../../components/common/EduConnectLogo';
-import { EduConnectSlideViewer } from '../../components/common/EduConnectSlideViewer';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiRequest } from '../../services/apiClient';
-import { safeParseJson, type EduSlide } from '../../types/curriculum';
 import type { UserRole } from '../../types/auth';
 
 interface PublicLevel {
@@ -230,11 +229,11 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
   const [selectedLevel, setSelectedLevel] = useState<string>('');
 
-  // Slide Demo Modal
-  const [demoSlideModal, setDemoSlideModal] = useState<{
+  // Demo Video Modal
+  const [demoVideoModal, setDemoVideoModal] = useState<{
     courseTitle: string;
-    lessonTitle: string;
-    slides: EduSlide[];
+    levelName?: string | null;
+    teacherName?: string;
   } | null>(null);
 
   // Center Consultation Chat Drawer
@@ -420,7 +419,7 @@ export default function HomePage() {
               {
                 step: '01',
                 title: 'Xem trước lộ trình & Demo',
-                desc: 'Tham khảo các chặng học và xem thử Slide bài giảng mẫu.',
+                desc: 'Tham khảo các chặng học và xem Video Demo lớp học 1:1.',
               },
               {
                 step: '02',
@@ -516,7 +515,7 @@ export default function HomePage() {
         <div className="mb-5">
           <h2 className="text-xl font-bold text-[#0F2742]">Khóa học Demo giới thiệu</h2>
           <p className="mt-1 text-sm text-[#64748B]">
-            Xem trước nội dung bài giảng mẫu và nhắn tin để được trung tâm tư vấn lộ trình phù hợp
+            Xem Video Demo dạy học 1:1 (2 phút 30 giây) và nhắn tin để được trung tâm tư vấn lộ trình phù hợp
           </p>
         </div>
 
@@ -530,62 +529,51 @@ export default function HomePage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {filteredCourses.map((course) => {
-              const firstDemoWithSlides = course.demoLessons.find(
-                (l) => safeParseJson<EduSlide[]>(l.slidesJson, []).length > 0,
-              );
-              const demoSlides = firstDemoWithSlides
-                ? safeParseJson<EduSlide[]>(firstDemoWithSlides.slidesJson, [])
-                : [];
-
-              return (
-                <article
-                  key={course.id}
-                  className="flex flex-col justify-between rounded-xl border border-[#E2E8F0] bg-white p-5 transition hover:border-[#CBD5E1]"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="rounded-md bg-[#EBF4FF] px-2.5 py-1 font-semibold text-[#0B58A6]">
-                        {course.levelName || 'Demo'}
-                      </span>
-                      <span className="font-medium text-[#64748B]">
-                        {course.totalSessions || 36} buổi · 1:1
-                      </span>
-                    </div>
-
-                    <h3 className="mt-3.5 text-base font-bold text-[#0F2742]">{course.title}</h3>
-                    <p className="mt-2 line-clamp-3 text-xs leading-5 text-[#64748B]">
-                      {course.description || 'Khóa học 1:1 theo lộ trình cá nhân hóa tại EduConnect.'}
-                    </p>
+            {filteredCourses.map((course) => (
+              <article
+                key={course.id}
+                className="flex flex-col justify-between rounded-xl border border-[#E2E8F0] bg-white p-5 transition hover:border-[#CBD5E1]"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="rounded-md bg-[#EBF4FF] px-2.5 py-1 font-semibold text-[#0B58A6]">
+                      {course.levelName || 'Demo'}
+                    </span>
+                    <span className="font-medium text-[#64748B]">
+                      {course.totalSessions || 36} buổi · 1:1
+                    </span>
                   </div>
 
-                  <div className="mt-5 flex items-center gap-2.5 border-t border-[#F1F5F9] pt-4">
-                    {demoSlides.length > 0 && firstDemoWithSlides && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDemoSlideModal({
-                            courseTitle: course.title,
-                            lessonTitle: `Demo · ${firstDemoWithSlides.title}`,
-                            slides: demoSlides,
-                          })
-                        }
-                        className="flex-1 rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-semibold text-[#0F2742] transition hover:bg-slate-50"
-                      >
-                        Xem thử Slide
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => openConsultForCourse(course.title)}
-                      className="flex-1 rounded-lg bg-[#0B58A6] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#084681]"
-                    >
-                      Tư vấn khóa này
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
+                  <h3 className="mt-3.5 text-base font-bold text-[#0F2742]">{course.title}</h3>
+                  <p className="mt-2 line-clamp-3 text-xs leading-5 text-[#64748B]">
+                    {course.description || 'Khóa học 1:1 theo lộ trình cá nhân hóa tại EduConnect.'}
+                  </p>
+                </div>
+
+                <div className="mt-5 flex items-center gap-2.5 border-t border-[#F1F5F9] pt-4">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDemoVideoModal({
+                        courseTitle: course.title,
+                        levelName: course.levelName,
+                        teacherName: course.teacherName,
+                      })
+                    }
+                    className="flex-1 rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-semibold text-[#0F2742] transition hover:bg-slate-50"
+                  >
+                    Xem Video Demo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openConsultForCourse(course.title)}
+                    className="flex-1 rounded-lg bg-[#0B58A6] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#084681]"
+                  >
+                    Tư vấn khóa này
+                  </button>
+                </div>
+              </article>
+            ))}
           </div>
         )}
       </section>
@@ -681,15 +669,20 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* Demo Slide Modal */}
-      {demoSlideModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2742]/60 p-4">
-          <div className="w-full max-w-4xl">
-            <EduConnectSlideViewer
-              courseOrLevelName={demoSlideModal.courseTitle}
-              lessonTitle={demoSlideModal.lessonTitle}
-              slides={demoSlideModal.slides}
-              onClose={() => setDemoSlideModal(null)}
+      {/* Demo Video Modal */}
+      {demoVideoModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2742]/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-5xl">
+            <EduConnectDemoVideoPlayer
+              courseTitle={demoVideoModal.courseTitle}
+              levelName={demoVideoModal.levelName}
+              teacherName={demoVideoModal.teacherName}
+              onClose={() => setDemoVideoModal(null)}
+              onConsult={() => {
+                const title = demoVideoModal.courseTitle;
+                setDemoVideoModal(null);
+                openConsultForCourse(title);
+              }}
             />
           </div>
         </div>
