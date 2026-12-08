@@ -8,7 +8,7 @@ import { CallHistoryPanel, loadCallHistory, saveCallHistory, type CallHistoryEnt
 import { WeeklyCalendarGrid } from '../../components/schedule/WeeklyCalendarGrid';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiRequest } from '../../services/apiClient';
-import { safeParseJson, type EduSlide, type EduExercise } from '../../types/curriculum';
+import { expandCourseLessons, safeParseJson, type EduSlide, type EduExercise } from '../../types/curriculum';
 
 interface StudentLessonItem {
   id: string;
@@ -1150,7 +1150,7 @@ function CourseDetail({
   const [videoModal, setVideoModal] = useState<{ lessonTitle: string } | null>(null);
   const [completedExerciseIds, setCompletedExerciseIds] = useState<string[]>([]);
 
-  const allLessons = buildExpandedCourseLessons(course);
+  const allLessons = expandCourseLessons(course, course.lessons);
   const stats = computeSessionStats(courseSlots, [course], new Date());
   const totalSessions = stats.total || course.totalSessions || 36;
   const completedLessonsCount =

@@ -5,7 +5,7 @@ import { EduConnectSlideViewer } from '../../components/common/EduConnectSlideVi
 import { WeeklyCalendarGrid } from '../../components/schedule/WeeklyCalendarGrid'
 import { useAuth } from '../../contexts/AuthContext'
 import { apiRequest } from '../../services/apiClient'
-import { safeParseJson, type CourseLevel, type EduExercise, type EduSlide, type LevelLesson } from '../../types/curriculum'
+import { expandCourseLessons, safeParseJson, type CourseLevel, type EduExercise, type EduSlide, type LevelLesson } from '../../types/curriculum'
 import { AdminOverviewPanel } from './AdminOverviewPanel'
 import { LevelCurriculumPanel } from './LevelCurriculumPanel'
 
@@ -1214,7 +1214,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                             <Icon name="clock" size={13} className="text-[#0B58A6]" />{c.slotCount} khung giờ
                           </span>
                           <span className="inline-flex items-center gap-1 rounded-lg bg-[#F8FAFC] px-2.5 py-1 font-medium text-[#475569]">
-                            <Icon name="file" size={13} className="text-[#7955B4]" />{c.lessonCount} bài học
+                            <Icon name="file" size={13} className="text-[#7955B4]" />{Math.max(c.lessonCount, 12)} bài học
                           </span>
                           <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700">
                             <Icon name="users" size={13} />{new Set(schedules.filter(s => s.courseId === c.id && s.studentId).map(s => s.studentId)).size} học viên
@@ -1432,72 +1432,80 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                 </div>
               )}
             </div>
-            <div>
-              <div className="mb-4 flex items-center gap-2 border-b border-[#E2E8F0]">
-                <button
-                  type="button"
-                  onClick={() => setCourseDetailTab('lessons')}
-                  className={`rounded-t-xl px-4 py-2 text-sm font-bold transition ${courseDetailTab === 'lessons' ? 'bg-[#0B58A6] text-white' : 'text-[#0B58A6] hover:bg-[#EBF4FF]'}`}
-                >
-                  Bài học ({selectedCourse.lessons.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCourseDetailTab('exercises')}
-                  className={`rounded-t-xl px-4 py-2 text-sm font-bold transition ${courseDetailTab === 'exercises' ? 'bg-[#0B58A6] text-white' : 'text-[#0B58A6] hover:bg-[#EBF4FF]'}`}
-                >
-                  Bài tập
-                </button>
-              </div>
-              {selectedCourse.lessons.length === 0 ? (
-                <p className="text-sm text-[#64748B]">Chưa có bài học nào.</p>
-              ) : courseDetailTab === 'lessons' ? (
-                <div className="space-y-2.5">
-                  {selectedCourse.lessons.map((l, idx) => {
-                    const parsedSlides = safeParseJson<EduSlide[]>(l.slidesJson, [])
-                    return (
-                      <div key={l.id} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="text-sm font-semibold text-[#1E293B]">{idx + 1}. {l.unitTitle} — {l.title}</p>
-                          {parsedSlides.length > 0 && (
-                            <button type="button" onClick={() => setSlidePreview({ courseTitle: selectedCourse.levelName ? `${selectedCourse.title} · ${selectedCourse.levelName}` : selectedCourse.title, lessonTitle: l.title, slides: parsedSlides })} className="rounded-md bg-[#0B58A6] px-2.5 py-1 text-xs font-semibold text-white">Xem bài giảng (Slide · {parsedSlides.length})</button>
-                          )}
-                        </div>
-                        <div className="mt-2 flex flex-wrap gap-3 text-xs">
-                          {l.lectureUrl && <a href={l.lectureUrl} target="_blank" rel="noreferrer" className="font-medium text-[#0B58A6] underline">Link bài giảng</a>}
-                          {l.recordUrl && <a href={l.recordUrl} target="_blank" rel="noreferrer" className="font-medium text-[#0B58A6] underline">Record buổi học</a>}
-                        </div>
-                      </div>
-                    )
-                  })}
+            {(() => {
+              const adminLessons = expandCourseLessons(
+                { id: selectedCourse.id, title: selectedCourse.title, teacherName: selectedCourse.teacherName },
+                selectedCourse.lessons,
+              )
+              return (
+                <div>
+                  <div className="mb-4 flex items-center gap-2 border-b border-[#E2E8F0]">
+                    <button
+                      type="button"
+                      onClick={() => setCourseDetailTab('lessons')}
+                      className={`rounded-t-xl px-4 py-2 text-sm font-bold transition ${courseDetailTab === 'lessons' ? 'bg-[#0B58A6] text-white' : 'text-[#0B58A6] hover:bg-[#EBF4FF]'}`}
+                    >
+                      Bài học ({adminLessons.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCourseDetailTab('exercises')}
+                      className={`rounded-t-xl px-4 py-2 text-sm font-bold transition ${courseDetailTab === 'exercises' ? 'bg-[#0B58A6] text-white' : 'text-[#0B58A6] hover:bg-[#EBF4FF]'}`}
+                    >
+                      Bài tập ({adminLessons.length})
+                    </button>
+                  </div>
+                  {adminLessons.length === 0 ? (
+                    <p className="text-sm text-[#64748B]">Chưa có bài học nào.</p>
+                  ) : courseDetailTab === 'lessons' ? (
+                    <div className="space-y-2.5">
+                      {adminLessons.map((l, idx) => {
+                        const parsedSlides = safeParseJson<EduSlide[]>(l.slidesJson, [])
+                        return (
+                          <div key={l.id} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-sm font-semibold text-[#1E293B]">{idx + 1}. {l.unitTitle} — {l.title}</p>
+                              {parsedSlides.length > 0 && (
+                                <button type="button" onClick={() => setSlidePreview({ courseTitle: selectedCourse.levelName ? `${selectedCourse.title} · ${selectedCourse.levelName}` : selectedCourse.title, lessonTitle: l.title, slides: parsedSlides })} className="rounded-md bg-[#0B58A6] px-2.5 py-1 text-xs font-semibold text-white">Xem bài giảng (Slide · {parsedSlides.length})</button>
+                              )}
+                            </div>
+                            <div className="mt-2 flex flex-wrap gap-3 text-xs">
+                              {l.lectureUrl && <a href={l.lectureUrl} target="_blank" rel="noreferrer" className="font-medium text-[#0B58A6] underline">Link bài giảng</a>}
+                              {l.recordUrl && <a href={l.recordUrl} target="_blank" rel="noreferrer" className="font-medium text-[#0B58A6] underline">Record buổi học</a>}
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {adminLessons.map((l, idx) => {
+                        const parsedExercises = safeParseJson<EduExercise[]>(l.exercisesJson, [])
+                        return (
+                          <div key={l.id} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-sm font-semibold text-[#1E293B]">{idx + 1}. {l.unitTitle} — {l.title}</p>
+                              {parsedExercises.length > 0 && (
+                                <button type="button" onClick={() => setExercisePreview({ courseTitle: selectedCourse.levelName ? `${selectedCourse.title} · ${selectedCourse.levelName}` : selectedCourse.title, lessonTitle: l.title, exercises: parsedExercises })} className="rounded-md bg-[#0B58A6] px-2.5 py-1 text-xs font-semibold text-white">Xem bài tập ({parsedExercises.length})</button>
+                              )}
+                            </div>
+                            <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                              {parsedExercises.map(ex => (
+                                <span key={ex.id} className="rounded bg-[#EBF4FF] px-2 py-0.5 font-medium text-[#0B58A6]">
+                                  {ex.phase === 'PRE_CLASS' ? 'Pre-class' : 'Post-class'}: {ex.title} ({ex.questions.length} câu)
+                                </span>
+                              ))}
+                              {l.assignmentUrl && <a href={l.assignmentUrl} target="_blank" rel="noreferrer" className="font-medium text-[#0B58A6] underline">Link bài tập</a>}
+                              {parsedExercises.length === 0 && !l.assignmentUrl && <span className="text-[#94A3B8]">Chưa có bài tập</span>}
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
                 </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {selectedCourse.lessons.map((l, idx) => {
-                    const parsedExercises = safeParseJson<EduExercise[]>(l.exercisesJson, [])
-                    return (
-                      <div key={l.id} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="text-sm font-semibold text-[#1E293B]">{idx + 1}. {l.unitTitle} — {l.title}</p>
-                          {parsedExercises.length > 0 && (
-                            <button type="button" onClick={() => setExercisePreview({ courseTitle: selectedCourse.levelName ? `${selectedCourse.title} · ${selectedCourse.levelName}` : selectedCourse.title, lessonTitle: l.title, exercises: parsedExercises })} className="rounded-md bg-[#0B58A6] px-2.5 py-1 text-xs font-semibold text-white">Xem bài tập ({parsedExercises.length})</button>
-                          )}
-                        </div>
-                        <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                          {parsedExercises.map(ex => (
-                            <span key={ex.id} className="rounded bg-[#EBF4FF] px-2 py-0.5 font-medium text-[#0B58A6]">
-                              {ex.phase === 'PRE_CLASS' ? 'Pre-class' : 'Post-class'}: {ex.title} ({ex.questions.length} câu)
-                            </span>
-                          ))}
-                          {l.assignmentUrl && <a href={l.assignmentUrl} target="_blank" rel="noreferrer" className="font-medium text-[#0B58A6] underline">Link bài tập</a>}
-                          {parsedExercises.length === 0 && !l.assignmentUrl && <span className="text-[#94A3B8]">Chưa có bài tập</span>}
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
+              )
+            })()}
           </div>
           <div className="flex justify-between border-t border-[#E2E8F0] bg-[#F8FAFC] px-6 py-4">
             <button type="button" onClick={() => handleDeleteCourse(selectedCourse)} className="inline-flex min-h-11 items-center justify-center rounded-lg border border-red-200 bg-white px-4 text-sm font-semibold text-red-600 hover:bg-red-50">Xóa khóa học</button>
