@@ -27,8 +27,8 @@ export function EduConnectSlideViewer({
   }
 
   return (
-    <div className="max-h-[88vh] overflow-y-auto rounded-2xl border border-[#E2E8F0] bg-white font-sans antialiased shadow-xl">
-      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#E2E8F0] bg-[#F8FAFC] px-6 py-4">
+    <div className="mx-auto w-full max-w-[900px] overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white font-sans antialiased shadow-xl">
+      <div className="flex items-center justify-between border-b border-[#E2E8F0] bg-[#F8FAFC] px-6 py-4">
         <div className="flex items-center gap-4">
           <EduConnectLogo subtitle={courseOrLevelName} />
           <span className="h-6 border-l border-[#E2E8F0]" />
@@ -50,9 +50,9 @@ export function EduConnectSlideViewer({
         </div>
       </div>
 
-      <div className="p-8">
+      <div className="bg-[#F1F5F9]/60 p-6">
         {current.layout === 'TITLE_COVER' && (
-          <div className="flex min-h-[340px] flex-col justify-center rounded-2xl bg-gradient-to-br from-[#0B58A6] to-[#083F7A] p-10 text-white">
+          <div className="flex h-[440px] w-full flex-col justify-center overflow-y-auto rounded-2xl bg-gradient-to-br from-[#0B58A6] to-[#083F7A] p-10 text-white shadow-sm">
             <span className="mb-4 inline-flex w-fit rounded-full bg-white/15 px-3 py-1 text-xs font-semibold uppercase tracking-wider">
               EduConnect Curriculum Slide
             </span>
@@ -74,7 +74,7 @@ export function EduConnectSlideViewer({
         )}
 
         {current.layout === 'BULLET_POINTS' && (
-          <div className="flex min-h-[340px] flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-8">
+          <div className="flex h-[440px] w-full flex-col justify-between overflow-y-auto rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-8 shadow-sm">
             <div>
               <span className="text-xs font-semibold uppercase tracking-wider text-[#0B58A6]">
                 Nội dung bài giảng
@@ -98,7 +98,7 @@ export function EduConnectSlideViewer({
               </ul>
             </div>
             {current.note && (
-              <div className="mt-5 rounded-xl border border-blue-100 bg-[#EBF4FF] px-4 py-3 text-xs text-[#0B58A6]">
+              <div className="mt-5 shrink-0 rounded-xl border border-blue-100 bg-[#EBF4FF] px-4 py-3 text-xs text-[#0B58A6]">
                 <strong>Ghi chú giảng viên:</strong> {current.note}
               </div>
             )}
@@ -106,7 +106,7 @@ export function EduConnectSlideViewer({
         )}
 
         {current.layout === 'KEY_TAKEAWAY' && (
-          <div className="flex min-h-[340px] flex-col justify-center rounded-2xl border-2 border-[#0B58A6] bg-[#F4F8FE] p-10">
+          <div className="flex h-[440px] w-full flex-col justify-center overflow-y-auto rounded-2xl border-2 border-[#0B58A6] bg-[#F4F8FE] p-10 shadow-sm">
             <span className="inline-flex w-fit rounded-full bg-[#0B58A6] px-3 py-1 text-xs font-semibold text-white">
               Trọng tâm ghi nhớ · EduConnect
             </span>
