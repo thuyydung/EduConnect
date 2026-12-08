@@ -298,19 +298,19 @@ function Dashboard({
 function Schedule({
   availableSlots,
   mySlots,
-  onBook,
+  onBookCourse,
   onCancel,
   busy,
 }: {
   availableSlots: StudentScheduleSlot[];
   mySlots: StudentScheduleSlot[];
-  onBook: (slotId: string) => Promise<void>;
+  onBookCourse: (courseTitle: string, slotIds: string[]) => Promise<void>;
   onCancel: (slotId: string) => Promise<void>;
   busy: boolean;
 }) {
   const [courseFilter, setCourseFilter] = useState('');
   const [teacherFilter, setTeacherFilter] = useState('');
-  const [selectedSlotId, setSelectedSlotId] = useState('');
+  const [selectedCourseId, setSelectedCourseId] = useState('');
 
   const courseOptions = Array.from(new Map(availableSlots.map(s => [s.courseId, s.courseTitle])).entries());
   const teacherOptions = Array.from(new Map(availableSlots.map(s => [s.teacherId, s.teacherName])).entries());
@@ -357,72 +357,88 @@ function Schedule({
     </Card>
     <Card className="p-6">
       <div className="grid grid-cols-2 gap-5 max-sm:grid-cols-1">
-        <label className="block"><span className="mb-2 block text-[12px] font-semibold text-[#334155]">Lọc theo khóa học</span><select value={courseFilter} onChange={e => { setCourseFilter(e.target.value); setSelectedSlotId(''); }} className="h-11 w-full rounded-lg border border-[#D7E0EA] bg-white px-3.5 text-[13px] text-[#334155] outline-none focus:border-[#0B58A6]"><option value="">Tất cả khóa học</option>{courseOptions.map(([id, title]) => <option key={id} value={id}>{title}</option>)}</select></label>
-        <label className="block"><span className="mb-2 block text-[12px] font-semibold text-[#334155]">Lọc theo giáo viên</span><select value={teacherFilter} onChange={e => { setTeacherFilter(e.target.value); setSelectedSlotId(''); }} className="h-11 w-full rounded-lg border border-[#D7E0EA] bg-white px-3.5 text-[13px] text-[#334155] outline-none focus:border-[#0B58A6]"><option value="">Tất cả giáo viên</option>{teacherOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
+        <label className="block"><span className="mb-2 block text-[12px] font-semibold text-[#334155]">Lọc theo khóa học</span><select value={courseFilter} onChange={e => { setCourseFilter(e.target.value); setSelectedCourseId(''); }} className="h-11 w-full rounded-lg border border-[#D7E0EA] bg-white px-3.5 text-[13px] text-[#334155] outline-none focus:border-[#0B58A6]"><option value="">Tất cả khóa học</option>{courseOptions.map(([id, title]) => <option key={id} value={id}>{title}</option>)}</select></label>
+        <label className="block"><span className="mb-2 block text-[12px] font-semibold text-[#334155]">Lọc theo giáo viên</span><select value={teacherFilter} onChange={e => { setTeacherFilter(e.target.value); setSelectedCourseId(''); }} className="h-11 w-full rounded-lg border border-[#D7E0EA] bg-white px-3.5 text-[13px] text-[#334155] outline-none focus:border-[#0B58A6]"><option value="">Tất cả giáo viên</option>{teacherOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
       </div>
       <div className="my-6 h-px bg-[#EDF1F5]" />
       <div>
         <div className="mb-2 text-[12px] font-semibold text-[#334155]">
-          Khóa học &amp; khung giờ cố định còn trống ({groupedCourses.length} khóa · {filteredAvailable.length} khung giờ)
+          Khóa học &amp; lịch học cố định ({groupedCourses.length} khóa)
         </div>
-        <p className="mb-4 text-[11px] text-[#94A3B8]">Mỗi khóa hiển thị các khung giờ còn trống tương ứng bên Admin. Chọn 1 khung giờ rồi bấm xác nhận để đồng bộ lịch.</p>
+        <p className="mb-4 text-[11px] text-[#94A3B8]">Chọn 1 khóa học bên dưới để đăng ký trọn bộ lịch học cố định hàng tuần của khóa đó (gồm tất cả các buổi trong tuần như bên Admin).</p>
         {groupedCourses.length === 0 ? (
           <div className="flex min-h-24 items-center justify-center rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-5 text-[13px] text-[#64748B]">
-            Hiện chưa có khung giờ trống nào phù hợp.
+            Hiện chưa có khóa học nào còn lịch trống phù hợp.
           </div>
         ) : (
           <div className="space-y-4">
-            {groupedCourses.map(group => (
-              <div key={group.courseId} className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-[14px] font-bold text-[#1E293B]">{group.courseTitle}</p>
-                    <p className="mt-0.5 text-[12px] text-[#64748B]">GV: {group.teacherName}</p>
-                  </div>
-                  <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700">
-                    {group.slots.length} khung giờ còn trống
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  {group.slots.map(slot => (
-                    <label
-                      key={slot.id}
-                      className={`flex cursor-pointer items-center gap-3 rounded-lg border px-4 py-2.5 transition ${
-                        selectedSlotId === slot.id
-                          ? 'border-[#0B58A6] bg-[#EBF4FF]'
-                          : 'border-[#E2E8F0] bg-white hover:border-[#0B58A6]/50'
-                      }`}
-                    >
+            {groupedCourses.map(group => {
+              const selected = selectedCourseId === group.courseId;
+              return (
+                <label
+                  key={group.courseId}
+                  className={`block cursor-pointer rounded-xl border p-4 transition ${
+                    selected
+                      ? 'border-[#0B58A6] bg-[#EBF4FF]/60 shadow-sm'
+                      : 'border-[#E2E8F0] bg-[#F8FAFC] hover:border-[#0B58A6]/50'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
                       <input
                         type="radio"
-                        name="time"
-                        checked={selectedSlotId === slot.id}
-                        onChange={() => setSelectedSlotId(slot.id)}
+                        name="course-schedule"
+                        checked={selected}
+                        onChange={() => setSelectedCourseId(group.courseId)}
                         className="h-4 w-4 accent-[#0B58A6]"
                       />
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#F1F5F9] text-[#0B58A6]">
-                        <Icon name="clock" size={16} />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[12px] font-semibold text-[#1E293B]">{slot.dayOfWeek}</p>
-                        <p className="text-[11px] text-[#64748B]">{slot.startTime} - {slot.endTime}</p>
+                      <div>
+                        <p className="text-[14px] font-bold text-[#1E293B]">{group.courseTitle}</p>
+                        <p className="mt-0.5 text-[12px] text-[#64748B]">GV: {group.teacherName}</p>
                       </div>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            ))}
+                    </div>
+                    <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700">
+                      {group.slots.length} buổi / tuần
+                    </span>
+                  </div>
+                  <div className="mt-3 grid grid-cols-1 gap-2.5 pl-7 sm:grid-cols-2">
+                    {group.slots.map(slot => (
+                      <div
+                        key={slot.id}
+                        className={`flex items-center gap-2.5 rounded-lg border px-3.5 py-2 ${
+                          selected
+                            ? 'border-[#0B58A6]/40 bg-white'
+                            : 'border-[#E2E8F0] bg-white'
+                        }`}
+                      >
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#F1F5F9] text-[#0B58A6]">
+                          <Icon name="clock" size={14} />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[12px] font-semibold text-[#1E293B]">{slot.dayOfWeek}</p>
+                          <p className="text-[11px] text-[#64748B]">{slot.startTime} - {slot.endTime}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </label>
+              );
+            })}
           </div>
         )}
       </div>
       <div className="mt-6 flex justify-end">
         <button
           type="button"
-          disabled={!selectedSlotId || busy}
-          onClick={() => selectedSlotId && onBook(selectedSlotId).then(() => setSelectedSlotId(''))}
+          disabled={!selectedCourseId || busy}
+          onClick={() => {
+            const target = groupedCourses.find(g => g.courseId === selectedCourseId);
+            if (!target) return;
+            onBookCourse(target.courseTitle, target.slots.map(s => s.id)).then(() => setSelectedCourseId(''));
+          }}
           className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#0B58A6] px-6 text-[13px] font-semibold text-white transition-colors hover:bg-[#084a8d] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {busy ? 'Đang xử lý...' : 'Xác nhận đăng ký lịch học'} <Icon name="arrow" size={16} />
+          {busy ? 'Đang xử lý...' : 'Xác nhận đăng ký khóa & lịch học'} <Icon name="arrow" size={16} />
         </button>
       </div>
     </Card>
@@ -817,15 +833,23 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
     loadSchedules();
   }, []);
 
-  const handleBookSlot = async (slotId: string) => {
+  const handleBookCourse = async (courseTitle: string, slotIds: string[]) => {
+    if (slotIds.length === 0) return;
     setBusy(true);
     setNotice('');
     try {
-      const booked = await apiRequest<StudentScheduleSlot>(`/student/schedules/${slotId}/book`, { method: 'POST' });
-      setAvailableSlots(prev => prev.filter(s => s.id !== booked.id));
-      setMySlots(prev => [booked, ...prev]);
-      setNotice(`Đã đặt lịch học "${booked.courseTitle}" (${booked.dayOfWeek}, ${booked.startTime} - ${booked.endTime}) thành công!`);
+      const bookedSlots: StudentScheduleSlot[] = [];
+      for (const slotId of slotIds) {
+        const booked = await apiRequest<StudentScheduleSlot>(`/student/schedules/${slotId}/book`, { method: 'POST' });
+        bookedSlots.push(booked);
+      }
+      const bookedIds = new Set(bookedSlots.map(b => b.id));
+      setAvailableSlots(prev => prev.filter(s => !bookedIds.has(s.id)));
+      setMySlots(prev => [...bookedSlots, ...prev]);
+      const daysSummary = bookedSlots.map(b => `${b.dayOfWeek} (${b.startTime} - ${b.endTime})`).join(' & ');
+      setNotice(`Đã đăng ký khóa "${courseTitle}" (${daysSummary}) thành công!`);
     } catch (err) {
+      await loadSchedules();
       setNotice(err instanceof Error ? err.message : 'Không đặt được lịch học.');
     } finally {
       setBusy(false);
@@ -868,7 +892,7 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
             availableCount={availableSlots.length}
           />
         )}
-        {page === 'schedule' && <Schedule availableSlots={availableSlots} mySlots={mySlots} onBook={handleBookSlot} onCancel={handleCancelBooking} busy={busy} />}
+        {page === 'schedule' && <Schedule availableSlots={availableSlots} mySlots={mySlots} onBookCourse={handleBookCourse} onCancel={handleCancelBooking} busy={busy} />}
         {page === 'courses' && <Courses setPage={setPage} />}
         {page === 'classroom' && (
           inCall ? (
