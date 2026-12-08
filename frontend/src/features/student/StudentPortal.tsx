@@ -321,6 +321,23 @@ function Schedule({
       (!teacherFilter || s.teacherId === teacherFilter),
   );
 
+  const groupedCourses = Array.from(
+    filteredAvailable.reduce((map, slot) => {
+      const existing = map.get(slot.courseId);
+      if (existing) {
+        existing.slots.push(slot);
+      } else {
+        map.set(slot.courseId, {
+          courseId: slot.courseId,
+          courseTitle: slot.courseTitle,
+          teacherName: slot.teacherName,
+          slots: [slot],
+        });
+      }
+      return map;
+    }, new Map<string, { courseId: string; courseTitle: string; teacherName: string; slots: StudentScheduleSlot[] }>()),
+  ).map(([, group]) => group);
+
   return <div className="mx-auto max-w-[910px]">
     <div className="mb-5"><h2 className="text-[18px] font-bold text-[#1E293B]">Đăng ký lịch học cố định</h2><p className="mt-1 text-[12px] text-[#64748B]">Chọn khóa học, giáo viên và khung giờ còn trống từ Admin / Giáo viên.</p></div>
     <Card className="mb-5 overflow-hidden">
@@ -345,24 +362,55 @@ function Schedule({
       </div>
       <div className="my-6 h-px bg-[#EDF1F5]" />
       <div>
-        <div className="mb-2 text-[12px] font-semibold text-[#334155]">Khung giờ cố định còn trống ({filteredAvailable.length})</div>
-        <p className="mb-4 text-[11px] text-[#94A3B8]">Chọn 1 khung giờ bên dưới rồi bấm xác nhận để đồng bộ lịch với Giáo viên và Admin.</p>
-        {filteredAvailable.length === 0 ? (
+        <div className="mb-2 text-[12px] font-semibold text-[#334155]">
+          Khóa học &amp; khung giờ cố định còn trống ({groupedCourses.length} khóa · {filteredAvailable.length} khung giờ)
+        </div>
+        <p className="mb-4 text-[11px] text-[#94A3B8]">Mỗi khóa hiển thị các khung giờ còn trống tương ứng bên Admin. Chọn 1 khung giờ rồi bấm xác nhận để đồng bộ lịch.</p>
+        {groupedCourses.length === 0 ? (
           <div className="flex min-h-24 items-center justify-center rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-5 text-[13px] text-[#64748B]">
             Hiện chưa có khung giờ trống nào phù hợp.
           </div>
         ) : (
-          <div className="space-y-3">
-            {filteredAvailable.map(slot => (
-              <label key={slot.id} className={`flex min-h-16 cursor-pointer items-center gap-4 rounded-xl border px-5 py-3 transition ${selectedSlotId === slot.id ? 'border-[#0B58A6] bg-[#EBF4FF]/50' : 'border-[#E2E8F0] bg-[#F8FAFC] hover:border-[#0B58A6]/50'}`}>
-                <input type="radio" name="time" checked={selectedSlotId === slot.id} onChange={() => setSelectedSlotId(slot.id)} className="h-4 w-4 accent-[#0B58A6]" />
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#0B58A6] shadow-sm"><Icon name="clock" size={18} /></span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-semibold text-[#1E293B]">{slot.courseTitle}</p>
-                  <p className="mt-0.5 text-[12px] text-[#64748B]">GV: {slot.teacherName} · {slot.dayOfWeek} ({slot.startTime} - {slot.endTime})</p>
+          <div className="space-y-4">
+            {groupedCourses.map(group => (
+              <div key={group.courseId} className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[14px] font-bold text-[#1E293B]">{group.courseTitle}</p>
+                    <p className="mt-0.5 text-[12px] text-[#64748B]">GV: {group.teacherName}</p>
+                  </div>
+                  <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700">
+                    {group.slots.length} khung giờ còn trống
+                  </span>
                 </div>
-                <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-medium text-sky-700">Còn trống</span>
-              </label>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {group.slots.map(slot => (
+                    <label
+                      key={slot.id}
+                      className={`flex cursor-pointer items-center gap-3 rounded-lg border px-4 py-2.5 transition ${
+                        selectedSlotId === slot.id
+                          ? 'border-[#0B58A6] bg-[#EBF4FF]'
+                          : 'border-[#E2E8F0] bg-white hover:border-[#0B58A6]/50'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="time"
+                        checked={selectedSlotId === slot.id}
+                        onChange={() => setSelectedSlotId(slot.id)}
+                        className="h-4 w-4 accent-[#0B58A6]"
+                      />
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#F1F5F9] text-[#0B58A6]">
+                        <Icon name="clock" size={16} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[12px] font-semibold text-[#1E293B]">{slot.dayOfWeek}</p>
+                        <p className="text-[11px] text-[#64748B]">{slot.startTime} - {slot.endTime}</p>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
         )}
