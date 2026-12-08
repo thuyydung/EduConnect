@@ -245,6 +245,27 @@ const CENTER_TEACHERS = [
     experience: 'Hướng dẫn chiến lược viết Task 2 mô hình PEEL và luyện đề bứt phá Band 6.5 - 7.5+.',
     avatar: '/images/teachers/teacher-minh-khang.jpg',
   },
+  {
+    id: 'teacher-4',
+    name: 'Cô Lan Anh',
+    role: 'IELTS 8.0 · Phát âm chuẩn IPA & Giao tiếp',
+    experience: 'Chuyên chỉnh khẩu hình phát âm, ngữ điệu tự nhiên và phản xạ giao tiếp cho học viên mới.',
+    avatar: '/images/teachers/teacher-lan-anh.jpg',
+  },
+  {
+    id: 'teacher-5',
+    name: 'Cô Bảo Trân',
+    role: 'TESOL · Chuyên gia Listening & Ngữ pháp',
+    experience: '5 năm đồng hành cùng học sinh THPT và sinh viên xây dựng nền tảng IELTS 4.5 - 6.0.',
+    avatar: '/images/teachers/teacher-thuy-dung.jpg',
+  },
+  {
+    id: 'teacher-6',
+    name: 'Thầy Đức Huy',
+    role: 'IELTS 8.0 · Luyện đề cấp tốc 1:1',
+    experience: 'Tối ưu chiến thuật làm bài thi thật, kiểm soát thời gian và nâng Band Writing/Speaking.',
+    avatar: '/images/teachers/teacher-minh-khang.jpg',
+  },
 ];
 
 const STUDENT_TESTIMONIALS = [
@@ -270,6 +291,22 @@ const STUDENT_TESTIMONIALS = [
     account: 'hoangnam****@gmail.com',
     achievement: 'Tăng 1.5 Band Reading & Listening sau 2 tháng học 1:1',
     quote: 'Slide bài giảng trực quan, giáo viên theo sát từng buổi và gửi báo cáo về cho gia đình nên em luôn giữ được nhịp học đều đặn.',
+    avatar: '/images/students/student-3.jpg',
+  },
+  {
+    id: 'st-4',
+    name: 'Phạm Thảo Vy',
+    account: 'thaovy****@gmail.com',
+    achievement: 'Đạt IELTS 7.0 · Hoàn thành chặng Master cùng Thầy Minh Khang',
+    quote: 'Em ấn tượng nhất là phần chấm chữa Writing Task 2 trực tiếp từng câu, giúp em hiểu rõ lỗi sai và nâng Band rất chắc.',
+    avatar: '/images/students/student-4.jpg',
+  },
+  {
+    id: 'st-5',
+    name: 'Vũ Gia Huy',
+    account: 'giahuy****@gmail.com',
+    achievement: 'Hoàn thành khóa Tiếng Anh Nền Tảng 1:1 (Introduction)',
+    quote: 'Từ người mất gốc hoàn toàn, sau 36 buổi học cùng Cô Lan Anh em đã tự tin nghe hiểu và giao tiếp các chủ đề hàng ngày.',
     avatar: '/images/students/student-1.jpg',
   },
 ];
@@ -279,6 +316,7 @@ export default function HomePage() {
   const [catalog, setCatalog] = useState<PublicCatalog>({ levels: [], courses: [] });
   const [loading, setLoading] = useState(true);
   const [selectedLevel, setSelectedLevel] = useState<string>('');
+  const [teacherStartIdx, setTeacherStartIdx] = useState(0);
   const [activeTestimonial, setActiveTestimonial] = useState(0);
 
   // Demo Video Modal
@@ -447,39 +485,53 @@ export default function HomePage() {
         </div>
       </header>
 
-      {/* Clean Introductory Hero */}
+      {/* Hero Banner with Background Image */}
       <section id="overview" className="border-b border-[#E2E8F0] bg-white">
-        <div className="mx-auto max-w-6xl px-6 py-14 md:py-16">
-          <div className="max-w-2xl">
-            <span className="inline-flex items-center rounded-full bg-[#EBF4FF] px-3 py-1 text-xs font-semibold text-[#0B58A6]">
-              Giới thiệu trung tâm EduConnect
-            </span>
-            <h1 className="mt-4 text-3xl font-bold leading-tight tracking-tight text-[#0F2742] md:text-4xl">
-              Nền tảng học tiếng Anh 1:1 theo lộ trình cá nhân hóa
-            </h1>
-            <p className="mt-4 text-base leading-7 text-[#64748B]">
-              Tìm hiểu tổng quan lộ trình 5 cấp độ, xem trước các khóa học Demo và nhắn tin trực tiếp
-              với trung tâm để được tư vấn xếp lớp trước khi cấp quyền vào học.
-            </p>
-            <div className="mt-7 flex flex-wrap gap-3">
-              <a
-                href="#demo-courses"
-                className="inline-flex min-h-10 items-center justify-center rounded-lg bg-[#0B58A6] px-5 text-sm font-semibold text-white transition hover:bg-[#084681]"
-              >
-                Xem khóa học Demo
-              </a>
-              <button
-                type="button"
-                onClick={() => setChatOpen(true)}
-                className="inline-flex min-h-10 items-center justify-center rounded-lg border border-[#CBD5E1] bg-white px-5 text-sm font-semibold text-[#0F2742] transition hover:bg-slate-50"
-              >
-                Chat với trung tâm
-              </button>
+        <div className="relative overflow-hidden bg-[#0A2D57]">
+          <img
+            src="/images/hero-banner.jpg"
+            alt="Học tiếng Anh 1:1 trực tuyến tại EduConnect"
+            className="absolute inset-0 h-full w-full object-cover object-right"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-r from-[#072347]/95 via-[#0B4684]/85 to-[#0B58A6]/35"
+          />
+
+          <div className="relative z-10 mx-auto max-w-6xl px-6 py-16 md:py-24">
+            <div className="max-w-xl text-white">
+              <span className="inline-flex items-center rounded-full border border-white/25 bg-white/15 px-3.5 py-1 text-xs font-semibold text-blue-100 backdrop-blur-sm">
+                Giới thiệu trung tâm EduConnect
+              </span>
+              <h1 className="mt-4 text-3xl font-bold leading-tight tracking-tight text-white md:text-4xl">
+                Nền tảng học tiếng Anh 1:1 theo lộ trình cá nhân hóa
+              </h1>
+              <p className="mt-4 text-sm leading-7 text-blue-100 md:text-base">
+                Tìm hiểu tổng quan lộ trình 5 cấp độ, xem trước các khóa học Demo và nhắn tin trực
+                tiếp với trung tâm để được tư vấn xếp lớp trước khi cấp quyền vào học.
+              </p>
+              <div className="mt-7 flex flex-wrap gap-3">
+                <a
+                  href="#demo-courses"
+                  className="inline-flex min-h-10 items-center justify-center rounded-lg bg-white px-5 text-sm font-bold text-[#0B58A6] shadow-sm transition hover:bg-blue-50"
+                >
+                  Xem khóa học Demo
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setChatOpen(true)}
+                  className="inline-flex min-h-10 items-center justify-center rounded-lg border border-white/35 bg-white/10 px-5 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/20"
+                >
+                  Chat với trung tâm
+                </button>
+              </div>
             </div>
           </div>
+        </div>
 
-          {/* Lightweight 3-step summary strip */}
-          <div className="mt-10 grid grid-cols-1 gap-6 border-t border-[#F1F5F9] pt-8 md:grid-cols-3">
+        {/* Lightweight 3-step summary strip */}
+        <div className="mx-auto max-w-6xl px-6 py-8">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
             {[
               {
                 step: '01',
@@ -643,41 +695,95 @@ export default function HomePage() {
         )}
       </section>
 
-      {/* Center Teachers Section */}
+      {/* Center Teachers Section with Prev/Next */}
       <section id="teachers" className="mx-auto max-w-6xl px-6 pb-12">
-        <div className="mb-5">
-          <h2 className="text-xl font-bold text-[#0F2742]">Đội ngũ giáo viên tại EduConnect</h2>
-          <p className="mt-1 text-sm text-[#64748B]">
-            Giáo viên trực tiếp giảng dạy 1:1 và đồng hành xuyên suốt lộ trình học của bạn
-          </p>
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-bold text-[#0F2742]">Đội ngũ giáo viên tại EduConnect</h2>
+            <p className="mt-1 text-sm text-[#64748B]">
+              Giáo viên trực tiếp giảng dạy 1:1 và đồng hành xuyên suốt lộ trình học của bạn
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setTeacherStartIdx(
+                  (prev) => (prev - 1 + CENTER_TEACHERS.length) % CENTER_TEACHERS.length,
+                )
+              }
+              aria-label="Xem giáo viên trước"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#CBD5E1] bg-white text-base font-bold text-[#0F2742] transition hover:border-[#0B58A6] hover:text-[#0B58A6]"
+            >
+              &lsaquo;
+            </button>
+            <button
+              type="button"
+              onClick={() => setTeacherStartIdx((prev) => (prev + 1) % CENTER_TEACHERS.length)}
+              aria-label="Xem giáo viên tiếp theo"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#CBD5E1] bg-white text-base font-bold text-[#0F2742] transition hover:border-[#0B58A6] hover:text-[#0B58A6]"
+            >
+              &rsaquo;
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-          {CENTER_TEACHERS.map((teacher) => (
-            <div
-              key={teacher.id}
-              className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white transition hover:border-[#CBD5E1]"
-            >
-              <div className="aspect-[4/3] w-full overflow-hidden bg-[#EBF4FF]">
-                <img
-                  src={teacher.avatar}
-                  alt={teacher.name}
-                  className="h-full w-full object-cover object-top"
-                />
+          {[0, 1, 2].map((offset) => {
+            const teacher =
+              CENTER_TEACHERS[(teacherStartIdx + offset) % CENTER_TEACHERS.length];
+            return (
+              <div
+                key={`${teacher.id}-${offset}`}
+                className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white transition hover:border-[#CBD5E1]"
+              >
+                <div className="aspect-[4/3] w-full overflow-hidden bg-[#EBF4FF]">
+                  <img
+                    src={teacher.avatar}
+                    alt={teacher.name}
+                    className="h-full w-full object-cover object-top"
+                  />
+                </div>
+                <div className="p-5">
+                  <h3 className="text-base font-bold text-[#0F2742]">{teacher.name}</h3>
+                  <p className="mt-1 text-xs font-semibold text-[#0B58A6]">{teacher.role}</p>
+                  <p className="mt-2 text-xs leading-5 text-[#64748B]">{teacher.experience}</p>
+                </div>
               </div>
-              <div className="p-5">
-                <h3 className="text-base font-bold text-[#0F2742]">{teacher.name}</h3>
-                <p className="mt-1 text-xs font-semibold text-[#0B58A6]">{teacher.role}</p>
-                <p className="mt-2 text-xs leading-5 text-[#64748B]">{teacher.experience}</p>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
-      {/* Student Testimonials ("Lắng nghe và chia sẻ") */}
+      {/* Student Testimonials ("Lắng nghe và chia sẻ") with Prev/Next */}
       <section id="testimonials" className="mx-auto max-w-6xl px-6 pb-14">
-        <h2 className="mb-5 text-xl font-bold text-[#0F2742]">Lắng nghe và chia sẻ</h2>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xl font-bold text-[#0F2742]">Lắng nghe và chia sẻ</h2>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setActiveTestimonial(
+                  (prev) => (prev - 1 + STUDENT_TESTIMONIALS.length) % STUDENT_TESTIMONIALS.length,
+                )
+              }
+              aria-label="Xem chia sẻ trước"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#CBD5E1] bg-white text-base font-bold text-[#0F2742] transition hover:border-[#0B58A6] hover:text-[#0B58A6]"
+            >
+              &lsaquo;
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setActiveTestimonial((prev) => (prev + 1) % STUDENT_TESTIMONIALS.length)
+              }
+              aria-label="Xem chia sẻ tiếp theo"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#CBD5E1] bg-white text-base font-bold text-[#0F2742] transition hover:border-[#0B58A6] hover:text-[#0B58A6]"
+            >
+              &rsaquo;
+            </button>
+          </div>
+        </div>
 
         {(() => {
           const item = STUDENT_TESTIMONIALS[activeTestimonial] || STUDENT_TESTIMONIALS[0];
