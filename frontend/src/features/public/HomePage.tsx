@@ -223,11 +223,63 @@ const FALLBACK_DEMO_COURSES: PublicCourse[] = [
   },
 ];
 
+const CENTER_TEACHERS = [
+  {
+    id: 'teacher-1',
+    name: 'Cô Thùy Dung',
+    role: 'IELTS 8.0 · Chuyên gia Nền tảng & Giao tiếp 1:1',
+    experience: '6 năm kinh nghiệm giảng dạy người mất gốc & trình độ Introduction - Preparation.',
+    avatar: '/images/teachers/teacher-thuy-dung.jpg',
+  },
+  {
+    id: 'teacher-2',
+    name: 'Cô Nhung Hồng',
+    role: 'IELTS 8.0 · Chuyên sâu Reading & Speaking',
+    experience: 'Chuyên rèn kỹ năng Skimming/Scanning và phản xạ Speaking tự nhiên theo lộ trình cá nhân.',
+    avatar: '/images/teachers/teacher-nhung-hong.jpg',
+  },
+  {
+    id: 'teacher-3',
+    name: 'Thầy Minh Khang',
+    role: 'IELTS 8.5 · Chuyên gia Writing & Master',
+    experience: 'Hướng dẫn chiến lược viết Task 2 mô hình PEEL và luyện đề bứt phá Band 6.5 - 7.5+.',
+    avatar: '/images/teachers/teacher-minh-khang.jpg',
+  },
+];
+
+const STUDENT_TESTIMONIALS = [
+  {
+    id: 'st-1',
+    name: 'Trần Trung Phúc',
+    account: 'trungphu****@gmail.com',
+    achievement: 'Đạt IELTS 6.5 sau lộ trình Intensive 1:1 (36 buổi)',
+    quote: 'Em cảm ơn thầy, cô và EduConnect nhiều ạ! Học 1:1 giúp em sửa lỗi phát âm và Writing ngay trên lớp nên tiến bộ rất nhanh.',
+    avatar: '/images/students/student-1.jpg',
+  },
+  {
+    id: 'st-2',
+    name: 'Nguyễn Minh Anh',
+    account: 'minhanh****@gmail.com',
+    achievement: 'Hoàn thành chặng Foundation 4.5+ cùng Cô Nhung Hồng',
+    quote: 'Trước đây em rất ngại nói tiếng Anh, nhưng nhờ các buổi học 1:1 nhẹ nhàng và lộ trình rõ ràng của trung tâm, giờ em đã tự tin hơn hẳn.',
+    avatar: '/images/students/student-2.jpg',
+  },
+  {
+    id: 'st-3',
+    name: 'Lê Hoàng Nam',
+    account: 'hoangnam****@gmail.com',
+    achievement: 'Tăng 1.5 Band Reading & Listening sau 2 tháng học 1:1',
+    quote: 'Slide bài giảng trực quan, giáo viên theo sát từng buổi và gửi báo cáo về cho gia đình nên em luôn giữ được nhịp học đều đặn.',
+    avatar: '/images/students/student-1.jpg',
+  },
+];
+
 export default function HomePage() {
   const { isAuthenticated, user } = useAuth();
   const [catalog, setCatalog] = useState<PublicCatalog>({ levels: [], courses: [] });
   const [loading, setLoading] = useState(true);
   const [selectedLevel, setSelectedLevel] = useState<string>('');
+  const [activeTestimonial, setActiveTestimonial] = useState(0);
 
   // Demo Video Modal
   const [demoVideoModal, setDemoVideoModal] = useState<{
@@ -267,6 +319,13 @@ export default function HomePage() {
     return () => {
       active = false;
     };
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setActiveTestimonial((prev) => (prev + 1) % STUDENT_TESTIMONIALS.length);
+    }, 6000);
+    return () => window.clearInterval(timer);
   }, []);
 
   const displayLevels = catalog.levels.length > 0 ? catalog.levels : FALLBACK_DEMO_LEVELS;
@@ -344,6 +403,12 @@ export default function HomePage() {
             </a>
             <a href="#demo-courses" className="transition hover:text-[#0B58A6]">
               Khóa học Demo
+            </a>
+            <a href="#teachers" className="transition hover:text-[#0B58A6]">
+              Giáo viên
+            </a>
+            <a href="#testimonials" className="transition hover:text-[#0B58A6]">
+              Cảm nhận
             </a>
             <button
               type="button"
@@ -576,6 +641,106 @@ export default function HomePage() {
             ))}
           </div>
         )}
+      </section>
+
+      {/* Center Teachers Section */}
+      <section id="teachers" className="mx-auto max-w-6xl px-6 pb-12">
+        <div className="mb-5">
+          <h2 className="text-xl font-bold text-[#0F2742]">Đội ngũ giáo viên tại EduConnect</h2>
+          <p className="mt-1 text-sm text-[#64748B]">
+            Giáo viên trực tiếp giảng dạy 1:1 và đồng hành xuyên suốt lộ trình học của bạn
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+          {CENTER_TEACHERS.map((teacher) => (
+            <div
+              key={teacher.id}
+              className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white transition hover:border-[#CBD5E1]"
+            >
+              <div className="aspect-[4/3] w-full overflow-hidden bg-[#EBF4FF]">
+                <img
+                  src={teacher.avatar}
+                  alt={teacher.name}
+                  className="h-full w-full object-cover object-top"
+                />
+              </div>
+              <div className="p-5">
+                <h3 className="text-base font-bold text-[#0F2742]">{teacher.name}</h3>
+                <p className="mt-1 text-xs font-semibold text-[#0B58A6]">{teacher.role}</p>
+                <p className="mt-2 text-xs leading-5 text-[#64748B]">{teacher.experience}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Student Testimonials ("Lắng nghe và chia sẻ") */}
+      <section id="testimonials" className="mx-auto max-w-6xl px-6 pb-14">
+        <h2 className="mb-5 text-xl font-bold text-[#0F2742]">Lắng nghe và chia sẻ</h2>
+
+        {(() => {
+          const item = STUDENT_TESTIMONIALS[activeTestimonial] || STUDENT_TESTIMONIALS[0];
+          return (
+            <div className="relative overflow-hidden rounded-xl border border-[#E2E8F0] bg-white px-6 py-8 shadow-sm sm:px-10">
+              {/* Top-left two-tone blue diagonal accent */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute left-0 top-0 h-32 w-44 bg-[#0B66C3]"
+                style={{ clipPath: 'polygon(0 0, 100% 0, 0 100%)' }}
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute left-0 top-0 h-24 w-32 bg-[#064B94]"
+                style={{ clipPath: 'polygon(0 0, 100% 0, 0 100%)' }}
+              />
+
+              <div className="relative z-10 flex flex-col items-start gap-6 sm:flex-row sm:items-center">
+                <img
+                  src={item.avatar}
+                  alt={item.name}
+                  className="h-24 w-24 shrink-0 rounded-full border-4 border-white object-cover shadow-md sm:h-28 sm:w-28"
+                />
+                <div>
+                  <h3 className="text-lg font-bold text-[#0B58A6]">{item.name}</h3>
+                  <p className="mt-1 text-xs text-[#475569] sm:text-sm">
+                    Tài khoản EduConnect: <span className="font-medium">{item.account}</span>
+                  </p>
+                  <p className="mt-0.5 text-xs font-medium text-[#334155] sm:text-sm">
+                    {item.achievement}
+                  </p>
+                </div>
+              </div>
+
+              <div className="relative z-10 mt-6 flex items-start gap-3">
+                <span
+                  aria-hidden="true"
+                  className="select-none font-serif text-5xl leading-none text-[#CBD5E1]"
+                >
+                  &ldquo;
+                </span>
+                <p className="pt-1 text-sm leading-6 text-[#475569] sm:text-base">{item.quote}</p>
+              </div>
+
+              {/* Pagination dots */}
+              <div className="mt-7 flex items-center justify-center gap-2.5">
+                {STUDENT_TESTIMONIALS.map((st, idx) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setActiveTestimonial(idx)}
+                    aria-label={`Xem chia sẻ của ${st.name}`}
+                    className={`h-2.5 w-2.5 rounded-full transition ${
+                      idx === activeTestimonial
+                        ? 'scale-110 bg-[#0B58A6]'
+                        : 'bg-[#CBD5E1] hover:bg-[#94A3B8]'
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+          );
+        })()}
       </section>
 
       <footer className="border-t border-[#E2E8F0] bg-white py-6">

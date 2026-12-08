@@ -289,6 +289,20 @@ function formatTime(totalSec: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+function getTeacherAvatar(name: string): string | null {
+  const lower = name.toLowerCase();
+  if (lower.includes('thùy dung') || lower.includes('thuy dung')) {
+    return '/images/teachers/teacher-thuy-dung.jpg';
+  }
+  if (lower.includes('nhung hồng') || lower.includes('nhung hong')) {
+    return '/images/teachers/teacher-nhung-hong.jpg';
+  }
+  if (lower.includes('minh khang')) {
+    return '/images/teachers/teacher-minh-khang.jpg';
+  }
+  return '/images/teachers/teacher-thuy-dung.jpg';
+}
+
 export function EduConnectDemoVideoPlayer({
   courseTitle,
   levelName,
@@ -497,9 +511,17 @@ export function EduConnectDemoVideoPlayer({
               </div>
 
               <div className="my-4 flex flex-col items-center text-center">
-                <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#38BDF8] bg-[#0B58A6] text-xl font-bold text-white shadow-inner">
-                  {teacherName.slice(0, 1).toUpperCase()}
-                </div>
+                {getTeacherAvatar(teacherName) ? (
+                  <img
+                    src={getTeacherAvatar(teacherName)!}
+                    alt={`Giáo viên ${teacherName}`}
+                    className="h-16 w-16 rounded-full border-2 border-[#38BDF8] object-cover shadow-inner"
+                  />
+                ) : (
+                  <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#38BDF8] bg-[#0B58A6] text-xl font-bold text-white shadow-inner">
+                    {teacherName.slice(0, 1).toUpperCase()}
+                  </div>
+                )}
                 <p className="mt-2 text-sm font-bold text-white">GV. {teacherName}</p>
                 <p className="text-[11px] text-blue-200">Trung tâm EduConnect</p>
               </div>
