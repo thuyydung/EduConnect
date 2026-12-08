@@ -305,7 +305,7 @@ function Schedule({
   availableSlots: StudentScheduleSlot[];
   mySlots: StudentScheduleSlot[];
   onBookCourse: (courseTitle: string, slotIds: string[]) => Promise<void>;
-  onCancel: (slotId: string) => Promise<void>;
+  onCancel: (courseId: string, courseTitle: string) => Promise<void>;
   busy: boolean;
 }) {
   const [courseFilter, setCourseFilter] = useState('');
@@ -347,8 +347,8 @@ function Schedule({
         renderFooter={(s) => (
           s.status === 'BOOKED' ? (
             <div className="flex justify-end">
-              <button type="button" disabled={busy} onClick={() => onCancel(s.id)} className="rounded-md border border-red-200 bg-white px-2.5 py-1 text-[11px] font-medium text-red-600 hover:bg-red-50 disabled:opacity-50">
-                Hủy lịch
+              <button type="button" disabled={busy} onClick={() => onCancel(s.courseId, s.courseTitle)} className="rounded-md border border-red-200 bg-white px-2.5 py-1 text-[11px] font-medium text-red-600 hover:bg-red-50 disabled:opacity-50">
+                Hủy khóa học
               </button>
             </div>
           ) : null
@@ -856,15 +856,23 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
     }
   };
 
-  const handleCancelBooking = async (slotId: string) => {
+  const handleCancelBooking = async (courseId: string, courseTitle: string) => {
+    const courseBookedSlots = mySlots.filter(s => s.courseId === courseId && s.status === 'BOOKED');
+    if (courseBookedSlots.length === 0) return;
     setBusy(true);
     setNotice('');
     try {
-      const released = await apiRequest<StudentScheduleSlot>(`/student/schedules/${slotId}/cancel`, { method: 'PATCH' });
-      setMySlots(prev => prev.filter(s => s.id !== released.id));
-      setAvailableSlots(prev => [released, ...prev]);
-      setNotice(`Đã hủy lịch "${released.courseTitle}" (${released.dayOfWeek}).`);
+      const releasedList: StudentScheduleSlot[] = [];
+      for (const slot of courseBookedSlots) {
+        const released = await apiRequest<StudentScheduleSlot>(`/student/schedules/${slot.id}/cancel`, { method: 'PATCH' });
+        releasedList.push(released);
+      }
+      const releasedIds = new Set(releasedList.map(r => r.id));
+      setMySlots(prev => prev.filter(s => !releasedIds.has(s.id)));
+      setAvailableSlots(prev => [...releasedList, ...prev]);
+      setNotice(`Đã hủy trọn bộ lịch học khóa "${courseTitle}" (${releasedList.length} buổi).`);
     } catch (err) {
+      await loadSchedules();
       setNotice(err instanceof Error ? err.message : 'Không hủy được lịch học.');
     } finally {
       setBusy(false);
