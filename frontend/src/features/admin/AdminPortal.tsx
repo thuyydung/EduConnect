@@ -123,6 +123,7 @@ interface AdminScheduleSlot {
   endTime: string
   note?: string
   status: ScheduleStatus
+  approvalStatus?: string | null
 }
 
 const SCHEDULE_STATUS_LABEL: Record<ScheduleStatus, string> = {
@@ -585,6 +586,55 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
     }
   }
 
+  const handleApproveGroup = async (groupSlots: AdminScheduleSlot[]) => {
+    try {
+      const updatedList: AdminScheduleSlot[] = []
+      for (const slot of groupSlots) {
+        const updated = await apiRequest<AdminScheduleSlot>(`/admin/schedules/${slot.id}/approve`, { method: 'PATCH' })
+        updatedList.push(updated)
+      }
+      const updatedMap = new Map(updatedList.map(u => [u.id, u]))
+      setSchedules(prev => prev.map(s => updatedMap.get(s.id) ?? s))
+      setNotice(`Đã duyệt lịch học khóa "${groupSlots[0].courseTitle}" cho học viên ${groupSlots[0].studentName || ''}.`)
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Không duyệt được lịch học.')
+    }
+  }
+
+  const handleRejectGroup = async (groupSlots: AdminScheduleSlot[]) => {
+    try {
+      const updatedList: AdminScheduleSlot[] = []
+      for (const slot of groupSlots) {
+        const updated = await apiRequest<AdminScheduleSlot>(`/admin/schedules/${slot.id}/reject`, { method: 'PATCH' })
+        updatedList.push(updated)
+      }
+      const updatedMap = new Map(updatedList.map(u => [u.id, u]))
+      setSchedules(prev => prev.map(s => updatedMap.get(s.id) ?? s))
+      setNotice(`Đã từ chối yêu cầu đăng ký khóa "${groupSlots[0].courseTitle}".`)
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Không từ chối được yêu cầu.')
+    }
+  }
+
+  const handleCompleteCourseSlots = async (targetSlot: AdminScheduleSlot) => {
+    const related = schedules.filter(
+      s => s.courseId === targetSlot.courseId && s.studentId && s.studentId === targetSlot.studentId && s.status === 'BOOKED',
+    )
+    const toComplete = related.length > 0 ? related : [targetSlot]
+    try {
+      const updatedList: AdminScheduleSlot[] = []
+      for (const slot of toComplete) {
+        const updated = await apiRequest<AdminScheduleSlot>(`/admin/schedules/${slot.id}/complete`, { method: 'PATCH' })
+        updatedList.push(updated)
+      }
+      const updatedMap = new Map(updatedList.map(u => [u.id, u]))
+      setSchedules(prev => prev.map(s => updatedMap.get(s.id) ?? s))
+      setNotice(`Đã xác nhận học viên ${targetSlot.studentName || ''} hoàn thành (Pass) khóa "${targetSlot.courseTitle}".`)
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Không cập nhật được trạng thái Pass.')
+    }
+  }
+
   const roleUsers = users.filter(u => BACKEND_TO_ROLE[u.role] === role)
   const teachers = users.filter(u => u.role === 'TEACHER')
   const students = users.filter(u => u.role === 'STUDENT')
@@ -593,6 +643,18 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
       `${u.fullName} ${u.email}`.toLowerCase().includes(search.toLowerCase()) &&
       (!status || String(u.active) === status),
   )
+  const pendingApprovalGroups = Array.from(
+    schedules
+      .filter(s => s.status === 'BOOKED' && s.approvalStatus === 'PENDING' && s.studentId)
+      .reduce((map, s) => {
+        const key = `${s.studentId}::${s.courseId}`
+        const list = map.get(key) || []
+        list.push(s)
+        map.set(key, list)
+        return map
+      }, new Map<string, AdminScheduleSlot[]>()),
+  ).map(([key, slots]) => ({ key, slots }))
+
   const filteredSchedules = schedules.filter(
     s =>
       (!schedTeacherFilter || s.teacherId === schedTeacherFilter) &&
@@ -644,6 +706,56 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
               <span className="flex size-12 items-center justify-center rounded-xl bg-[#F1EDFC] text-[#7955B4]"><Icon name="book" size={24} /></span>
             </div>
           </div>
+
+          {pendingApprovalGroups.length > 0 && (
+            <section className="overflow-hidden rounded-xl border border-amber-200 bg-amber-50/70">
+              <div className="flex items-center justify-between border-b border-amber-200 bg-amber-100/60 px-6 py-3.5">
+                <div className="flex items-center gap-2.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
+                  <h2 className="text-sm font-bold text-amber-900">
+                    Yêu cầu đăng ký lịch chờ Admin duyệt ({pendingApprovalGroups.length})
+                  </h2>
+                </div>
+                <span className="text-xs text-amber-800">
+                  Duyệt để lịch hiển thị lên thời khóa biểu chính thức của học viên
+                </span>
+              </div>
+              <div className="divide-y divide-amber-200/70 p-4">
+                {pendingApprovalGroups.map(({ key, slots }) => {
+                  const first = slots[0]
+                  return (
+                    <div key={key} className="flex flex-wrap items-center justify-between gap-4 py-3 first:pt-1 last:pb-1">
+                      <div>
+                        <p className="text-sm font-bold text-[#1E293B]">
+                          {first.studentName} <span className="font-normal text-[#64748B]">đăng ký</span> {first.courseTitle}
+                        </p>
+                        <p className="mt-1 text-xs text-[#475569]">
+                          GV: {first.teacherName} · Lịch học:{' '}
+                          <strong>{slots.map(sl => `${sl.dayOfWeek} (${sl.startTime} - ${sl.endTime})`).join(' & ')}</strong>
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleRejectGroup(slots)}
+                          className="rounded-lg border border-red-200 bg-white px-3.5 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50"
+                        >
+                          Từ chối
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleApproveGroup(slots)}
+                          className="rounded-lg bg-[#0B58A6] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#084783]"
+                        >
+                          Duyệt lịch
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          )}
 
           {showCreateSchedule && (
             <form onSubmit={handleCreateScheduleSlot} className="rounded-xl border border-[#E2E8F0] bg-white p-6">
@@ -741,6 +853,12 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                       </select>
                     )}
                     <div className="flex justify-end gap-1">
+                      {s.status === 'BOOKED' && s.approvalStatus === 'PENDING' && (
+                        <button type="button" title="Duyệt lịch" onClick={() => handleApproveGroup([s])} className="rounded-md bg-[#0B58A6] px-2 py-1 text-[10px] font-semibold text-white hover:bg-[#084783]">Duyệt</button>
+                      )}
+                      {s.status === 'BOOKED' && s.approvalStatus !== 'PENDING' && (
+                        <button type="button" title="Đánh dấu Pass khóa học" onClick={() => handleCompleteCourseSlots(s)} className="rounded-md bg-emerald-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-emerald-700">Pass</button>
+                      )}
                       {(s.status === 'AVAILABLE' || s.status === 'BOOKED') && (
                         <button type="button" title="Hủy lịch" onClick={() => handleCancelSchedule(s.id)} className="flex size-7 items-center justify-center rounded-md border border-[#E2E8F0] bg-white text-amber-600 hover:bg-amber-50"><Icon name="close" size={13} /></button>
                       )}
@@ -779,9 +897,21 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                         </td>
                         <td className="px-4 py-3.5">{s.dayOfWeek}</td>
                         <td className="px-4 py-3.5 font-mono text-xs">{s.startTime} - {s.endTime}</td>
-                        <td className="px-4 py-3.5"><span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${SCHEDULE_STATUS_CLASS[s.status]}`}>{SCHEDULE_STATUS_LABEL[s.status]}</span></td>
+                        <td className="px-4 py-3.5">
+                          {s.status === 'BOOKED' && s.approvalStatus === 'PENDING' ? (
+                            <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">Chờ duyệt</span>
+                          ) : (
+                            <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${SCHEDULE_STATUS_CLASS[s.status]}`}>{SCHEDULE_STATUS_LABEL[s.status]}</span>
+                          )}
+                        </td>
                         <td className="px-4 py-3.5">
                           <div className="flex items-center gap-1.5">
+                            {s.status === 'BOOKED' && s.approvalStatus === 'PENDING' && (
+                              <button type="button" onClick={() => handleApproveGroup([s])} className="rounded-lg bg-[#0B58A6] px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-[#084783]">Duyệt</button>
+                            )}
+                            {s.status === 'BOOKED' && s.approvalStatus !== 'PENDING' && (
+                              <button type="button" onClick={() => handleCompleteCourseSlots(s)} className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-emerald-700">Pass</button>
+                            )}
                             {(s.status === 'AVAILABLE' || s.status === 'BOOKED') && (
                               <button type="button" title="Hủy lịch" aria-label="Hủy lịch" onClick={() => handleCancelSchedule(s.id)} className="flex size-8 items-center justify-center rounded-lg border border-[#E2E8F0] text-amber-600 transition hover:bg-amber-50"><Icon name="close" size={15} /></button>
                             )}

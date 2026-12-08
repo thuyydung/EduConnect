@@ -17,7 +17,8 @@ public record ScheduleSlotDto(
     String startTime,
     String endTime,
     String note,
-    ScheduleStatus status
+    ScheduleStatus status,
+    String approvalStatus
 ) {
     public static ScheduleSlotDto from(ScheduleSlot slot) {
         return new ScheduleSlotDto(
@@ -32,7 +33,8 @@ public record ScheduleSlotDto(
             slot.getStartTime().toString().substring(0, 5),
             slot.getEndTime().toString().substring(0, 5),
             slot.getNote(),
-            slot.getStatus()
+            slot.getStatus(),
+            slot.getApprovalStatus()
         );
     }
 }

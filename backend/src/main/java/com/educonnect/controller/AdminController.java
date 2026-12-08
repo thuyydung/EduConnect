@@ -497,8 +497,10 @@ public class AdminController {
             }
             slot.setStudent(student);
             slot.setStatus(ScheduleStatus.BOOKED);
+            slot.setApprovalStatus("APPROVED");
         } else {
             slot.setStatus(ScheduleStatus.AVAILABLE);
+            slot.setApprovalStatus(null);
         }
 
         try {
@@ -531,6 +533,7 @@ public class AdminController {
         if (studentIdRaw == null || studentIdRaw.isBlank()) {
             slot.setStudent(null);
             slot.setStatus(ScheduleStatus.AVAILABLE);
+            slot.setApprovalStatus(null);
         } else {
             UUID studentId = UUID.fromString(studentIdRaw.trim());
             User student = userRepository.findById(studentId).orElse(null);
@@ -540,7 +543,59 @@ public class AdminController {
             }
             slot.setStudent(student);
             slot.setStatus(ScheduleStatus.BOOKED);
+            slot.setApprovalStatus("APPROVED");
         }
+        return ResponseEntity.ok(toScheduleResponse(scheduleSlotRepository.save(slot)));
+    }
+
+    @PatchMapping("/schedules/{id}/approve")
+    @Transactional
+    public ResponseEntity<?> approveScheduleBooking(@PathVariable UUID id) {
+        ScheduleSlot slot = scheduleSlotRepository.findById(id).orElse(null);
+        if (slot == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("message", "Không tìm thấy khung giờ."));
+        }
+        if (slot.getStatus() != ScheduleStatus.BOOKED || slot.getStudent() == null) {
+            return ResponseEntity.badRequest()
+                .body(Map.of("message", "Chỉ có thể duyệt khung giờ đang chờ học viên đăng ký."));
+        }
+        slot.setApprovalStatus("APPROVED");
+        return ResponseEntity.ok(toScheduleResponse(scheduleSlotRepository.save(slot)));
+    }
+
+    @PatchMapping("/schedules/{id}/reject")
+    @Transactional
+    public ResponseEntity<?> rejectScheduleBooking(@PathVariable UUID id) {
+        ScheduleSlot slot = scheduleSlotRepository.findById(id).orElse(null);
+        if (slot == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("message", "Không tìm thấy khung giờ."));
+        }
+        if (slot.getStatus() != ScheduleStatus.BOOKED) {
+            return ResponseEntity.badRequest()
+                .body(Map.of("message", "Chỉ có thể từ chối khung giờ đang chờ duyệt."));
+        }
+        slot.setStudent(null);
+        slot.setStatus(ScheduleStatus.AVAILABLE);
+        slot.setApprovalStatus(null);
+        return ResponseEntity.ok(toScheduleResponse(scheduleSlotRepository.save(slot)));
+    }
+
+    @PatchMapping("/schedules/{id}/complete")
+    @Transactional
+    public ResponseEntity<?> completeScheduleSlot(@PathVariable UUID id) {
+        ScheduleSlot slot = scheduleSlotRepository.findById(id).orElse(null);
+        if (slot == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("message", "Không tìm thấy khung giờ."));
+        }
+        if (slot.getStatus() != ScheduleStatus.BOOKED || slot.getStudent() == null) {
+            return ResponseEntity.badRequest()
+                .body(Map.of("message", "Chỉ có thể đánh dấu Pass cho lịch học đã được học viên đăng ký."));
+        }
+        slot.setStatus(ScheduleStatus.COMPLETED);
+        slot.setApprovalStatus("APPROVED");
         return ResponseEntity.ok(toScheduleResponse(scheduleSlotRepository.save(slot)));
     }
 
@@ -635,7 +690,8 @@ public class AdminController {
             slot.getStartTime().toString().substring(0, 5),
             slot.getEndTime().toString().substring(0, 5),
             slot.getNote(),
-            slot.getStatus()
+            slot.getStatus(),
+            slot.getApprovalStatus()
         );
     }
 

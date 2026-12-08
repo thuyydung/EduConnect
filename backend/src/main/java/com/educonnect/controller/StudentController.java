@@ -118,9 +118,19 @@ public class StudentController {
                 .body(Map.of("message", "Khung giờ này đã được đặt hoặc không còn khả dụng."));
         }
 
+        List<ScheduleSlot> myCurrentSlots = scheduleSlotRepository.findByStudentIdOrderByCreatedAtDesc(claims.userId());
+        boolean hasUnfinishedOtherCourse = myCurrentSlots.stream()
+            .anyMatch(s -> s.getStatus() == ScheduleStatus.BOOKED
+                && !s.getCourse().getId().equals(slot.getCourse().getId()));
+        if (hasUnfinishedOtherCourse) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("message", "Bạn cần hoàn thành và đạt (Pass) khóa học hiện tại trước khi đăng ký khóa học tiếp theo."));
+        }
+
         User student = userRepository.getReferenceById(claims.userId());
         slot.setStudent(student);
         slot.setStatus(ScheduleStatus.BOOKED);
+        slot.setApprovalStatus("PENDING");
         ScheduleSlot saved = scheduleSlotRepository.save(slot);
         return ResponseEntity.ok(ScheduleSlotDto.from(saved));
     }
@@ -144,6 +154,7 @@ public class StudentController {
         // Release slot back to AVAILABLE so another student or teacher can use it.
         slot.setStudent(null);
         slot.setStatus(ScheduleStatus.AVAILABLE);
+        slot.setApprovalStatus(null);
         ScheduleSlot saved = scheduleSlotRepository.save(slot);
         return ResponseEntity.ok(ScheduleSlotDto.from(saved));
     }

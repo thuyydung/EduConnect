@@ -48,6 +48,7 @@ interface StudentScheduleSlot {
   endTime: string;
   note?: string;
   status: ScheduleStatus;
+  approvalStatus?: string | null;
 }
 
 const JS_DAY_TO_VN = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
@@ -298,12 +299,14 @@ function Dashboard({
 function Schedule({
   availableSlots,
   mySlots,
+  pendingSlots,
   onBookCourse,
   onCancel,
   busy,
 }: {
   availableSlots: StudentScheduleSlot[];
   mySlots: StudentScheduleSlot[];
+  pendingSlots: StudentScheduleSlot[];
   onBookCourse: (courseTitle: string, slotIds: string[]) => Promise<void>;
   onCancel: (courseId: string, courseTitle: string) => Promise<void>;
   busy: boolean;
@@ -311,6 +314,8 @@ function Schedule({
   const [courseFilter, setCourseFilter] = useState('');
   const [teacherFilter, setTeacherFilter] = useState('');
   const [selectedCourseId, setSelectedCourseId] = useState('');
+
+  const activeUnfinishedSlot = [...mySlots, ...pendingSlots].find(s => s.status === 'BOOKED');
 
   const courseOptions = Array.from(new Map(availableSlots.map(s => [s.courseId, s.courseTitle])).entries());
   const teacherOptions = Array.from(new Map(availableSlots.map(s => [s.teacherId, s.teacherName])).entries());
@@ -355,7 +360,38 @@ function Schedule({
         )}
       />
     </Card>
+    {pendingSlots.length > 0 && (
+      <Card className="mb-5 border-amber-200 bg-amber-50/70 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
+              <h3 className="text-[14px] font-bold text-amber-900">
+                Đang chờ Admin duyệt ({pendingSlots[0].courseTitle})
+              </h3>
+            </div>
+            <p className="mt-1 text-[12px] text-amber-800">
+              Lịch đã đăng ký: {pendingSlots.map(p => `${p.dayOfWeek} (${p.startTime} - ${p.endTime})`).join(' & ')}. Khi Admin duyệt xong, lịch sẽ hiển thị trên thời khóa biểu tuần của bạn.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onCancel(pendingSlots[0].courseId, pendingSlots[0].courseTitle)}
+            className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+          >
+            Hủy yêu cầu
+          </button>
+        </div>
+      </Card>
+    )}
     <Card className="p-6">
+      {activeUnfinishedSlot && (
+        <div className="mb-5 rounded-xl border border-blue-200 bg-[#EBF4FF] px-4 py-3 text-[12px] text-[#0F2742]">
+          <strong className="text-[#0B58A6]">Khóa học tiếp theo đang bị khóa:</strong> Bạn đang trong lộ trình khóa{' '}
+          <strong>&ldquo;{activeUnfinishedSlot.courseTitle}&rdquo;</strong>. Bạn cần học xong và đạt (Pass) khóa hiện tại trước khi đăng ký khóa học tiếp theo.
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-5 max-sm:grid-cols-1">
         <label className="block"><span className="mb-2 block text-[12px] font-semibold text-[#334155]">Lọc theo khóa học</span><select value={courseFilter} onChange={e => { setCourseFilter(e.target.value); setSelectedCourseId(''); }} className="h-11 w-full rounded-lg border border-[#D7E0EA] bg-white px-3.5 text-[13px] text-[#334155] outline-none focus:border-[#0B58A6]"><option value="">Tất cả khóa học</option>{courseOptions.map(([id, title]) => <option key={id} value={id}>{title}</option>)}</select></label>
         <label className="block"><span className="mb-2 block text-[12px] font-semibold text-[#334155]">Lọc theo giáo viên</span><select value={teacherFilter} onChange={e => { setTeacherFilter(e.target.value); setSelectedCourseId(''); }} className="h-11 w-full rounded-lg border border-[#D7E0EA] bg-white px-3.5 text-[13px] text-[#334155] outline-none focus:border-[#0B58A6]"><option value="">Tất cả giáo viên</option>{teacherOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
@@ -388,9 +424,10 @@ function Schedule({
                       <input
                         type="radio"
                         name="course-schedule"
+                        disabled={Boolean(activeUnfinishedSlot)}
                         checked={selected}
                         onChange={() => setSelectedCourseId(group.courseId)}
-                        className="h-4 w-4 accent-[#0B58A6]"
+                        className="h-4 w-4 accent-[#0B58A6] disabled:cursor-not-allowed"
                       />
                       <div>
                         <p className="text-[14px] font-bold text-[#1E293B]">{group.courseTitle}</p>
@@ -430,7 +467,7 @@ function Schedule({
       <div className="mt-6 flex justify-end">
         <button
           type="button"
-          disabled={!selectedCourseId || busy}
+          disabled={!selectedCourseId || busy || Boolean(activeUnfinishedSlot)}
           onClick={() => {
             const target = groupedCourses.find(g => g.courseId === selectedCourseId);
             if (!target) return;
@@ -851,7 +888,7 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
       setAvailableSlots(prev => prev.filter(s => !bookedIds.has(s.id)));
       setMySlots(prev => [...bookedSlots, ...prev]);
       const daysSummary = bookedSlots.map(b => `${b.dayOfWeek} (${b.startTime} - ${b.endTime})`).join(' & ');
-      setNotice(`Đã đăng ký khóa "${courseTitle}" (${daysSummary}) thành công!`);
+      setNotice(`Đã gửi yêu cầu đăng ký khóa "${courseTitle}" (${daysSummary})! Vui lòng chờ Admin duyệt để hiển thị trên lịch học.`);
     } catch (err) {
       await loadSchedules();
       setNotice(err instanceof Error ? err.message : 'Không đặt được lịch học.');
@@ -883,7 +920,9 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
     }
   };
 
-  const currentRoomSlot = activeRoomSlot ?? mySlots.find(s => s.status === 'BOOKED') ?? null;
+  const approvedMySlots = mySlots.filter(s => s.status !== 'BOOKED' || s.approvalStatus !== 'PENDING');
+  const pendingMySlots = mySlots.filter(s => s.status === 'BOOKED' && s.approvalStatus === 'PENDING');
+  const currentRoomSlot = activeRoomSlot ?? approvedMySlots.find(s => s.status === 'BOOKED') ?? null;
 
   return <div className={`bg-[#F4F7FA] text-[#1E293B] ${page === 'classroom' && inCall ? 'h-screen overflow-hidden' : 'min-h-screen'}`}>
     <Sidebar page={page} setPage={(next) => { if (next === 'classroom') setInCall(false); setPage(next); }} onLogout={onLogout} />
@@ -900,11 +939,11 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
           <Dashboard
             setPage={setPage}
             onEnterClassroom={(slot) => { setActiveRoomSlot(slot); setInCall(true); setPage('classroom'); }}
-            mySlots={mySlots}
+            mySlots={approvedMySlots}
             availableCount={availableSlots.length}
           />
         )}
-        {page === 'schedule' && <Schedule availableSlots={availableSlots} mySlots={mySlots} onBookCourse={handleBookCourse} onCancel={handleCancelBooking} busy={busy} />}
+        {page === 'schedule' && <Schedule availableSlots={availableSlots} mySlots={approvedMySlots} pendingSlots={pendingMySlots} onBookCourse={handleBookCourse} onCancel={handleCancelBooking} busy={busy} />}
         {page === 'courses' && <Courses setPage={setPage} />}
         {page === 'classroom' && (
           inCall ? (
