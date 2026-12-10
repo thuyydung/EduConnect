@@ -8,7 +8,7 @@ import { CallHistoryPanel, loadCallHistory, saveCallHistory, type CallHistoryEnt
 import { WeeklyCalendarGrid } from '../../components/schedule/WeeklyCalendarGrid';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiRequest } from '../../services/apiClient';
-import { expandCourseLessons, safeParseJson, type EduSlide, type EduExercise } from '../../types/curriculum';
+import { expandCourseLessons, formatVnd, getCourseFee, safeParseJson, type EduSlide, type EduExercise } from '../../types/curriculum';
 
 interface StudentLessonItem {
   id: string;
@@ -696,6 +696,7 @@ function Dashboard({
 }
 
 function Schedule({
+  studentName,
   availableSlots,
   mySlots,
   pendingSlots,
@@ -703,18 +704,105 @@ function Schedule({
   onCancel,
   busy,
 }: {
+  studentName: string;
   availableSlots: StudentScheduleSlot[];
   mySlots: StudentScheduleSlot[];
   pendingSlots: StudentScheduleSlot[];
-  onBookCourse: (courseTitle: string, slotIds: string[]) => Promise<void>;
+  onBookCourse: (courseTitle: string, slotIds: string[], paymentRef?: string, paymentAmount?: number) => Promise<void>;
   onCancel: (courseId: string, courseTitle: string) => Promise<void>;
   busy: boolean;
 }) {
   const [courseFilter, setCourseFilter] = useState('');
   const [teacherFilter, setTeacherFilter] = useState('');
   const [selectedCourseId, setSelectedCourseId] = useState('');
+  const [momoModal, setMomoModal] = useState<{
+    paymentId: string;
+    courseTitle: string;
+    slotIds: string[];
+    amount: number;
+    confirmUrl: string;
+    status: 'PENDING' | 'PAID';
+  } | null>(null);
+  const [creatingMomo, setCreatingMomo] = useState(false);
 
   const activeUnfinishedSlot = [...mySlots, ...pendingSlots].find(s => s.status === 'BOOKED');
+
+  // Poll MoMo payment status when QR modal is open
+  useEffect(() => {
+    if (!momoModal || momoModal.status === 'PAID') return;
+    let cancelled = false;
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await apiRequest<{ status: string }>(`/public/momo/status/${momoModal.paymentId}`);
+        if (!cancelled && res.status === 'PAID') {
+          setMomoModal(prev => (prev ? { ...prev, status: 'PAID' } : null));
+        }
+      } catch {
+        // Ignore transient polling errors
+      }
+    }, 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [momoModal]);
+
+  // Auto-complete booking once MoMo payment is confirmed
+  useEffect(() => {
+    if (!momoModal || momoModal.status !== 'PAID') return;
+    const timeout = window.setTimeout(() => {
+      const target = momoModal;
+      setMomoModal(null);
+      setSelectedCourseId('');
+      void onBookCourse(target.courseTitle, target.slotIds, target.paymentId, target.amount);
+    }, 1100);
+    return () => window.clearTimeout(timeout);
+  }, [momoModal, onBookCourse]);
+
+  const handleOpenMomoPayment = async (courseTitle: string, slotIds: string[]) => {
+    const amount = getCourseFee(courseTitle);
+    setCreatingMomo(true);
+    try {
+      const created = await apiRequest<{
+        paymentId: string;
+        amount: number;
+        confirmUrl: string;
+      }>('/public/momo/create', {
+        method: 'POST',
+        body: JSON.stringify({ courseTitle, amount, studentName }),
+      });
+      setMomoModal({
+        paymentId: created.paymentId,
+        courseTitle,
+        slotIds,
+        amount: created.amount,
+        confirmUrl: created.confirmUrl,
+        status: 'PENDING',
+      });
+    } catch {
+      const fallbackId = `MOMO-${Date.now().toString().slice(-6)}`;
+      setMomoModal({
+        paymentId: fallbackId,
+        courseTitle,
+        slotIds,
+        amount,
+        confirmUrl: `${window.location.origin}/api/public/momo/confirm/${fallbackId}`,
+        status: 'PENDING',
+      });
+    } finally {
+      setCreatingMomo(false);
+    }
+  };
+
+  const handleSimulateMomoPaid = async () => {
+    if (!momoModal) return;
+    try {
+      await apiRequest(`/public/momo/confirm/${momoModal.paymentId}`, { method: 'POST' });
+    } catch {
+      // Allow local simulation even if backend restart is pending
+    }
+    setMomoModal(prev => (prev ? { ...prev, status: 'PAID' } : null));
+  };
 
   const courseOptions = Array.from(new Map(availableSlots.map(s => [s.courseId, s.courseTitle])).entries());
   const teacherOptions = Array.from(new Map(availableSlots.map(s => [s.teacherId, s.teacherName])).entries());
@@ -833,9 +921,14 @@ function Schedule({
                         <p className="mt-0.5 text-[12px] text-[#64748B]">GV: {group.teacherName}</p>
                       </div>
                     </div>
-                    <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700">
-                      {group.slots.length} buổi / tuần
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                        {formatVnd(getCourseFee(group.courseTitle))}
+                      </span>
+                      <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700">
+                        {group.slots.length} buổi / tuần
+                      </span>
+                    </div>
                   </div>
                   <div className="mt-3 grid grid-cols-1 gap-2.5 pl-7 sm:grid-cols-2">
                     {group.slots.map(slot => (
@@ -866,18 +959,91 @@ function Schedule({
       <div className="mt-6 flex justify-end">
         <button
           type="button"
-          disabled={!selectedCourseId || busy || Boolean(activeUnfinishedSlot)}
+          disabled={!selectedCourseId || busy || creatingMomo || Boolean(activeUnfinishedSlot)}
           onClick={() => {
             const target = groupedCourses.find(g => g.courseId === selectedCourseId);
             if (!target) return;
-            onBookCourse(target.courseTitle, target.slots.map(s => s.id)).then(() => setSelectedCourseId(''));
+            void handleOpenMomoPayment(target.courseTitle, target.slots.map(s => s.id));
           }}
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#0B58A6] px-6 text-[13px] font-semibold text-white transition-colors hover:bg-[#084a8d] disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#A50064] px-6 text-[13px] font-semibold text-white transition-colors hover:bg-[#8A0053] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {busy ? 'Đang xử lý...' : 'Xác nhận đăng ký khóa & lịch học'} <Icon name="arrow" size={16} />
+          {creatingMomo || busy ? 'Đang xử lý...' : 'Thanh toán MoMo & Đăng ký khóa học'} <Icon name="arrow" size={16} />
         </button>
       </div>
     </Card>
+
+    {/* MoMo QR Payment Modal */}
+    {momoModal && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2742]/65 p-4 backdrop-blur-sm">
+        <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div className="flex items-center justify-between bg-[#A50064] px-6 py-4 text-white">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-pink-200">
+                Cổng thanh toán ví MoMo
+              </p>
+              <h3 className="mt-0.5 text-base font-bold">Quét mã QR để thanh toán</h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMomoModal(null)}
+              className="rounded-lg bg-white/15 px-2.5 py-1 text-xs font-semibold hover:bg-white/25"
+            >
+              Đóng
+            </button>
+          </div>
+
+          <div className="p-6 text-center">
+            {momoModal.status === 'PAID' ? (
+              <div className="py-8">
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-2xl font-bold text-emerald-700">
+                  ✓
+                </div>
+                <h4 className="mt-4 text-lg font-bold text-emerald-700">
+                  Thanh toán MoMo thành công!
+                </h4>
+                <p className="mt-1.5 text-xs text-[#64748B]">
+                  Đang gửi yêu cầu đăng ký khóa học sang Admin để duyệt...
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="rounded-xl border border-pink-100 bg-pink-50/60 p-3.5 text-left text-xs">
+                  <p className="font-semibold text-[#1E293B]">{momoModal.courseTitle}</p>
+                  <div className="mt-1.5 flex items-center justify-between">
+                    <span className="text-[#64748B]">Mã giao dịch: <strong>{momoModal.paymentId}</strong></span>
+                    <span className="text-base font-bold text-[#A50064]">{formatVnd(momoModal.amount)}</span>
+                  </div>
+                </div>
+
+                <div className="my-5 flex flex-col items-center">
+                  <div className="rounded-2xl border-2 border-[#A50064]/30 bg-white p-3 shadow-sm">
+                    <img
+                      src={`https://api.qrserver.com/v1/create-qr-code/?size=210x210&data=${encodeURIComponent(momoModal.confirmUrl)}`}
+                      alt="Mã QR thanh toán MoMo"
+                      className="h-[210px] w-[210px]"
+                    />
+                  </div>
+                  <p className="mt-3 text-xs text-[#475569]">
+                    Dùng camera điện thoại hoặc ứng dụng quét mã QR trên để xác nhận thanh toán.
+                  </p>
+                  <p className="mt-1 text-[11px] text-[#94A3B8]">
+                    Đang chờ xác nhận tự động từ điện thoại...
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleSimulateMomoPaid}
+                  className="w-full rounded-xl bg-[#A50064] py-2.5 text-xs font-bold text-white transition hover:bg-[#8A0053]"
+                >
+                  Xác nhận đã thanh toán (Giả lập quét mã)
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    )}
   </div>;
 }
 
@@ -1543,21 +1709,29 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
     loadSchedules();
   }, []);
 
-  const handleBookCourse = async (courseTitle: string, slotIds: string[]) => {
+  const handleBookCourse = async (
+    courseTitle: string,
+    slotIds: string[],
+    paymentRef?: string,
+    paymentAmount?: number,
+  ) => {
     if (slotIds.length === 0) return;
     setBusy(true);
     setNotice('');
     try {
       const bookedSlots: StudentScheduleSlot[] = [];
       for (const slotId of slotIds) {
-        const booked = await apiRequest<StudentScheduleSlot>(`/student/schedules/${slotId}/book`, { method: 'POST' });
+        const booked = await apiRequest<StudentScheduleSlot>(`/student/schedules/${slotId}/book`, {
+          method: 'POST',
+          body: JSON.stringify({ paymentRef, paymentAmount }),
+        });
         bookedSlots.push(booked);
       }
       const bookedIds = new Set(bookedSlots.map(b => b.id));
       setAvailableSlots(prev => prev.filter(s => !bookedIds.has(s.id)));
       setMySlots(prev => [...bookedSlots, ...prev]);
       const daysSummary = bookedSlots.map(b => `${b.dayOfWeek} (${b.startTime} - ${b.endTime})`).join(' & ');
-      setNotice(`Đã gửi yêu cầu đăng ký khóa "${courseTitle}" (${daysSummary})! Vui lòng chờ Admin duyệt để hiển thị trên lịch học.`);
+      setNotice(`Đã thanh toán MoMo & gửi yêu cầu đăng ký khóa "${courseTitle}" (${daysSummary})! Vui lòng chờ Admin duyệt.`);
     } catch (err) {
       await loadSchedules();
       setNotice(err instanceof Error ? err.message : 'Không đặt được lịch học.');
@@ -1614,7 +1788,7 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
             onSendLeaveRequest={(msg) => setNotice(msg)}
           />
         )}
-        {page === 'schedule' && <Schedule availableSlots={availableSlots} mySlots={approvedMySlots} pendingSlots={pendingMySlots} onBookCourse={handleBookCourse} onCancel={handleCancelBooking} busy={busy} />}
+        {page === 'schedule' && <Schedule studentName={user?.fullName || 'Học viên'} availableSlots={availableSlots} mySlots={approvedMySlots} pendingSlots={pendingMySlots} onBookCourse={handleBookCourse} onCancel={handleCancelBooking} busy={busy} />}
         {page === 'courses' && <Courses mySlots={approvedMySlots} setPage={setPage} />}
         {page === 'classroom' && (
           inCall ? (

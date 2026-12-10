@@ -147,3 +147,17 @@ export function expandCourseLessons<T extends ExpandableLesson>(
   }
   return base;
 }
+
+export function getCourseFee(titleOrLevel?: string | null): number {
+  const lower = (titleOrLevel || '').toLowerCase();
+  if (lower.includes('master')) return 8500000;
+  if (lower.includes('intensive')) return 7200000;
+  if (lower.includes('preparation')) return 6300000;
+  if (lower.includes('foundation')) return 5400000;
+  if (lower.includes('introduction')) return 4500000;
+  return 5400000;
+}
+
+export function formatVnd(amount: number): string {
+  return `${amount.toLocaleString('vi-VN')} đ`;
+}

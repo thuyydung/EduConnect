@@ -5,7 +5,7 @@ import { EduConnectSlideViewer } from '../../components/common/EduConnectSlideVi
 import { WeeklyCalendarGrid } from '../../components/schedule/WeeklyCalendarGrid'
 import { useAuth } from '../../contexts/AuthContext'
 import { apiRequest } from '../../services/apiClient'
-import { expandCourseLessons, safeParseJson, type CourseLevel, type EduExercise, type EduSlide, type LevelLesson } from '../../types/curriculum'
+import { expandCourseLessons, formatVnd, getCourseFee, safeParseJson, type CourseLevel, type EduExercise, type EduSlide, type ExpandableLesson, type LevelLesson } from '../../types/curriculum'
 import { AdminOverviewPanel } from './AdminOverviewPanel'
 import { LevelCurriculumPanel } from './LevelCurriculumPanel'
 
@@ -124,6 +124,8 @@ interface AdminScheduleSlot {
   note?: string
   status: ScheduleStatus
   approvalStatus?: string | null
+  paymentRef?: string | null
+  paymentAmount?: number | null
 }
 
 const SCHEDULE_STATUS_LABEL: Record<ScheduleStatus, string> = {
@@ -163,7 +165,8 @@ function EmptyArt() {
 
 export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
   const { user: currentUser } = useAuth()
-  const [view, setView] = useState<'overview' | 'users' | 'levels' | 'courses' | 'schedules'>('users')
+  const [view, setView] = useState<'overview' | 'users' | 'levels' | 'courses' | 'schedules' | 'approvals'>('users')
+  const [selectedApprovalKey, setSelectedApprovalKey] = useState<string | null>(null)
   const [role, setRole] = useState<RoleLabel>('Học viên')
   const [modal, setModal] = useState(false)
   const [users, setUsers] = useState<AdminUser[]>([])
@@ -663,9 +666,28 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
       (!schedStatusFilter || s.status === schedStatusFilter),
   )
 
-  const menu: { label: string; icon: IconName; key: 'overview' | 'users' | 'levels' | 'courses' | 'schedules'; role?: RoleLabel }[] = [
+  const allEnrollmentGroups = Array.from(
+    schedules
+      .filter(s => (s.status === 'BOOKED' || s.status === 'COMPLETED') && s.studentId)
+      .reduce((map, s) => {
+        const key = `${s.studentId}::${s.courseId}`
+        const list = map.get(key) || []
+        list.push(s)
+        map.set(key, list)
+        return map
+      }, new Map<string, AdminScheduleSlot[]>()),
+  )
+    .map(([key, slots]) => ({ key, slots }))
+    .sort((a, b) => {
+      const aPending = a.slots.some(s => s.status === 'BOOKED' && s.approvalStatus === 'PENDING') ? 0 : 1
+      const bPending = b.slots.some(s => s.status === 'BOOKED' && s.approvalStatus === 'PENDING') ? 0 : 1
+      return aPending - bPending
+    })
+
+  const menu: { label: string; icon: IconName; key: 'overview' | 'users' | 'levels' | 'courses' | 'schedules' | 'approvals'; role?: RoleLabel; badge?: number }[] = [
     { label: 'Tổng quan', icon: 'grid', key: 'overview' },
     ...roles.map((r, i) => ({ label: `Quản lý ${r}`, icon: (['users', 'teacher', 'parents'] as IconName[])[i], key: 'users' as const, role: r })),
+    { label: 'Duyệt khóa học', icon: 'check', key: 'approvals', badge: pendingApprovalGroups.length },
     { label: 'Quản lý Level & Slide', icon: 'file', key: 'levels' },
     { label: 'Quản lý Khóa học', icon: 'book', key: 'courses' },
     { label: 'Quản lý Thời gian biểu', icon: 'clock', key: 'schedules' },
@@ -676,20 +698,244 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
       <a href="#" onClick={e => { e.preventDefault(); setView('users') }} className="flex h-[88px] items-center px-7 max-lg:px-5" aria-label="EduConnect trang chủ"><span className="max-lg:hidden"><EduConnectLogo subtitle="Quản trị viên" /></span><span className="hidden max-lg:inline-flex"><EduConnectLogo compact /></span></a>
       <div className="mx-5 border-t border-[#E2E8F0]" />
       <div className="px-7 pb-3 pt-7 text-[12px] font-semibold tracking-[1.5px] text-[#64748B] max-lg:hidden">KHÔNG GIAN QUẢN TRỊ</div>
-      <nav className="space-y-2 px-4 pt-1">{menu.map(item => { const selected = view === item.key && (!item.role || role === item.role); return <button key={item.label} title={item.label} onClick={() => { setView(item.key); if (item.role) setRole(item.role) }} className={`flex min-h-[48px] w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition ${selected ? 'bg-[#EBF4FF] text-[#0B58A6]' : 'text-[#64748B] hover:bg-slate-50'}`}><Icon name={item.icon} /><span className="max-lg:hidden">{item.label}</span>{selected && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#0B58A6] max-lg:hidden" />}</button> })}</nav>
+      <nav className="space-y-2 px-4 pt-1">{menu.map(item => { const selected = view === item.key && (!item.role || role === item.role); return <button key={item.label} title={item.label} onClick={() => { setView(item.key); setSelectedApprovalKey(null); if (item.role) setRole(item.role) }} className={`flex min-h-[48px] w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition ${selected ? 'bg-[#EBF4FF] text-[#0B58A6]' : 'text-[#64748B] hover:bg-slate-50'}`}><Icon name={item.icon} /><span className="max-lg:hidden">{item.label}</span>{item.badge && item.badge > 0 ? <span className="ml-auto rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-bold text-white max-lg:hidden">{item.badge}</span> : selected ? <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#0B58A6] max-lg:hidden" /> : null}</button> })}</nav>
       <div className="mt-auto p-4"><div className="mb-5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 max-lg:hidden"><span className="mb-3 flex size-8 items-center justify-center rounded-lg bg-white text-[#0B58A6]"><Icon name="shield" size={19} /></span><p className="text-sm font-semibold">Không gian quản trị</p><p className="mt-1 text-[12px] leading-5 text-[#64748B]">Quản lý tập trung.<br />Kết nối hành trình học tập.</p></div><div className="mb-3 border-t border-[#E2E8F0]" /><button className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-[#EF4444] hover:bg-red-50" onClick={() => onLogout && onLogout()}><Icon name="logout" /><span className="max-lg:hidden">Đăng xuất</span></button></div>
     </aside>
     <div className="ml-[248px] max-lg:ml-[80px]">
-      <header className="sticky top-0 z-20 flex h-[88px] items-center justify-between border-b border-[#E2E8F0] bg-white px-9 max-md:px-5"><div className="flex items-center gap-2 text-sm text-[#64748B]"><span>Không gian quản trị</span><span className="px-2 text-slate-300">/</span><span className="font-medium text-[#1E293B]">{view === 'levels' ? 'Quản lý Level & Slide' : view === 'courses' ? 'Quản lý Khóa học' : view === 'schedules' ? 'Quản lý Thời gian biểu' : view === 'overview' ? 'Tổng quan' : `Quản lý ${role}`}</span></div><div className="flex items-center gap-6"><div className="relative"><button onClick={() => setNotifications(!notifications)} aria-label="Thông báo, 0 thông báo" aria-expanded={notifications} className="relative flex size-11 items-center justify-center text-[#64748B]"><Icon name="bell" size={22} /><span className="absolute right-0 top-0 rounded-full border-2 border-white bg-[#0B58A6] px-1 text-[12px] leading-4 text-white">0</span></button>{notifications && <div className="absolute right-0 top-14 z-30 w-64 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-lg"><p className="font-semibold">Thông báo</p><p className="mt-4 text-sm text-[#64748B]">Chưa có thông báo</p></div>}</div><div className="h-8 border-l border-[#E2E8F0]" /><div className="flex items-center gap-3"><div className="flex size-10 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#EBF4FF] text-sm font-bold text-[#0B58A6]">{(currentUser?.fullName || 'A').charAt(0).toUpperCase()}</div><div className="max-sm:hidden"><p className="text-sm font-semibold">{currentUser?.fullName || 'Admin EduConnect'}</p><p className="mt-1 text-[12px] text-[#64748B]">{currentUser?.email || 'Quản trị viên'}</p></div></div></div></header>
+      <header className="sticky top-0 z-20 flex h-[88px] items-center justify-between border-b border-[#E2E8F0] bg-white px-9 max-md:px-5"><div className="flex items-center gap-2 text-sm text-[#64748B]"><span>Không gian quản trị</span><span className="px-2 text-slate-300">/</span><span className="font-medium text-[#1E293B]">{view === 'approvals' ? 'Duyệt khóa học' : view === 'levels' ? 'Quản lý Level & Slide' : view === 'courses' ? 'Quản lý Khóa học' : view === 'schedules' ? 'Quản lý Thời gian biểu' : view === 'overview' ? 'Tổng quan' : `Quản lý ${role}`}</span></div><div className="flex items-center gap-6"><div className="relative"><button onClick={() => setNotifications(!notifications)} aria-label="Thông báo, 0 thông báo" aria-expanded={notifications} className="relative flex size-11 items-center justify-center text-[#64748B]"><Icon name="bell" size={22} /><span className="absolute right-0 top-0 rounded-full border-2 border-white bg-[#0B58A6] px-1 text-[12px] leading-4 text-white">0</span></button>{notifications && <div className="absolute right-0 top-14 z-30 w-64 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-lg"><p className="font-semibold">Thông báo</p><p className="mt-4 text-sm text-[#64748B]">Chưa có thông báo</p></div>}</div><div className="h-8 border-l border-[#E2E8F0]" /><div className="flex items-center gap-3"><div className="flex size-10 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#EBF4FF] text-sm font-bold text-[#0B58A6]">{(currentUser?.fullName || 'A').charAt(0).toUpperCase()}</div><div className="max-sm:hidden"><p className="text-sm font-semibold">{currentUser?.fullName || 'Admin EduConnect'}</p><p className="mt-1 text-[12px] text-[#64748B]">{currentUser?.email || 'Quản trị viên'}</p></div></div></div></header>
       <main className="mx-auto max-w-[1600px] px-9 py-8 max-md:px-5">
-        <div className="mb-7 flex flex-wrap items-center justify-between gap-4"><div><div className="mb-2 flex items-center gap-2 text-[12px] font-semibold tracking-[1.6px] text-[#0B58A6]"><span className="h-1 w-5 rounded bg-[#0B58A6]" />QUẢN TRỊ HỆ THỐNG</div><h1 className="text-[28px] font-bold tracking-[-0.8px]">{view === 'levels' ? 'Quản lý Level & Giáo trình Slide' : view === 'courses' ? 'Quản lý Khóa học' : view === 'schedules' ? 'Quản lý Thời gian biểu' : view === 'overview' ? 'Tổng quan hệ thống' : `Quản lý ${role}`}</h1><p className="mt-2 text-sm text-[#64748B]">{view === 'levels' ? 'Thiết kế Level học, soạn Slide bài giảng theo format riêng của EduConnect và bộ bài tập Pre-class / Post-class.' : view === 'courses' ? 'Quản lý danh sách khóa học, giáo trình Level và phân công giáo viên.' : view === 'schedules' ? 'Điều phối toàn bộ khung giờ dạy cố định, theo dõi trạng thái đặt lịch và xử lý trùng lịch.' : view === 'overview' ? 'Thống kê tổng hợp toàn bộ tài khoản và khóa học trong hệ thống.' : `Theo dõi số liệu và quản lý danh sách tài khoản ${role.toLowerCase()}.`}</p></div><span className="flex items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] font-medium text-[#64748B]"><span className={`size-1.5 rounded-full ${loadError ? 'bg-red-500' : 'bg-[#10B981]'}`} />{loadError ? 'Mất kết nối Backend' : 'Kết nối Supabase'}</span></div>
+        <div className="mb-7 flex flex-wrap items-center justify-between gap-4"><div><div className="mb-2 flex items-center gap-2 text-[12px] font-semibold tracking-[1.6px] text-[#0B58A6]"><span className="h-1 w-5 rounded bg-[#0B58A6]" />QUẢN TRỊ HỆ THỐNG</div><h1 className="text-[28px] font-bold tracking-[-0.8px]">{view === 'approvals' ? 'Duyệt khóa học học viên' : view === 'levels' ? 'Quản lý Level & Giáo trình Slide' : view === 'courses' ? 'Quản lý Khóa học' : view === 'schedules' ? 'Quản lý Thời gian biểu' : view === 'overview' ? 'Tổng quan hệ thống' : `Quản lý ${role}`}</h1><p className="mt-2 text-sm text-[#64748B]">{view === 'approvals' ? 'Kiểm tra thông tin khóa học, số tiền thanh toán MoMo, lộ trình học trước khi bấm duyệt cho học viên.' : view === 'levels' ? 'Thiết kế Level học, soạn Slide bài giảng theo format riêng của EduConnect và bộ bài tập Pre-class / Post-class.' : view === 'courses' ? 'Quản lý danh sách khóa học, giáo trình Level và phân công giáo viên.' : view === 'schedules' ? 'Điều phối toàn bộ khung giờ dạy cố định, theo dõi trạng thái đặt lịch và xử lý trùng lịch.' : view === 'overview' ? 'Thống kê tổng hợp toàn bộ tài khoản và khóa học trong hệ thống.' : `Theo dõi số liệu và quản lý danh sách tài khoản ${role.toLowerCase()}.`}</p></div><span className="flex items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] font-medium text-[#64748B]"><span className={`size-1.5 rounded-full ${loadError ? 'bg-red-500' : 'bg-[#10B981]'}`} />{loadError ? 'Mất kết nối Backend' : 'Kết nối Supabase'}</span></div>
         {loadError && (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-5 py-3.5 text-sm text-red-700">
             <span>Không tải được dữ liệu từ Backend ({loadError}). Hãy chắc chắn Backend đang chạy ở cổng 8080.</span>
             <button type="button" onClick={loadAdminData} className="rounded-lg border border-red-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100">Thử tải lại</button>
           </div>
         )}
-        {view === 'levels' ? (
+        {view === 'approvals' ? (
+          (() => {
+            const activeApproval = allEnrollmentGroups.find(g => g.key === selectedApprovalKey)
+            if (activeApproval) {
+              const first = activeApproval.slots[0]
+              const student = users.find(u => u.id === first.studentId)
+              const course = courses.find(c => c.id === first.courseId)
+              const level = levels.find(l => l.id === course?.levelId || l.name === course?.levelName)
+              const fee = first.paymentAmount || getCourseFee(first.courseTitle)
+              const isPending = activeApproval.slots.some(s => s.status === 'BOOKED' && s.approvalStatus === 'PENDING')
+              const isCompleted = activeApproval.slots.every(s => s.status === 'COMPLETED')
+              const roadmapLessons = expandCourseLessons(
+                { id: first.courseId, title: first.courseTitle, teacherName: first.teacherName },
+                [] as ExpandableLesson[],
+              )
+
+              return (
+                <div className="space-y-6">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedApprovalKey(null)}
+                      className={secondary}
+                    >
+                      &larr; Quay lại danh sách duyệt khóa học
+                    </button>
+                    <span
+                      className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                        isPending
+                          ? 'bg-amber-50 text-amber-700'
+                          : isCompleted
+                            ? 'bg-violet-50 text-violet-700'
+                            : 'bg-emerald-50 text-emerald-700'
+                      }`}
+                    >
+                      {isPending ? 'Chờ Admin duyệt' : isCompleted ? 'Đã hoàn thành (Pass)' : 'Đã duyệt khóa học'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+                    {/* Thông tin học viên */}
+                    <div className="rounded-xl border border-[#E2E8F0] bg-white p-5">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#0B58A6]">1. Thông tin học viên</p>
+                      <h3 className="mt-2 text-lg font-bold text-[#1E293B]">{student?.fullName || first.studentName}</h3>
+                      <div className="mt-3 space-y-1.5 text-sm text-[#475569]">
+                        <p>Email: <strong className="text-[#1E293B]">{student?.email || '--'}</strong></p>
+                        <p>Số điện thoại: <strong className="text-[#1E293B]">{student?.phone || '--'}</strong></p>
+                        <p>Phụ huynh liên kết: <strong className="text-[#1E293B]">{student?.linkedNames.join(', ') || 'Chưa liên kết'}</strong></p>
+                      </div>
+                    </div>
+
+                    {/* Thông tin khóa học & lịch */}
+                    <div className="rounded-xl border border-[#E2E8F0] bg-white p-5">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#0B58A6]">2. Thông tin khóa học</p>
+                      <h3 className="mt-2 text-lg font-bold text-[#1E293B]">{first.courseTitle}</h3>
+                      <div className="mt-3 space-y-1.5 text-sm text-[#475569]">
+                        <p>Giáo viên: <strong className="text-[#1E293B]">{first.teacherName}</strong></p>
+                        <p>Tổng số buổi: <strong className="text-[#1E293B]">{course?.totalSessions ?? 36} buổi (1:1)</strong></p>
+                        <p>
+                          Lịch học cố định:{' '}
+                          <strong className="text-[#1E293B]">
+                            {activeApproval.slots.map(s => `${s.dayOfWeek} (${s.startTime} - ${s.endTime})`).join(' & ')}
+                          </strong>
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Số tiền & Thanh toán MoMo */}
+                    <div className="rounded-xl border border-pink-200 bg-pink-50/40 p-5">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#A50064]">3. Thanh toán qua MoMo</p>
+                      <p className="mt-2 text-2xl font-bold text-[#A50064]">{formatVnd(fee)}</p>
+                      <div className="mt-3 space-y-1.5 text-sm text-[#475569]">
+                        <p>
+                          Mã giao dịch:{' '}
+                          <strong className="font-mono text-[#1E293B]">{first.paymentRef || 'MOMO-DIRECT'}</strong>
+                        </p>
+                        <p>
+                          Trạng thái:{' '}
+                          <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                            Đã thanh toán MoMo
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Lộ trình khóa học */}
+                  <div className="rounded-xl border border-[#E2E8F0] bg-white p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-4">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#0B58A6]">4. Lộ trình đào tạo</p>
+                        <h3 className="mt-1 text-base font-bold text-[#1E293B]">
+                          Level: {course?.levelName || level?.name || 'EduConnect Standard'}
+                        </h3>
+                        {level?.targetRange && (
+                          <p className="mt-0.5 text-xs text-[#64748B]">{level.targetRange}</p>
+                        )}
+                      </div>
+                      <span className="rounded-full bg-[#EBF4FF] px-3 py-1 text-xs font-semibold text-[#0B58A6]">
+                        {roadmapLessons.length} bài học chuẩn
+                      </span>
+                    </div>
+                    <div className="mt-4 grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                      {roadmapLessons.map((l, idx) => (
+                        <div key={l.id} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-xs">
+                          <span className="font-semibold text-[#0B58A6]">{idx + 1}. {l.unitTitle}</span>
+                          <p className="mt-0.5 font-medium text-[#1E293B]">{l.title}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Nút hành động duyệt */}
+                  {isPending && (
+                    <div className="flex flex-wrap items-center justify-end gap-3 rounded-xl border border-[#E2E8F0] bg-white p-5">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await handleRejectGroup(activeApproval.slots)
+                          setSelectedApprovalKey(null)
+                        }}
+                        className="rounded-lg border border-red-200 bg-white px-5 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-50"
+                      >
+                        Từ chối yêu cầu
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await handleApproveGroup(activeApproval.slots)
+                          setSelectedApprovalKey(null)
+                        }}
+                        className={primary}
+                      >
+                        <Icon name="check" size={18} /> Duyệt khóa học
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )
+            }
+
+            return (
+              <div className="space-y-4">
+                <section className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
+                  <div className="flex items-center justify-between border-b border-[#E2E8F0] px-6 py-4">
+                    <div className="flex items-center gap-3">
+                      <h2 className="text-base font-semibold">Danh sách đăng ký khóa học cần duyệt</h2>
+                      <span className="rounded-md bg-[#EBF4FF] px-2.5 py-0.5 text-xs font-semibold text-[#0B58A6]">
+                        {allEnrollmentGroups.length}
+                      </span>
+                    </div>
+                  </div>
+                  {allEnrollmentGroups.length === 0 ? (
+                    <div className="p-10 text-center text-sm text-[#64748B]">
+                      Chưa có học viên nào đăng ký khóa học.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[820px] border-collapse text-left text-sm">
+                        <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs text-[#64748B]">
+                          <tr>
+                            <th className="px-6 py-3.5 font-medium">Học viên</th>
+                            <th className="px-4 py-3.5 font-medium">Khóa học</th>
+                            <th className="px-4 py-3.5 font-medium">Lịch học</th>
+                            <th className="px-4 py-3.5 font-medium">Số tiền (MoMo)</th>
+                            <th className="px-4 py-3.5 font-medium">Trạng thái</th>
+                            <th className="px-4 py-3.5 font-medium">Thao tác</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {allEnrollmentGroups.map(({ key, slots }) => {
+                            const first = slots[0]
+                            const isPending = slots.some(s => s.status === 'BOOKED' && s.approvalStatus === 'PENDING')
+                            const isCompleted = slots.every(s => s.status === 'COMPLETED')
+                            const fee = first.paymentAmount || getCourseFee(first.courseTitle)
+                            return (
+                              <tr key={key} className="border-b border-[#E2E8F0] hover:bg-slate-50/70">
+                                <td className="px-6 py-4 font-semibold text-[#1E293B]">{first.studentName}</td>
+                                <td className="px-4 py-4">
+                                  <p className="font-medium text-[#1E293B]">{first.courseTitle}</p>
+                                  <p className="text-xs text-[#64748B]">GV: {first.teacherName}</p>
+                                </td>
+                                <td className="px-4 py-4 text-xs text-[#475569]">
+                                  {slots.map(s => `${s.dayOfWeek} (${s.startTime})`).join(', ')}
+                                </td>
+                                <td className="px-4 py-4">
+                                  <p className="font-bold text-[#A50064]">{formatVnd(fee)}</p>
+                                  {first.paymentRef && (
+                                    <p className="font-mono text-[11px] text-[#64748B]">{first.paymentRef}</p>
+                                  )}
+                                </td>
+                                <td className="px-4 py-4">
+                                  <span
+                                    className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                                      isPending
+                                        ? 'bg-amber-50 text-amber-700'
+                                        : isCompleted
+                                          ? 'bg-violet-50 text-violet-700'
+                                          : 'bg-emerald-50 text-emerald-700'
+                                    }`}
+                                  >
+                                    {isPending ? 'Chờ duyệt' : isCompleted ? 'Đã Pass' : 'Đã duyệt'}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-4">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedApprovalKey(key)}
+                                    className="rounded-lg bg-[#0B58A6] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#084783]"
+                                  >
+                                    {isPending ? 'Xem & Duyệt' : 'Xem chi tiết'}
+                                  </button>
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              </div>
+            )
+          })()
+        ) : view === 'levels' ? (
           <LevelCurriculumPanel levels={levels} onLevelsChange={setLevels} onNotice={setNotice} />
         ) : view === 'schedules' ? <div className="space-y-6">
           <div className="grid grid-cols-3 gap-5 max-md:grid-cols-1">
@@ -735,6 +981,16 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedApprovalKey(key)
+                            setView('approvals')
+                          }}
+                          className="rounded-lg border border-[#0B58A6] bg-white px-3.5 py-2 text-xs font-semibold text-[#0B58A6] transition hover:bg-[#EBF4FF]"
+                        >
+                          Xem chi tiết
+                        </button>
                         <button
                           type="button"
                           onClick={() => handleRejectGroup(slots)}

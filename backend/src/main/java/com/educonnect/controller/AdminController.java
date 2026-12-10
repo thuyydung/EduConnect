@@ -579,6 +579,8 @@ public class AdminController {
         slot.setStudent(null);
         slot.setStatus(ScheduleStatus.AVAILABLE);
         slot.setApprovalStatus(null);
+        slot.setPaymentRef(null);
+        slot.setPaymentAmount(null);
         return ResponseEntity.ok(toScheduleResponse(scheduleSlotRepository.save(slot)));
     }
 
@@ -691,7 +693,9 @@ public class AdminController {
             slot.getEndTime().toString().substring(0, 5),
             slot.getNote(),
             slot.getStatus(),
-            slot.getApprovalStatus()
+            slot.getApprovalStatus(),
+            slot.getPaymentRef(),
+            slot.getPaymentAmount()
         );
     }
 

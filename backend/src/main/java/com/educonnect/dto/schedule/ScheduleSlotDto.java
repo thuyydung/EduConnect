@@ -18,7 +18,9 @@ public record ScheduleSlotDto(
     String endTime,
     String note,
     ScheduleStatus status,
-    String approvalStatus
+    String approvalStatus,
+    String paymentRef,
+    Long paymentAmount
 ) {
     public static ScheduleSlotDto from(ScheduleSlot slot) {
         return new ScheduleSlotDto(
@@ -34,7 +36,9 @@ public record ScheduleSlotDto(
             slot.getEndTime().toString().substring(0, 5),
             slot.getNote(),
             slot.getStatus(),
-            slot.getApprovalStatus()
+            slot.getApprovalStatus(),
+            slot.getPaymentRef(),
+            slot.getPaymentAmount()
         );
     }
 }

@@ -110,7 +110,8 @@ public class StudentController {
     @Transactional
     public ResponseEntity<?> bookScheduleSlot(
         @AuthenticationPrincipal JwtClaims claims,
-        @PathVariable UUID id
+        @PathVariable UUID id,
+        @RequestBody(required = false) Map<String, Object> body
     ) {
         ScheduleSlot slot = scheduleSlotRepository.findById(id).orElse(null);
         if (slot == null) {
@@ -135,6 +136,20 @@ public class StudentController {
         slot.setStudent(student);
         slot.setStatus(ScheduleStatus.BOOKED);
         slot.setApprovalStatus("PENDING");
+        if (body != null) {
+            Object refObj = body.get("paymentRef");
+            if (refObj != null && !refObj.toString().isBlank()) {
+                slot.setPaymentRef(refObj.toString().trim());
+            }
+            Object amtObj = body.get("paymentAmount");
+            if (amtObj instanceof Number num) {
+                slot.setPaymentAmount(num.longValue());
+            } else if (amtObj != null) {
+                try {
+                    slot.setPaymentAmount(Long.parseLong(amtObj.toString().trim()));
+                } catch (NumberFormatException ignored) {}
+            }
+        }
         ScheduleSlot saved = scheduleSlotRepository.save(slot);
         return ResponseEntity.ok(ScheduleSlotDto.from(saved));
     }
@@ -159,6 +174,8 @@ public class StudentController {
         slot.setStudent(null);
         slot.setStatus(ScheduleStatus.AVAILABLE);
         slot.setApprovalStatus(null);
+        slot.setPaymentRef(null);
+        slot.setPaymentAmount(null);
         ScheduleSlot saved = scheduleSlotRepository.save(slot);
         return ResponseEntity.ok(ScheduleSlotDto.from(saved));
     }

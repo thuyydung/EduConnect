@@ -48,6 +48,12 @@ public class ScheduleSlot {
     @Column(name = "approval_status", length = 20)
     private String approvalStatus;
 
+    @Column(name = "payment_ref", length = 60)
+    private String paymentRef;
+
+    @Column(name = "payment_amount")
+    private Long paymentAmount;
+
     @Column(name = "reminded_15m", nullable = false)
     private boolean reminded15m = false;
 
@@ -73,6 +79,10 @@ public class ScheduleSlot {
     public void setStatus(ScheduleStatus status) { this.status = status; }
     public String getApprovalStatus() { return approvalStatus; }
     public void setApprovalStatus(String approvalStatus) { this.approvalStatus = approvalStatus; }
+    public String getPaymentRef() { return paymentRef; }
+    public void setPaymentRef(String paymentRef) { this.paymentRef = paymentRef; }
+    public Long getPaymentAmount() { return paymentAmount; }
+    public void setPaymentAmount(Long paymentAmount) { this.paymentAmount = paymentAmount; }
     public boolean isReminded15m() { return reminded15m; }
     public void setReminded15m(boolean reminded15m) { this.reminded15m = reminded15m; }
     public OffsetDateTime getCreatedAt() { return createdAt; }
