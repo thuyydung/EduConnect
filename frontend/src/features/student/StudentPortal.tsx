@@ -977,7 +977,25 @@ function Courses({ mySlots, setPage }: { mySlots: StudentScheduleSlot[]; setPage
       .finally(() => setLoading(false));
   }, []);
 
-  const enrolledCourses = courses.filter(c => c.enrolled);
+  const approvedCourseIds = new Set(mySlots.map(s => s.courseId));
+  const mergedCourses: StudentCourseItem[] = [...courses];
+  mySlots.forEach(slot => {
+    if (!mergedCourses.some(c => c.id === slot.courseId)) {
+      mergedCourses.push({
+        id: slot.courseId,
+        title: slot.courseTitle,
+        teacherId: slot.teacherId,
+        teacherName: slot.teacherName,
+        lessonCount: 12,
+        slotCount: mySlots.filter(s => s.courseId === slot.courseId).length,
+        totalSessions: 36,
+        enrolled: true,
+        mySlotCount: mySlots.filter(s => s.courseId === slot.courseId).length,
+        lessons: [],
+      });
+    }
+  });
+  const enrolledCourses = mergedCourses.filter(c => c.enrolled || approvedCourseIds.has(c.id));
 
   const getCourseProgress = (course: StudentCourseItem) => {
     const courseSlots = mySlots.filter(s => s.courseId === course.id);
