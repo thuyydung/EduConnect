@@ -1533,6 +1533,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
             courseOrLevelName={exercisePreview.courseTitle}
             lessonTitle={exercisePreview.lessonTitle}
             exercises={exercisePreview.exercises}
+            readOnly
             onClose={() => setExercisePreview(null)}
           />
         </div>

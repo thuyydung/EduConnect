@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { EduConnectDemoVideoPlayer } from '../../components/common/EduConnectDemoVideoPlayer';
 import { EduConnectLogo } from '../../components/common/EduConnectLogo';
 import { EduConnectSlideViewer } from '../../components/common/EduConnectSlideViewer';
-import { EduConnectExerciseViewer } from '../../components/common/EduConnectExerciseViewer';
+import { EduConnectExerciseViewer, type ExerciseSubmitResult } from '../../components/common/EduConnectExerciseViewer';
 import { LiveClassroom, type CallEndSummary } from '../../components/classroom/LiveClassroom';
 import { CallHistoryPanel, loadCallHistory, saveCallHistory, type CallHistoryEntry } from '../../components/classroom/CallHistoryPanel';
 import { WeeklyCalendarGrid } from '../../components/schedule/WeeklyCalendarGrid';
@@ -1166,7 +1166,27 @@ function CourseDetail({
     exercises: EduExercise[];
   } | null>(null);
   const [videoModal, setVideoModal] = useState<{ lessonTitle: string } | null>(null);
-  const [completedExerciseIds, setCompletedExerciseIds] = useState<string[]>([]);
+  const storageKey = `educonnect_ex_results_${course.id}`;
+  const [exerciseResults, setExerciseResults] = useState<Record<string, ExerciseSubmitResult>>(() => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      return raw ? (JSON.parse(raw) as Record<string, ExerciseSubmitResult>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const handleExerciseSubmit = (lessonId: string, result: ExerciseSubmitResult) => {
+    setExerciseResults(prev => {
+      const next = { ...prev, [lessonId]: result };
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const allLessons = expandCourseLessons(course, course.lessons);
   const stats = computeSessionStats(courseSlots, [course], new Date());
@@ -1188,9 +1208,14 @@ function CourseDetail({
   });
   const units = Array.from(unitMap.entries());
 
-  const completedExercisesTotal = allLessons.filter(
-    (l, idx) => idx < completedLessonsCount || completedExerciseIds.includes(l.id),
-  ).length;
+  const completedExercisesTotal = allLessons.filter(l => Boolean(exerciseResults[l.id])).length;
+  const submittedScores = allLessons
+    .map(l => exerciseResults[l.id]?.score)
+    .filter((s): s is number => typeof s === 'number');
+  const averageScore =
+    submittedScores.length > 0
+      ? (submittedScores.reduce((sum, s) => sum + s, 0) / submittedScores.length).toFixed(1)
+      : '--';
   const sessionPct = totalSessions > 0 ? Math.min(100, Math.round((stats.completed / totalSessions) * 100)) : 0;
   const lessonPct = allLessons.length > 0 ? Math.min(100, (completedLessonsCount / allLessons.length) * 100) : 0;
   const exercisePct = allLessons.length > 0 ? Math.min(100, (completedExercisesTotal / allLessons.length) * 100) : 0;
@@ -1217,12 +1242,9 @@ function CourseDetail({
           courseOrLevelName={course.title}
           lessonTitle={exerciseModal.title}
           exercises={exerciseModal.exercises}
-          onClose={() => {
-            setCompletedExerciseIds(prev =>
-              prev.includes(exerciseModal.lessonId) ? prev : [...prev, exerciseModal.lessonId],
-            );
-            setExerciseModal(null);
-          }}
+          initialResult={exerciseResults[exerciseModal.lessonId] ?? null}
+          onSubmit={(res) => handleExerciseSubmit(exerciseModal.lessonId, res)}
+          onClose={() => setExerciseModal(null)}
         />
       </div>
     );
@@ -1337,10 +1359,11 @@ function CourseDetail({
 
         {tab === 'Bài tập' && (
           <div className="space-y-3">
-            {allLessons.map((lesson, idx) => {
+            {allLessons.map((lesson) => {
               const exercises = safeParseJson<EduExercise[]>(lesson.exercisesJson, []);
               if (exercises.length === 0) return null;
-              const isExDone = idx < completedLessonsCount || completedExerciseIds.includes(lesson.id);
+              const result = exerciseResults[lesson.id];
+              const isExDone = Boolean(result);
               if (lessonStatusFilter === 'done' && !isExDone) return null;
               if (lessonStatusFilter === 'todo' && isExDone) return null;
               return (
@@ -1349,10 +1372,10 @@ function CourseDetail({
                     <h4 className="text-[13px] font-bold text-[#1E293B]">{lesson.title}</h4>
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
-                        isExDone ? 'bg-[#EBF4FF] text-[#0B58A6]' : 'bg-amber-50 text-amber-700'
+                        isExDone ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
                       }`}
                     >
-                      {isExDone ? 'Đã hoàn thành' : 'Chưa làm'}
+                      {isExDone ? `Đã làm · ${result.score} điểm` : 'Chưa làm'}
                     </span>
                   </div>
                   <button
@@ -1361,7 +1384,7 @@ function CourseDetail({
                     className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0B58A6] px-3.5 text-[12px] font-semibold text-white transition hover:bg-[#084681]"
                     title="Làm bài tập"
                   >
-                    <Icon name="file" size={14} />Làm bài
+                    <Icon name="file" size={14} />{isExDone ? 'Xem lại / Làm lại' : 'Làm bài'}
                   </button>
                 </Card>
               );
@@ -1402,7 +1425,7 @@ function CourseDetail({
           <div className="my-5 flex flex-col items-center justify-center">
             <div className="flex h-24 w-24 flex-col items-center justify-center rounded-2xl bg-[#0B58A6] text-white shadow-md">
               <span className="text-[24px] font-bold leading-none">
-                {completedExercisesTotal > 0 ? '8.5' : '--'}
+                {averageScore}
               </span>
               <span className="mt-1 text-[11px] text-blue-100">Điểm</span>
             </div>
