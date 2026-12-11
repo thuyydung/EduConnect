@@ -50,6 +50,13 @@ const STATUS_BADGE: Record<CalendarSlotStatus, { label: string; badge: string; c
 };
 
 const DAY_ALIASES: Record<string, string> = {
+  monday: 'Thứ Hai',
+  tuesday: 'Thứ Ba',
+  wednesday: 'Thứ Tư',
+  thursday: 'Thứ Năm',
+  friday: 'Thứ Sáu',
+  saturday: 'Thứ Bảy',
+  sunday: 'Chủ nhật',
   'thứ hai': 'Thứ Hai',
   'thứ 2': 'Thứ Hai',
   'thứ ba': 'Thứ Ba',

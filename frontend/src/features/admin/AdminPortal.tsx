@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { EduConnectLogo } from '../../components/common/EduConnectLogo'
+import { BackButton } from '../../components/common/BackButton'
 import { EduConnectExerciseViewer } from '../../components/common/EduConnectExerciseViewer'
 import { EduConnectSlideViewer } from '../../components/common/EduConnectSlideViewer'
 import { WeeklyCalendarGrid } from '../../components/schedule/WeeklyCalendarGrid'
@@ -40,6 +41,8 @@ function Icon({ name, size = 20, className = '' }: { name: IconName; size?: numb
 }
 
 type RoleLabel = 'Học viên' | 'Giáo viên' | 'Phụ huynh'
+type AdminView = 'overview' | 'users' | 'levels' | 'courses' | 'schedules'
+type AdminLocation = { view: AdminView; role: RoleLabel }
 type BackendRole = 'STUDENT' | 'TEACHER' | 'PARENT'
 
 const roles: RoleLabel[] = ['Học viên', 'Giáo viên', 'Phụ huynh']
@@ -164,6 +167,25 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
   const { user: currentUser } = useAuth()
   const [view, setView] = useState<'overview' | 'users' | 'levels' | 'courses' | 'schedules'>('users')
   const [role, setRole] = useState<RoleLabel>('Học viên')
+  const initialLocation = useRef<AdminLocation>({ view: 'users', role: 'Học viên' })
+  const currentLocation = useRef<AdminLocation>(initialLocation.current)
+  const pageHistory = useRef<AdminLocation[]>([])
+  function navigateAdmin(nextView: AdminView, nextRole: RoleLabel = currentLocation.current.role) {
+    const next = { view: nextView, role: nextRole }
+    if (currentLocation.current.view === next.view && currentLocation.current.role === next.role) return
+    pageHistory.current.push(currentLocation.current)
+    currentLocation.current = next
+    setView(next.view)
+    setRole(next.role)
+  }
+  function goBack() {
+    const previous = pageHistory.current.pop() ?? initialLocation.current
+    if (currentLocation.current.view === previous.view && currentLocation.current.role === previous.role) return
+    currentLocation.current = previous
+    setView(previous.view)
+    setRole(previous.role)
+  }
+  const canGoBack = pageHistory.current.length > 0 || view !== initialLocation.current.view || role !== initialLocation.current.role
   const [modal, setModal] = useState(false)
   const [users, setUsers] = useState<AdminUser[]>([])
   const [levels, setLevels] = useState<CourseLevel[]>([])
@@ -343,8 +365,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
       // Reload users so both sides of parent_student link stay in sync.
       const refreshed = await apiRequest<AdminUser[]>('/admin/users')
       setUsers(refreshed)
-      setRole(BACKEND_TO_ROLE[saved.role])
-      setView('users')
+      navigateAdmin('users', BACKEND_TO_ROLE[saved.role])
       setModal(false)
       setEditingUser(null)
       setNotice(
@@ -606,19 +627,28 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
     { label: 'Quản lý Khóa học', icon: 'book', key: 'courses' },
     { label: 'Quản lý Thời gian biểu', icon: 'clock', key: 'schedules' },
   ]
+  const pageTitle = view === 'levels'
+    ? 'Quản lý Level & Giáo trình Slide'
+    : view === 'courses'
+      ? 'Quản lý Khóa học'
+      : view === 'schedules'
+        ? 'Quản lý Thời gian biểu'
+        : view === 'overview'
+          ? 'Tổng quan hệ thống'
+          : `Quản lý ${role}`
 
   return <div className="min-h-screen bg-[#F4F7FA] text-[#1E293B]">
     <aside className="fixed inset-y-0 left-0 z-20 flex w-[248px] flex-col border-r border-[#E2E8F0] bg-white max-lg:w-[80px]">
-      <a href="#" onClick={e => { e.preventDefault(); setView('users') }} className="flex h-[88px] items-center px-7 max-lg:px-5" aria-label="EduConnect trang chủ"><span className="max-lg:hidden"><EduConnectLogo subtitle="Quản trị viên" /></span><span className="hidden max-lg:inline-flex"><EduConnectLogo compact /></span></a>
+      <a href="#" onClick={e => { e.preventDefault(); navigateAdmin('users', role) }} className="flex h-[88px] items-center px-7 max-lg:px-5" aria-label="EduConnect trang chủ"><span className="max-lg:hidden"><EduConnectLogo subtitle="Quản trị viên" /></span><span className="hidden max-lg:inline-flex"><EduConnectLogo compact /></span></a>
       <div className="mx-5 border-t border-[#E2E8F0]"/>
       <div className="px-7 pb-3 pt-7 text-[12px] font-semibold tracking-[1.5px] text-[#64748B] max-lg:hidden">KHÔNG GIAN QUẢN TRỊ</div>
-      <nav className="space-y-2 px-4 pt-1">{menu.map(item => { const selected = view === item.key && (!item.role || role === item.role); return <button key={item.label} title={item.label} onClick={() => { setView(item.key); if (item.role) setRole(item.role) }} className={`flex min-h-[48px] w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition ${selected ? 'bg-[#EBF4FF] text-[#0B58A6]' : 'text-[#64748B] hover:bg-slate-50'}`}><Icon name={item.icon}/><span className="max-lg:hidden">{item.label}</span>{selected && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#0B58A6] max-lg:hidden"/>}</button> })}</nav>
+      <nav className="space-y-2 px-4 pt-1">{menu.map(item => { const selected = view === item.key && (!item.role || role === item.role); return <button key={item.label} title={item.label} onClick={() => navigateAdmin(item.key, item.role ?? role)} className={`flex min-h-[48px] w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition ${selected ? 'bg-[#EBF4FF] text-[#0B58A6]' : 'text-[#64748B] hover:bg-slate-50'}`}><Icon name={item.icon}/><span className="max-lg:hidden">{item.label}</span>{selected && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#0B58A6] max-lg:hidden"/>}</button> })}</nav>
       <div className="mt-auto p-4"><div className="mb-5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 max-lg:hidden"><span className="mb-3 flex size-8 items-center justify-center rounded-lg bg-white text-[#0B58A6]"><Icon name="shield" size={19}/></span><p className="text-sm font-semibold">Không gian quản trị</p><p className="mt-1 text-[12px] leading-5 text-[#64748B]">Quản lý tập trung.<br/>Kết nối hành trình học tập.</p></div><div className="mb-3 border-t border-[#E2E8F0]"/><button className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-[#EF4444] hover:bg-red-50" onClick={() => onLogout && onLogout()}><Icon name="logout"/><span className="max-lg:hidden">Đăng xuất</span></button></div>
     </aside>
     <div className="ml-[248px] max-lg:ml-[80px]">
-      <header className="sticky top-0 z-20 flex h-[88px] items-center justify-between border-b border-[#E2E8F0] bg-white px-9 max-md:px-5"><div className="flex items-center gap-2 text-sm text-[#64748B]"><span>Không gian quản trị</span><span className="px-2 text-slate-300">/</span><span className="font-medium text-[#1E293B]">{view === 'levels' ? 'Quản lý Level & Slide' : view === 'courses' ? 'Quản lý Khóa học' : view === 'schedules' ? 'Quản lý Thời gian biểu' : view === 'overview' ? 'Tổng quan' : `Quản lý ${role}`}</span></div><div className="flex items-center gap-6"><div className="relative"><button onClick={() => setNotifications(!notifications)} aria-label="Thông báo, 0 thông báo" aria-expanded={notifications} className="relative flex size-11 items-center justify-center text-[#64748B]"><Icon name="bell" size={22}/><span className="absolute right-0 top-0 rounded-full border-2 border-white bg-[#0B58A6] px-1 text-[12px] leading-4 text-white">0</span></button>{notifications && <div className="absolute right-0 top-14 z-30 w-64 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-lg"><p className="font-semibold">Thông báo</p><p className="mt-4 text-sm text-[#64748B]">Chưa có thông báo</p></div>}</div><div className="h-8 border-l border-[#E2E8F0]"/><div className="flex items-center gap-3"><div className="flex size-10 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#EBF4FF] text-sm font-bold text-[#0B58A6]">{(currentUser?.fullName || 'A').charAt(0).toUpperCase()}</div><div className="max-sm:hidden"><p className="text-sm font-semibold">{currentUser?.fullName || 'Admin EduConnect'}</p><p className="mt-1 text-[12px] text-[#64748B]">{currentUser?.email || 'Quản trị viên'}</p></div></div></div></header>
+      <header className="sticky top-0 z-20 flex h-[88px] items-center justify-between border-b border-[#E2E8F0] bg-white px-9 max-md:px-5"><div className="flex min-w-0 items-center gap-3"><BackButton onClick={goBack} disabled={!canGoBack} /><h1 className="truncate text-sm font-semibold text-[#1E293B]">{pageTitle}</h1></div><div className="flex items-center gap-6"><div className="relative"><button onClick={() => setNotifications(!notifications)} aria-label="Thông báo, 0 thông báo" aria-expanded={notifications} className="relative flex size-11 items-center justify-center text-[#64748B]"><Icon name="bell" size={22}/><span className="absolute right-0 top-0 rounded-full border-2 border-white bg-[#0B58A6] px-1 text-[12px] leading-4 text-white">0</span></button>{notifications && <div className="absolute right-0 top-14 z-30 w-64 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-lg"><p className="font-semibold">Thông báo</p><p className="mt-4 text-sm text-[#64748B]">Chưa có thông báo</p></div>}</div><div className="h-8 border-l border-[#E2E8F0]"/><div className="flex items-center gap-3"><div className="flex size-10 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#EBF4FF] text-sm font-bold text-[#0B58A6]">{(currentUser?.fullName || 'A').charAt(0).toUpperCase()}</div><div className="max-sm:hidden"><p className="text-sm font-semibold">{currentUser?.fullName || 'Admin EduConnect'}</p><p className="mt-1 text-[12px] text-[#64748B]">{currentUser?.email || 'Quản trị viên'}</p></div></div></div></header>
       <main className="mx-auto max-w-[1600px] px-9 py-8 max-md:px-5">
-        <div className="mb-7 flex flex-wrap items-center justify-between gap-4"><div><div className="mb-2 flex items-center gap-2 text-[12px] font-semibold tracking-[1.6px] text-[#0B58A6]"><span className="h-1 w-5 rounded bg-[#0B58A6]"/>QUẢN TRỊ HỆ THỐNG</div><h1 className="text-[28px] font-bold tracking-[-0.8px]">{view === 'levels' ? 'Quản lý Level & Giáo trình Slide' : view === 'courses' ? 'Quản lý Khóa học' : view === 'schedules' ? 'Quản lý Thời gian biểu' : view === 'overview' ? 'Tổng quan hệ thống' : `Quản lý ${role}`}</h1><p className="mt-2 text-sm text-[#64748B]">{view === 'levels' ? 'Thiết kế Level học, soạn Slide bài giảng theo format riêng của EduConnect và bộ bài tập Pre-class / Post-class.' : view === 'courses' ? 'Quản lý danh sách khóa học, giáo trình Level và phân công giáo viên.' : view === 'schedules' ? 'Điều phối toàn bộ khung giờ dạy cố định, theo dõi trạng thái đặt lịch và xử lý trùng lịch.' : view === 'overview' ? 'Thống kê tổng hợp toàn bộ tài khoản và khóa học trong hệ thống.' : `Theo dõi số liệu và quản lý danh sách tài khoản ${role.toLowerCase()}.`}</p></div><span className="flex items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] font-medium text-[#64748B]"><span className={`size-1.5 rounded-full ${loadError ? 'bg-red-500' : 'bg-[#10B981]'}`}/>{loadError ? 'Mất kết nối Backend' : 'Kết nối Supabase'}</span></div>
+        <div className="mb-7 flex flex-wrap items-center justify-between gap-4"><div><div className="mb-2 flex items-center gap-2 text-[12px] font-semibold tracking-[1.6px] text-[#0B58A6]"><span className="h-1 w-5 rounded bg-[#0B58A6]"/>QUẢN TRỊ HỆ THỐNG</div><h1 className="text-[28px] font-bold tracking-[-0.8px]">{pageTitle}</h1><p className="mt-2 text-sm text-[#64748B]">{view === 'levels' ? 'Thiết kế Level học, soạn Slide bài giảng theo format riêng của EduConnect và bộ bài tập Pre-class / Post-class.' : view === 'courses' ? 'Quản lý danh sách khóa học, giáo trình Level và phân công giáo viên.' : view === 'schedules' ? 'Điều phối toàn bộ khung giờ dạy cố định, theo dõi trạng thái đặt lịch và xử lý trùng lịch.' : view === 'overview' ? 'Thống kê tổng hợp toàn bộ tài khoản và khóa học trong hệ thống.' : `Theo dõi số liệu và quản lý danh sách tài khoản ${role.toLowerCase()}.`}</p></div><span className="flex items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] font-medium text-[#64748B]"><span className={`size-1.5 rounded-full ${loadError ? 'bg-red-500' : 'bg-[#10B981]'}`}/>{loadError ? 'Mất kết nối Backend' : 'Kết nối Supabase'}</span></div>
         {loadError && (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-5 py-3.5 text-sm text-red-700">
             <span>Không tải được dữ liệu từ Backend ({loadError}). Hãy chắc chắn Backend đang chạy ở cổng 8080.</span>
@@ -802,10 +832,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
             courses={courses}
             levels={levels}
             schedules={schedules}
-            onNavigate={(nextView, nextRole) => {
-              setView(nextView)
-              if (nextRole) setRole(nextRole)
-            }}
+            onNavigate={(nextView, nextRole) => navigateAdmin(nextView, nextRole ?? role)}
           />
         ) : view !== 'courses' ? <>
           {(
@@ -1371,6 +1398,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
             courseOrLevelName={exercisePreview.courseTitle}
             lessonTitle={exercisePreview.lessonTitle}
             exercises={exercisePreview.exercises}
+            showAnswers
             onClose={() => setExercisePreview(null)}
           />
         </div>

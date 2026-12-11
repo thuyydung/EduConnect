@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { apiRequest } from '../../services/apiClient';
 
 export interface CallHistoryEntry {
   id: string;
@@ -9,29 +10,6 @@ export interface CallHistoryEntry {
   durationSeconds: number;
   endedAt: string;
   recordUrl?: string;
-}
-
-export function saveCallHistory(userKey: string, entry: CallHistoryEntry) {
-  const storageKey = `educonnect_call_history_${userKey}`;
-  try {
-    const raw = localStorage.getItem(storageKey);
-    const list: CallHistoryEntry[] = raw ? (JSON.parse(raw) as CallHistoryEntry[]) : [];
-    const updated = [entry, ...list].slice(0, 30);
-    localStorage.setItem(storageKey, JSON.stringify(updated));
-    return updated;
-  } catch {
-    return [entry];
-  }
-}
-
-export function loadCallHistory(userKey: string): CallHistoryEntry[] {
-  const storageKey = `educonnect_call_history_${userKey}`;
-  try {
-    const raw = localStorage.getItem(storageKey);
-    return raw ? (JSON.parse(raw) as CallHistoryEntry[]) : [];
-  } catch {
-    return [];
-  }
 }
 
 function formatDuration(sec: number) {
@@ -45,17 +23,39 @@ export function CallHistoryPanel({
   history,
   activeCourseTitle,
   activePeerName,
+  activeScheduleText,
+  hasActiveSchedule = false,
   onStartCall,
+  canStartCall = true,
+  callWindowMessage,
+  onGoToSchedule,
   onBackDashboard,
 }: {
   role: 'TEACHER' | 'STUDENT';
   history: CallHistoryEntry[];
   activeCourseTitle: string;
   activePeerName: string;
+  activeScheduleText?: string;
+  hasActiveSchedule?: boolean;
   onStartCall: () => void;
+  canStartCall?: boolean;
+  callWindowMessage?: string;
+  onGoToSchedule?: () => void;
   onBackDashboard?: () => void;
 }) {
   const [playingEntry, setPlayingEntry] = useState<CallHistoryEntry | null>(null);
+  const [resolvedRecordUrl, setResolvedRecordUrl] = useState('');
+  useEffect(() => {
+    let current = true;
+    const path = playingEntry?.recordUrl;
+    if (path && /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(webm|mp4)$/i.test(path)) {
+      const [ownerId, fileName] = path.split('/');
+      apiRequest<{ signedUrl: string }>(`/files/${ownerId}/${fileName}/signed-url`)
+        .then(result => { if (current) setResolvedRecordUrl(result.signedUrl); })
+        .catch(() => { if (current) setResolvedRecordUrl(''); });
+    } else setResolvedRecordUrl(path || '');
+    return () => { current = false; };
+  }, [playingEntry]);
 
   return (
     <div className="mx-auto max-w-[1040px] space-y-6">
@@ -65,10 +65,21 @@ export function CallHistoryPanel({
             <span className="h-1.5 w-1.5 rounded-full bg-[#78C6FF]" />
             Phòng học 1:1 trực tuyến
           </span>
-          <h2 className="mt-3 text-xl font-bold">{activeCourseTitle}</h2>
+          <h2 className="mt-3 text-xl font-bold">
+            {hasActiveSchedule
+              ? activeCourseTitle
+              : role === 'TEACHER'
+                ? 'Chưa có lịch dạy nào được đặt'
+                : 'Chưa có lịch học nào được đặt'}
+          </h2>
           <p className="mt-1 text-xs text-blue-100">
-            {role === 'TEACHER' ? 'Học viên' : 'Giáo viên'}: {activePeerName}
+            {hasActiveSchedule
+              ? `${role === 'TEACHER' ? 'Học viên' : 'Giáo viên'}: ${activePeerName}${activeScheduleText ? ` · ${activeScheduleText}` : ''}`
+              : role === 'TEACHER'
+                ? 'Vui lòng mở khung giờ dạy và chờ học viên đặt lịch để bắt đầu phòng dạy 1:1.'
+                : 'Vui lòng chọn và đặt lịch học trước khi vào phòng học 1:1.'}
           </p>
+          {!canStartCall && hasActiveSchedule && callWindowMessage && <p className="mt-2 text-xs text-blue-100/80">{callWindowMessage}</p>}
         </div>
         <div className="flex flex-wrap gap-2.5">
           {onBackDashboard && (
@@ -80,13 +91,27 @@ export function CallHistoryPanel({
               Về trang tổng quan
             </button>
           )}
-          <button
-            type="button"
-            onClick={onStartCall}
-            className="rounded-xl bg-white px-5 py-2.5 text-xs font-bold text-[#0B58A6] transition hover:bg-blue-50"
-          >
-            {role === 'TEACHER' ? '🎥 Vào phòng dạy ngay' : '🎥 Vào phòng học ngay'}
-          </button>
+          {hasActiveSchedule ? (
+            <button
+              type="button"
+              onClick={onStartCall}
+              disabled={!canStartCall}
+              title={!canStartCall ? callWindowMessage : undefined}
+              className="rounded-xl bg-white px-5 py-2.5 text-xs font-bold text-[#0B58A6] transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {canStartCall ? (role === 'TEACHER' ? '🎥 Vào phòng dạy ngay' : '🎥 Vào phòng học ngay') : 'Chưa đến giờ vào lớp'}
+            </button>
+          ) : (
+            onGoToSchedule && (
+              <button
+                type="button"
+                onClick={onGoToSchedule}
+                className="rounded-xl bg-white px-5 py-2.5 text-xs font-bold text-[#0B58A6] transition hover:bg-blue-50"
+              >
+                {role === 'TEACHER' ? '📅 Đăng ký lịch dạy' : '📅 Chọn lịch học ngay'}
+              </button>
+            )
+          )}
         </div>
       </section>
 
@@ -110,12 +135,12 @@ export function CallHistoryPanel({
           <div className="bg-black p-4">
             {playingEntry.recordUrl ? (
               playingEntry.recordUrl.startsWith('blob:') || playingEntry.recordUrl.endsWith('.webm') || playingEntry.recordUrl.endsWith('.mp4') ? (
-                <video src={playingEntry.recordUrl} controls autoPlay className="mx-auto max-h-[420px] w-full rounded-lg" />
+                <video src={resolvedRecordUrl} controls autoPlay className="mx-auto max-h-[420px] w-full rounded-lg" />
               ) : (
                 <div className="py-12 text-center text-sm text-white">
                   <p className="mb-3">Record buổi học được lưu tại liên kết ngoài:</p>
                   <a
-                    href={playingEntry.recordUrl}
+                    href={resolvedRecordUrl}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-block rounded-lg bg-[#0B58A6] px-4 py-2 text-xs font-semibold text-white hover:bg-[#084681]"

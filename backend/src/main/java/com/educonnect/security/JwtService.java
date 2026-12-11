@@ -33,10 +33,13 @@ public class JwtService {
 
     public JwtService(
         ObjectMapper objectMapper,
-        @Value("${app.jwt.secret:educonnect-dev-secret-key-change-in-production-2026}") String secret,
+        @Value("${app.jwt.secret}") String secret,
         @Value("${app.jwt.expiration-ms:86400000}") long expirationMs
     ) {
         this.objectMapper = objectMapper;
+        if (secret == null || secret.isBlank() || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException("app.jwt.secret must be configured with at least 32 bytes of secret material");
+        }
         this.secretBytes = secret.getBytes(StandardCharsets.UTF_8);
         this.expirationMs = expirationMs;
     }

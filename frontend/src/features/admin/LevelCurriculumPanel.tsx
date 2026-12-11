@@ -849,6 +849,7 @@ export function LevelCurriculumPanel({
               courseOrLevelName={`Level: ${selectedLevel?.name || 'EduConnect'}`}
               lessonTitle={previewExercises.title}
               exercises={previewExercises.exercises}
+              showAnswers
               onClose={() => setPreviewExercises(null)}
             />
           </div>

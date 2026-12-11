@@ -28,6 +28,12 @@ public class ScheduleSlot {
     @JoinColumn(name = "student_id")
     private User student;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "lesson_id")
+    private Lesson lesson;
+    @Column(name = "record_url")
+    private String recordUrl;
+
     @Column(name = "day_of_week", nullable = false, length = 20)
     private String dayOfWeek;
 
@@ -58,6 +64,10 @@ public class ScheduleSlot {
     public void setTeacher(User teacher) { this.teacher = teacher; }
     public User getStudent() { return student; }
     public void setStudent(User student) { this.student = student; }
+    public Lesson getLesson() { return lesson; }
+    public void setLesson(Lesson lesson) { this.lesson = lesson; }
+    public String getRecordUrl() { return recordUrl; }
+    public void setRecordUrl(String recordUrl) { this.recordUrl = recordUrl; }
     public String getDayOfWeek() { return dayOfWeek; }
     public void setDayOfWeek(String dayOfWeek) { this.dayOfWeek = dayOfWeek; }
     public LocalTime getStartTime() { return startTime; }

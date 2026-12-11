@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" fill="none">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="400" y2="300" gradientUnits="userSpaceOnUse"><stop stop-color="#059669"/><stop offset="1" stop-color="#064E3B"/></linearGradient></defs>
+  <rect width="400" height="300" fill="url(#g)"/>
+  <circle cx="335" cy="55" r="95" fill="#FFFFFF" fill-opacity="0.08"/>
+  <rect x="40" y="38" width="108" height="28" rx="14" fill="#FFFFFF" fill-opacity="0.2"/>
+  <text x="94" y="57" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700">MASTER 7.0+</text>
+  <path d="M254 185h88l-10-58-22 22-12-34-12 34-22-22-10 58Z" fill="#FFFFFF" fill-opacity="0.9"/>
+  <rect x="254" y="194" width="88" height="12" rx="6" fill="#A7F3D0"/>
+  <text x="40" y="132" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="28" font-weight="800">IELTS</text>
+  <text x="40" y="166" fill="#D1FAE5" font-family="Segoe UI, sans-serif" font-size="20" font-weight="700">Master 7.0+</text>
+  <text x="40" y="206" fill="#A7F3D0" font-family="Segoe UI, sans-serif" font-size="13">Tư duy học thuật &amp; Band điểm cao</text>
+</svg>

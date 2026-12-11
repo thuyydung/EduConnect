@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" fill="none">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="400" y2="300" gradientUnits="userSpaceOnUse"><stop stop-color="#E11D48"/><stop offset="1" stop-color="#881337"/></linearGradient></defs>
+  <rect width="400" height="300" fill="url(#g)"/>
+  <circle cx="340" cy="50" r="95" fill="#FFFFFF" fill-opacity="0.08"/>
+  <rect x="40" y="38" width="128" height="28" rx="14" fill="#FFFFFF" fill-opacity="0.22"/>
+  <text x="104" y="57" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700">PRONUNCIATION</text>
+  <rect x="256" y="134" width="10" height="32" rx="5" fill="#FFFFFF" fill-opacity="0.65"/>
+  <rect x="276" y="114" width="10" height="72" rx="5" fill="#FFFFFF"/>
+  <rect x="296" y="126" width="10" height="48" rx="5" fill="#FFFFFF" fill-opacity="0.85"/>
+  <rect x="316" y="106" width="10" height="88" rx="5" fill="#FFFFFF"/>
+  <rect x="336" y="132" width="10" height="36" rx="5" fill="#FFFFFF" fill-opacity="0.65"/>
+  <text x="40" y="132" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="25" font-weight="800">Speaking</text>
+  <text x="40" y="166" fill="#FFE4E6" font-family="Segoe UI, sans-serif" font-size="20" font-weight="700">&amp; Pronunciation</text>
+  <text x="40" y="206" fill="#FECDD3" font-family="Segoe UI, sans-serif" font-size="13">Nối âm · Trọng âm · Ngữ điệu</text>
+</svg>

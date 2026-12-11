@@ -1,13 +1,16 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { EduConnectLogo } from '../../components/common/EduConnectLogo';
+import { BackButton } from '../../components/common/BackButton';
 import { EduConnectSlideViewer } from '../../components/common/EduConnectSlideViewer';
 import { EduConnectExerciseViewer } from '../../components/common/EduConnectExerciseViewer';
 import { LiveClassroom, type CallEndSummary } from '../../components/classroom/LiveClassroom';
-import { CallHistoryPanel, loadCallHistory, saveCallHistory, type CallHistoryEntry } from '../../components/classroom/CallHistoryPanel';
+import { CallHistoryPanel, type CallHistoryEntry } from '../../components/classroom/CallHistoryPanel';
+import { compareClassSessions, describeClassSession, isUpcomingClassroomSession, isWithinClassroomWindow, type ClassroomSession } from '../../components/classroom/classSession';
 import { WeeklyCalendarGrid } from '../../components/schedule/WeeklyCalendarGrid';
 import { useAuth } from '../../contexts/AuthContext';
-import { apiRequest } from '../../services/apiClient';
+import { apiRequest, uploadFile } from '../../services/apiClient';
 import { safeParseJson, type EduSlide, type EduExercise } from '../../types/curriculum';
+import { usePageNavigation } from '../../hooks/usePageNavigation';
 
 interface StudentLessonItem {
   id: string;
@@ -22,6 +25,7 @@ interface StudentCourseItem {
   id: string;
   title: string;
   description?: string;
+  thumbnailUrl?: string;
   levelId?: string;
   levelName?: string;
   teacherId: string;
@@ -49,6 +53,7 @@ interface StudentScheduleSlot {
 }
 
 const JS_DAY_TO_VN = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+const CANONICAL_DAY_TO_VN: Record<string, string> = { MONDAY: 'Thứ Hai', TUESDAY: 'Thứ Ba', WEDNESDAY: 'Thứ Tư', THURSDAY: 'Thứ Năm', FRIDAY: 'Thứ Sáu', SATURDAY: 'Thứ Bảy', SUNDAY: 'Chủ nhật' };
 
 type IconName =
   | 'grid'
@@ -108,7 +113,7 @@ function Icon({ name, size = 20, className = '' }: { name: IconName; size?: numb
   return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
 
-type Page = 'dashboard' | 'schedule' | 'courses' | 'classroom' | 'settings' | 'support';
+type Page = 'dashboard' | 'schedule' | 'courses' | 'classroom' | 'settings' | 'support' | 'records';
 
 const navItems: { id: Page; label: string; icon: IconName }[] = [
   { id: 'dashboard', label: 'Trang tổng quan', icon: 'grid' },
@@ -117,15 +122,17 @@ const navItems: { id: Page; label: string; icon: IconName }[] = [
   { id: 'classroom', label: 'Phòng học 1:1', icon: 'video' },
   { id: 'settings', label: 'Cài đặt tài khoản', icon: 'settings' },
   { id: 'support', label: 'Yêu cầu hỗ trợ', icon: 'support' },
+  { id: 'records', label: 'Thông báo & tiến độ', icon: 'bell' },
 ];
 
 const pageTitles: Record<Page, string> = {
   dashboard: 'Trang tổng quan',
-  schedule: 'Chọn lịch học cố định',
-  courses: 'Khóa học & Chi tiết bài học',
+  schedule: 'Chọn lịch học',
+  courses: 'Khóa học của tôi',
   classroom: 'Phòng học 1:1',
   settings: 'Cài đặt tài khoản',
-  support: 'Trung tâm hỗ trợ',
+  support: 'Yêu cầu hỗ trợ',
+  records: 'Thông báo & tiến độ',
 };
 
 function Button({ children, variant = 'primary', className = '', onClick }: { children: ReactNode; variant?: 'primary' | 'outline' | 'danger'; className?: string; onClick?: () => void }) {
@@ -157,10 +164,10 @@ function Sidebar({ page, setPage, onLogout }: { page: Page; setPage: (page: Page
   </aside>;
 }
 
-function Header({ title }: { title: string }) {
+function Header({ title, onBack, canGoBack }: { title: string; onBack: () => void; canGoBack: boolean }) {
   const { user } = useAuth();
   return <header className="fixed left-[244px] right-0 top-0 z-10 flex h-[72px] items-center justify-between border-b border-[#E2E8F0] bg-white px-7">
-    <div><h1 className="text-[20px] font-bold tracking-tight text-[#1E293B]">{title}</h1><p className="mt-0.5 text-[12px] text-[#94A3B8]">Không gian học tập dành cho học viên</p></div>
+    <div className="flex min-w-0 items-center gap-3"><BackButton onClick={onBack} disabled={!canGoBack} /><h1 className="truncate text-[20px] font-bold tracking-tight text-[#1E293B]">{title}</h1></div>
     <div className="flex items-center gap-5">
       <button className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-[#E2E8F0] text-[#64748B] hover:bg-slate-50" aria-label="Thông báo"><Icon name="bell" size={20} /><span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-[#0B58A6] px-1 text-[10px] font-bold text-white">0</span></button>
       <div className="h-8 w-px bg-[#E2E8F0]" />
@@ -191,9 +198,9 @@ function Dashboard({
   const [selectedDay, setSelectedDay] = useState(now.getDate());
   const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   const firstDayOffset = (new Date(now.getFullYear(), now.getMonth(), 1).getDay() + 6) % 7;
-  const activeWeekdays = new Set(bookedSlots.map(s => s.dayOfWeek));
+  const activeWeekdays = new Set(bookedSlots.map(s => CANONICAL_DAY_TO_VN[s.dayOfWeek.toUpperCase()] || s.dayOfWeek));
   const selectedDayName = JS_DAY_TO_VN[new Date(now.getFullYear(), now.getMonth(), selectedDay).getDay()];
-  const daySlots = bookedSlots.filter(s => s.dayOfWeek === selectedDayName);
+  const daySlots = bookedSlots.filter(s => (CANONICAL_DAY_TO_VN[s.dayOfWeek.toUpperCase()] || s.dayOfWeek) === selectedDayName);
 
   const stats = [
     ['Tổng số buổi của tôi', String(mySlots.length), 'calendar'],
@@ -257,7 +264,7 @@ function Dashboard({
     <div className="space-y-4">
       <Card className="p-5">
         <div className="mb-4 flex items-center justify-between"><div><h2 className="text-[15px] font-bold text-[#1E293B]">Thời khóa biểu</h2><p className="mt-0.5 text-[11px] text-[#94A3B8]">Tháng {now.getMonth() + 1} / {now.getFullYear()}</p></div></div>
-        <div className="grid grid-cols-7 text-center text-[10px] font-semibold uppercase text-[#94A3B8]">{['T2','T3','T4','T5','T6','T7','CN'].map(d => <div key={d} className="pb-2">{d}</div>)}</div>
+        <div className="grid grid-cols-7 text-center text-[10px] font-semibold uppercase text-[#94A3B8]">{['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(d => <div key={d} className="pb-2">{d}</div>)}</div>
         <div className="grid grid-cols-7 gap-1 text-center">
           {Array.from({ length: firstDayOffset }).map((_, i) => <div key={`b-${i}`} />)}
           {Array.from({ length: daysInMonth }).map((_, i) => {
@@ -460,10 +467,18 @@ function CourseList({
         {courses.map(course => (
           <Card key={course.id} className="overflow-hidden transition hover:border-[#0B58A6]/40 hover:shadow-sm">
             <div className="grid grid-cols-[200px_1fr] max-sm:grid-cols-1">
-              <div className="flex min-h-[190px] items-center justify-center bg-gradient-to-br from-[#EAF3FC] to-[#F5F9FD]">
-                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white text-[#0B58A6] shadow-sm">
-                  <Icon name="book" size={28} />
-                </div>
+              <div className="flex min-h-[190px] items-center justify-center overflow-hidden bg-gradient-to-br from-[#EAF3FC] to-[#F5F9FD]">
+                {course.thumbnailUrl ? (
+                  <img
+                    src={course.thumbnailUrl}
+                    alt={course.title}
+                    className="h-full min-h-[190px] w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white text-[#0B58A6] shadow-sm">
+                    <Icon name="book" size={28} />
+                  </div>
+                )}
               </div>
               <div className="flex flex-col p-6">
                 <div className="flex items-start justify-between gap-3">
@@ -513,7 +528,7 @@ function CourseDetail({ course, setPage }: { course: StudentCourseItem; setPage:
   const tabs = ['Bài học & Slide', 'Bài tập thực hành'];
   const [tab, setTab] = useState('Bài học & Slide');
   const [slideModal, setSlideModal] = useState<{ title: string; slides: EduSlide[] } | null>(null);
-  const [exerciseModal, setExerciseModal] = useState<{ title: string; exercises: EduExercise[] } | null>(null);
+  const [exerciseModal, setExerciseModal] = useState<{ lessonId: string; title: string; exercises: EduExercise[] } | null>(null);
 
   // Group lessons by unit
   const unitMap = new Map<string, StudentLessonItem[]>();
@@ -530,9 +545,8 @@ function CourseDetail({ course, setPage }: { course: StudentCourseItem; setPage:
         <button
           key={t}
           onClick={() => setTab(t)}
-          className={`h-12 border-b-2 px-4 text-[13px] font-semibold transition ${
-            tab === t ? 'border-[#0B58A6] text-[#0B58A6]' : 'border-transparent text-[#64748B]'
-          }`}
+          className={`h-12 border-b-2 px-4 text-[13px] font-semibold transition ${tab === t ? 'border-[#0B58A6] text-[#0B58A6]' : 'border-transparent text-[#64748B]'
+            }`}
         >
           {t}
         </button>
@@ -584,7 +598,7 @@ function CourseDetail({ course, setPage }: { course: StudentCourseItem; setPage:
                         )}
                         {exercises.length > 0 && (
                           <Button
-                            onClick={() => setExerciseModal({ title: lesson.title, exercises })}
+                            onClick={() => setExerciseModal({ lessonId: lesson.id, title: lesson.title, exercises })}
                             className="h-9 text-[11px]"
                           >
                             <Icon name="file" size={14} />Làm bài tập ({exercises.length})
@@ -618,10 +632,10 @@ function CourseDetail({ course, setPage }: { course: StudentCourseItem; setPage:
                   <span className="text-[11px] font-semibold text-[#0B58A6]">{lesson.unitTitle}</span>
                   <h4 className="mt-1 text-[14px] font-bold text-[#1E293B]">{lesson.title}</h4>
                   <p className="mt-0.5 text-[11px] text-[#64748B]">
-                    {exercises.reduce((acc, ex) => acc + ex.questions.length, 0)} câu hỏi trắc nghiệm
+                    {exercises.reduce((acc, ex) => acc + (Array.isArray(ex.questions) ? ex.questions.length : 0), 0)} câu hỏi trắc nghiệm
                   </p>
                 </div>
-                <Button onClick={() => setExerciseModal({ title: lesson.title, exercises })}>
+                <Button onClick={() => setExerciseModal({ lessonId: lesson.id, title: lesson.title, exercises })}>
                   <Icon name="file" size={15} />Làm bài tập
                 </Button>
               </div>
@@ -646,6 +660,12 @@ function CourseDetail({ course, setPage }: { course: StudentCourseItem; setPage:
         lessonTitle={exerciseModal.title}
         exercises={exerciseModal.exercises}
         onClose={() => setExerciseModal(null)}
+        onSubmitAnswers={async (answers, file) => {
+          const uploaded = file ? await uploadFile(file) : undefined;
+          await apiRequest(`/student/lessons/${exerciseModal.lessonId}/submissions`, {
+            method: 'POST', body: JSON.stringify({ answersJson: JSON.stringify(answers), fileUrl: uploaded?.storagePath }),
+          });
+        }}
       />
     )}
   </div>;
@@ -667,34 +687,172 @@ function Settings() {
 }
 
 function Support() {
+  const { user } = useAuth();
+  const [messages, setMessages] = useState<{ id: string; senderId: string; content: string; createdAt: string }[]>([]);
+  const [draft, setDraft] = useState('');
+  const [error, setError] = useState('');
+  const load = async () => setMessages(await apiRequest<{ id: string; senderId: string; content: string; createdAt: string }[]>('/student/support/messages'));
+  useEffect(() => { load().catch(e => setError(e instanceof Error ? e.message : 'Không tải được tin nhắn.')); }, []);
+  const send = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!draft.trim()) return;
+    try { await apiRequest('/student/support/messages', { method: 'POST', body: JSON.stringify({ content: draft.trim() }) }); setDraft(''); await load(); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Không gửi được tin nhắn.'); }
+  };
   return <div className="mx-auto flex h-[calc(100vh-120px)] min-h-[570px] max-w-[920px] flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white">
-    <div className="flex h-17 shrink-0 items-center gap-3 border-b border-[#E2E8F0] px-5"><span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#EBF4FF] text-[#0B58A6]"><Icon name="support" size={19} /></span><div><h2 className="text-[14px] font-bold text-[#1E293B]">Trung tâm hỗ trợ</h2><p className="mt-0.5 flex items-center gap-1.5 text-[10px] text-[#64748B]"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />Kênh hỗ trợ học viên</p></div></div>
-    <div className="flex flex-1 flex-col items-center justify-center bg-[#FAFCFE] text-center"><div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[#EEF2F7] text-[#94A3B8]"><Icon name="message" size={25} /></div><h3 className="text-[13px] font-semibold text-[#334155]">Chưa có tin nhắn với trung tâm hỗ trợ</h3><p className="mt-1 text-[11px] text-[#94A3B8]">Gửi tin nhắn để bắt đầu cuộc trò chuyện.</p></div>
-    <div className="shrink-0 border-t border-[#E2E8F0] p-4"><div className="flex items-end gap-2 rounded-xl border border-[#D7E0EA] bg-white p-2"><button className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#64748B] hover:bg-slate-100" aria-label="Đính kèm tệp"><Icon name="paperclip" size={19} /></button><textarea rows={1} placeholder="Nhập nội dung cần hỗ trợ..." className="max-h-24 min-h-9 flex-1 resize-none py-2 text-[12px] outline-none placeholder:text-[#94A3B8]" /><Button className="h-9 px-3"><Icon name="send" size={16} />Gửi</Button></div></div>
+    <div className="flex shrink-0 items-center gap-3 border-b border-[#E2E8F0] px-5 py-4"><span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#EBF4FF] text-[#0B58A6]"><Icon name="support" size={19} /></span><div><h2 className="text-[14px] font-bold text-[#1E293B]">Trung tâm hỗ trợ</h2><p className="text-[10px] text-[#64748B]">Tin nhắn được lưu trong tài khoản của bạn.</p></div></div>
+    {error && <p role="alert" className="px-5 pt-3 text-xs text-red-600">{error}</p>}
+    <div className="flex flex-1 flex-col gap-3 overflow-y-auto bg-[#FAFCFE] p-5">{messages.length === 0 ? <p className="m-auto text-xs text-[#94A3B8]">Chưa có tin nhắn. Gửi tin nhắn để bắt đầu.</p> : messages.map(m => <div key={m.id} className={`max-w-[80%] rounded-xl px-4 py-3 text-sm ${m.senderId === user?.id ? 'self-end bg-blue-50 text-slate-700' : 'bg-white text-slate-700'}`}>{m.content}<p className="mt-1 text-[10px] text-slate-400">{new Date(m.createdAt).toLocaleString('vi-VN')}</p></div>)}</div>
+    <form onSubmit={send} className="shrink-0 border-t border-[#E2E8F0] p-4"><div className="flex items-end gap-2 rounded-xl border border-[#D7E0EA] bg-white p-2"><textarea value={draft} onChange={e => setDraft(e.target.value)} rows={1} maxLength={4000} placeholder="Nhập nội dung cần hỗ trợ..." className="max-h-24 min-h-9 flex-1 resize-y py-2 text-[12px] outline-none placeholder:text-[#94A3B8]" /><Button className="h-9 px-3"><Icon name="send" size={16} />Gửi</Button></div></form>
+  </div>;
+}
+
+function StudentRecords() {
+  const [data, setData] = useState<{
+    attendance: any[];
+    sessions: any[];
+    submissions: any[];
+    notifications: any[];
+    leaveRequests: any[];
+    reviews: any[];
+  }>({ attendance: [], sessions: [], submissions: [], notifications: [], leaveRequests: [], reviews: [] });
+  const [error, setError] = useState('');
+  const [leaveTarget, setLeaveTarget] = useState<any | null>(null);
+  const [leaveReason, setLeaveReason] = useState('');
+  const [reviewTarget, setReviewTarget] = useState<any | null>(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+
+  const load = async () => {
+    const [attendance, sessions, submissions, notifications, leaveRequests, reviews] = await Promise.all([
+      apiRequest<any[]>('/student/attendance'),
+      apiRequest<any[]>('/student/sessions'),
+      apiRequest<any[]>('/student/submissions'),
+      apiRequest<any[]>('/student/notifications'),
+      apiRequest<any[]>('/student/leave-requests'),
+      apiRequest<any[]>('/student/reviews'),
+    ]);
+    setData({ attendance, sessions, submissions, notifications, leaveRequests, reviews });
+  };
+  useEffect(() => { load().catch(e => setError(e instanceof Error ? e.message : 'Không tải được dữ liệu.')); }, []);
+
+  const markRead = async (id: string) => {
+    try { await apiRequest(`/student/notifications/${id}/read`, { method: 'PATCH' }); await load(); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Không cập nhật được thông báo.'); }
+  };
+
+  const submitLeave = async () => {
+    if (!leaveTarget || !leaveReason.trim()) return;
+    try {
+      await apiRequest(`/student/sessions/${leaveTarget.id}/leave-request`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: leaveReason.trim() }),
+      });
+      setLeaveTarget(null);
+      setLeaveReason('');
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Không gửi được yêu cầu xin nghỉ.');
+    }
+  };
+
+  const submitReview = async () => {
+    if (!reviewTarget) return;
+    try {
+      await apiRequest(`/student/sessions/${reviewTarget.id}/review`, {
+        method: 'POST',
+        body: JSON.stringify({ rating: reviewRating, comment: reviewComment.trim() || null }),
+      });
+      setReviewTarget(null);
+      setReviewRating(5);
+      setReviewComment('');
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Không gửi được đánh giá.');
+    }
+  };
+
+  const reviewedSessionIds = new Set(data.reviews.map(r => r.classSessionId));
+
+  return <div className="grid gap-5 xl:grid-cols-2">{error && <p role="alert" className="xl:col-span-2 text-sm text-red-600">{error}</p>}
+    <Card className="p-5"><h2 className="mb-4 font-bold">Thông báo</h2>{data.notifications.length ? data.notifications.map(n => <div key={n.id} className="flex items-start justify-between gap-3 border-t py-3"><div><p className="text-sm font-semibold">{n.title}</p><p className="text-xs text-slate-600">{n.message}</p></div>{!n.read && <button onClick={() => markRead(n.id)} className="text-xs font-semibold text-blue-700">Đã đọc</button>}</div>) : <p className="text-sm text-slate-500">Chưa có thông báo.</p>}</Card>
+    <Card className="p-5"><h2 className="mb-4 font-bold">Chuyên cần</h2>{data.attendance.length ? data.attendance.map(a => <p key={a.id} className="border-t py-2 text-sm">{new Date(a.recordedAt).toLocaleDateString('vi-VN')} · {a.present ? 'Có mặt' : 'Vắng'}</p>) : <p className="text-sm text-slate-500">Chưa có dữ liệu điểm danh.</p>}</Card>
+    <Card className="p-5"><h2 className="mb-4 font-bold">Buổi học sắp và đã diễn ra</h2>{data.sessions.length ? data.sessions.map(s => (
+      <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 border-t py-2.5 text-sm">
+        <span>{s.sessionDate} · {s.courseTitle} · {s.startTime} · <strong>{s.status}</strong></span>
+        <div className="flex gap-2">
+          {s.status === 'SCHEDULED' && (
+            <button onClick={() => { setLeaveTarget(s); setLeaveReason(''); }} className="rounded border border-amber-300 px-2 py-0.5 text-xs font-medium text-amber-800 hover:bg-amber-50">Xin nghỉ</button>
+          )}
+          {s.status !== 'CANCELLED' && !reviewedSessionIds.has(s.id) && (
+            <button onClick={() => { setReviewTarget(s); setReviewRating(5); setReviewComment(''); }} className="rounded border border-blue-300 px-2 py-0.5 text-xs font-medium text-[#0B58A6] hover:bg-blue-50">Đánh giá</button>
+          )}
+        </div>
+      </div>
+    )) : <p className="text-sm text-slate-500">Chưa có buổi học cụ thể.</p>}</Card>
+    <Card className="p-5"><h2 className="mb-4 font-bold">Bài đã nộp</h2>{data.submissions.length ? data.submissions.map(s => <p key={s.id} className="border-t py-2 text-sm">Lần nộp {s.attemptNo} · {s.score == null ? 'Chờ chấm' : `Điểm ${s.score}`} · {s.feedback || ''}</p>) : <p className="text-sm text-slate-500">Chưa có bài nộp.</p>}</Card>
+    <Card className="p-5"><h2 className="mb-4 font-bold">Yêu cầu xin nghỉ</h2>{data.leaveRequests.length ? data.leaveRequests.map(lr => <div key={lr.id} className="border-t py-2 text-sm"><span className="font-medium">{lr.sessionDate} · {lr.courseTitle}</span> · <span className="text-xs font-semibold text-blue-700">{lr.status}</span><p className="text-xs text-slate-600">{lr.reason}{lr.reviewNote ? ` — Phản hồi: ${lr.reviewNote}` : ''}</p></div>) : <p className="text-sm text-slate-500">Chưa có yêu cầu xin nghỉ nào.</p>}</Card>
+    <Card className="p-5"><h2 className="mb-4 font-bold">Đánh giá buổi học đã gửi</h2>{data.reviews.length ? data.reviews.map(r => <div key={r.id} className="border-t py-2 text-sm"><span className="font-medium">{r.sessionDate} · {r.courseTitle}</span> · <span className="text-amber-600">{'★'.repeat(r.rating)}</span>{r.comment ? <p className="text-xs text-slate-600">{r.comment}</p> : null}</div>) : <p className="text-sm text-slate-500">Chưa có đánh giá nào.</p>}</Card>
+
+    {leaveTarget && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+        <Card className="w-full max-w-md p-6">
+          <h3 className="text-base font-bold">Xin nghỉ buổi học ({leaveTarget.sessionDate})</h3>
+          <p className="mt-1 text-xs text-slate-500">{leaveTarget.courseTitle} · {leaveTarget.startTime}</p>
+          <textarea rows={3} value={leaveReason} onChange={e => setLeaveReason(e.target.value)} placeholder="Nhập lý do xin nghỉ..." className="mt-3 w-full rounded-lg border border-slate-200 p-2.5 text-sm outline-none focus:border-[#0B58A6]" />
+          <div className="mt-4 flex justify-end gap-2">
+            <button onClick={() => setLeaveTarget(null)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium">Hủy</button>
+            <button onClick={submitLeave} disabled={!leaveReason.trim()} className="rounded-lg bg-[#0B58A6] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">Gửi yêu cầu</button>
+          </div>
+        </Card>
+      </div>
+    )}
+
+    {reviewTarget && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+        <Card className="w-full max-w-md p-6">
+          <h3 className="text-base font-bold">Đánh giá buổi học ({reviewTarget.sessionDate})</h3>
+          <p className="mt-1 text-xs text-slate-500">{reviewTarget.courseTitle}</p>
+          <div className="mt-3 flex items-center gap-2">
+            {[1, 2, 3, 4, 5].map(star => (
+              <button key={star} type="button" onClick={() => setReviewRating(star)} className={`text-2xl ${star <= reviewRating ? 'text-amber-500' : 'text-slate-300'}`}>★</button>
+            ))}
+          </div>
+          <textarea rows={3} value={reviewComment} onChange={e => setReviewComment(e.target.value)} placeholder="Nhận xét về buổi học (không bắt buộc)..." className="mt-3 w-full rounded-lg border border-slate-200 p-2.5 text-sm outline-none focus:border-[#0B58A6]" />
+          <div className="mt-4 flex justify-end gap-2">
+            <button onClick={() => setReviewTarget(null)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium">Đóng</button>
+            <button onClick={submitReview} className="rounded-lg bg-[#0B58A6] px-3 py-1.5 text-xs font-semibold text-white">Gửi đánh giá</button>
+          </div>
+        </Card>
+      </div>
+    )}
   </div>;
 }
 
 export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
   const { user } = useAuth();
-  const [page, setPage] = useState<Page>('dashboard');
+  const { page, navigate: navigatePage, goBack, reset: resetPage, canGoBack } = usePageNavigation<Page>('dashboard');
   const [availableSlots, setAvailableSlots] = useState<StudentScheduleSlot[]>([]);
   const [mySlots, setMySlots] = useState<StudentScheduleSlot[]>([]);
-  const [activeRoomSlot, setActiveRoomSlot] = useState<StudentScheduleSlot | null>(null);
+  const [sessions, setSessions] = useState<ClassroomSession[]>([]);
+  const [activeRoomSession, setActiveRoomSession] = useState<ClassroomSession | null>(null);
   const [inCall, setInCall] = useState(false);
-  const [callHistory, setCallHistory] = useState<CallHistoryEntry[]>(() =>
-    loadCallHistory(user?.id || 'student'),
-  );
+  const [callHistory, setCallHistory] = useState<CallHistoryEntry[]>([]);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
 
   const loadSchedules = async () => {
     try {
-      const [avail, mine] = await Promise.all([
+      const [avail, mine, classSessions, history] = await Promise.all([
         apiRequest<StudentScheduleSlot[]>('/student/schedules/available'),
         apiRequest<StudentScheduleSlot[]>('/student/schedules/mine'),
+        apiRequest<ClassroomSession[]>('/student/sessions'),
+        apiRequest<CallHistoryEntry[]>('/classroom/call-history'),
       ]);
       setAvailableSlots(avail);
       setMySlots(mine);
+      setSessions(classSessions);
+      setCallHistory(history);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Không tải được thời khóa biểu.');
     }
@@ -711,6 +869,7 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
       const booked = await apiRequest<StudentScheduleSlot>(`/student/schedules/${slotId}/book`, { method: 'POST' });
       setAvailableSlots(prev => prev.filter(s => s.id !== booked.id));
       setMySlots(prev => [booked, ...prev]);
+      setSessions(await apiRequest<ClassroomSession[]>('/student/sessions'));
       setNotice(`Đã đặt lịch học "${booked.courseTitle}" (${booked.dayOfWeek}, ${booked.startTime} - ${booked.endTime}) thành công!`);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Không đặt được lịch học.');
@@ -726,6 +885,7 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
       const released = await apiRequest<StudentScheduleSlot>(`/student/schedules/${slotId}/cancel`, { method: 'PATCH' });
       setMySlots(prev => prev.filter(s => s.id !== released.id));
       setAvailableSlots(prev => [released, ...prev]);
+      setSessions(await apiRequest<ClassroomSession[]>('/student/sessions'));
       setNotice(`Đã hủy lịch "${released.courseTitle}" (${released.dayOfWeek}).`);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Không hủy được lịch học.');
@@ -734,11 +894,23 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
     }
   };
 
-  const currentRoomSlot = activeRoomSlot ?? mySlots.find(s => s.status === 'BOOKED') ?? null;
+  const currentRoomSession = activeRoomSession ?? sessions.filter(isUpcomingClassroomSession).sort(compareClassSessions)[0] ?? null;
+  const currentRoomSlot = currentRoomSession
+    ? mySlots.find(s => s.id === currentRoomSession.slotId) ?? null
+    : null;
+
+  const enterClassroom = (slot: StudentScheduleSlot) => {
+    const session = sessions.filter(s => s.slotId === slot.id && isUpcomingClassroomSession(s)).sort(compareClassSessions)[0];
+    setActiveRoomSession(session ?? null);
+    setInCall(Boolean(session && isWithinClassroomWindow(session)));
+    if (!session) setNotice('Lịch này chưa có buổi học cụ thể trong thời hạn khóa học. Vui lòng liên hệ giáo viên hoặc quản trị viên.');
+    else if (!isWithinClassroomWindow(session)) setNotice(`Phòng học mở trước giờ bắt đầu 15 phút. Buổi học: ${describeClassSession(session)}.`);
+    navigatePage('classroom');
+  };
 
   return <div className={`bg-[#F4F7FA] text-[#1E293B] ${page === 'classroom' && inCall ? 'h-screen overflow-hidden' : 'min-h-screen'}`}>
-    <Sidebar page={page} setPage={(next) => { if (next === 'classroom') setInCall(false); setPage(next); }} onLogout={onLogout} />
-    <Header title={pageTitles[page]} />
+    <Sidebar page={page} setPage={(next) => { if (next === 'classroom') setInCall(false); navigatePage(next); }} onLogout={onLogout} />
+    <Header title={pageTitles[page]} onBack={goBack} canGoBack={canGoBack} />
     <main className={`ml-[244px] pt-[72px] ${page === 'classroom' && inCall ? 'h-screen overflow-hidden' : 'min-h-screen'}`}>
       <div className={page === 'classroom' && inCall ? 'h-full p-3' : 'p-6'}>
         {notice && (
@@ -749,55 +921,50 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
         )}
         {page === 'dashboard' && (
           <Dashboard
-            setPage={setPage}
-            onEnterClassroom={(slot) => { setActiveRoomSlot(slot); setInCall(true); setPage('classroom'); }}
+            setPage={navigatePage}
+            onEnterClassroom={enterClassroom}
             mySlots={mySlots}
             availableCount={availableSlots.length}
           />
         )}
         {page === 'schedule' && <Schedule availableSlots={availableSlots} mySlots={mySlots} onBook={handleBookSlot} onCancel={handleCancelBooking} busy={busy} />}
-        {page === 'courses' && <Courses setPage={setPage} />}
+        {page === 'courses' && <Courses setPage={navigatePage} />}
         {page === 'classroom' && (
-          inCall ? (
+          inCall && currentRoomSession ? (
             <LiveClassroom
-              roomId={currentRoomSlot?.id || 'demo-room'}
+              roomId={currentRoomSession.id}
               role="STUDENT"
               selfName={user?.fullName || 'Học viên'}
-              peerName={currentRoomSlot?.teacherName || 'Giáo viên'}
-              courseTitle={currentRoomSlot?.courseTitle || 'Phòng học 1:1'}
+              peerName={currentRoomSession.teacherName || currentRoomSlot?.teacherName || 'Giáo viên'}
+              courseTitle={currentRoomSession.courseTitle || currentRoomSlot?.courseTitle || 'Phòng học 1:1'}
               onLeave={(summary: CallEndSummary) => {
-                const entry: CallHistoryEntry = {
-                  id: `${Date.now()}`,
-                  roomId: currentRoomSlot?.id || 'demo-room',
-                  courseTitle: currentRoomSlot?.courseTitle || 'Phòng học 1:1',
-                  lessonTitle: currentRoomSlot
-                    ? `${currentRoomSlot.dayOfWeek} (${currentRoomSlot.startTime} - ${currentRoomSlot.endTime})`
-                    : 'Buổi học trực tuyến 1:1',
-                  peerName: currentRoomSlot?.teacherName || 'Giáo viên',
-                  durationSeconds: summary.durationSeconds,
-                  endedAt: new Date().toLocaleString('vi-VN'),
-                  recordUrl: summary.recordUrl,
-                };
-                setCallHistory(saveCallHistory(user?.id || 'student', entry));
+                void summary;
                 setInCall(false);
-                setNotice('Đã kết thúc buổi học và lưu vào lịch sử!');
+                apiRequest<CallHistoryEntry[]>('/classroom/call-history').then(setCallHistory).catch(() => undefined);
+                setNotice('Đã kết thúc buổi học. Lịch sử và bản ghi được đồng bộ theo buổi học.');
               }}
             />
           ) : (
             <CallHistoryPanel
               role="STUDENT"
               history={callHistory}
-              activeCourseTitle={currentRoomSlot?.courseTitle || 'Phòng học 1:1'}
-              activePeerName={currentRoomSlot?.teacherName || 'Giáo viên'}
-              onStartCall={() => setInCall(true)}
-              onBackDashboard={() => setPage('dashboard')}
+              hasActiveSchedule={Boolean(currentRoomSession)}
+              canStartCall={Boolean(currentRoomSession && isWithinClassroomWindow(currentRoomSession))}
+              callWindowMessage={currentRoomSession ? `Phòng học mở trước giờ bắt đầu 15 phút · ${describeClassSession(currentRoomSession)}` : undefined}
+              activeCourseTitle={currentRoomSession?.courseTitle || currentRoomSlot?.courseTitle || 'Phòng học 1:1'}
+              activePeerName={currentRoomSession?.teacherName || currentRoomSlot?.teacherName || 'Giáo viên'}
+              activeScheduleText={currentRoomSession ? describeClassSession(currentRoomSession) : undefined}
+              onStartCall={() => { if (currentRoomSession && isWithinClassroomWindow(currentRoomSession)) setInCall(true); }}
+              onGoToSchedule={() => navigatePage('schedule')}
+              onBackDashboard={() => resetPage('dashboard')}
             />
           )
         )}
         {page === 'settings' && <Settings />}
         {page === 'support' && <Support />}
+        {page === 'records' && <StudentRecords />}
       </div>
     </main>
-    {page !== 'support' && page !== 'classroom' && <button onClick={() => setPage('support')} className="fixed bottom-6 right-6 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-[#4F46E5] text-white shadow-[0_10px_30px_rgba(79,70,229,0.35)] transition-transform hover:-translate-y-0.5" aria-label="Mở chat hỗ trợ"><Icon name="message" size={23} /></button>}
+    {page !== 'support' && page !== 'classroom' && <button onClick={() => navigatePage('support')} className="fixed bottom-6 right-6 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-[#4F46E5] text-white shadow-[0_10px_30px_rgba(79,70,229,0.35)] transition-transform hover:-translate-y-0.5" aria-label="Mở chat hỗ trợ"><Icon name="message" size={23} /></button>}
   </div>;
 }

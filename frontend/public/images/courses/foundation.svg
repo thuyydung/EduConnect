@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" fill="none">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="400" y2="300" gradientUnits="userSpaceOnUse"><stop stop-color="#0B58A6"/><stop offset="1" stop-color="#1E3A8A"/></linearGradient></defs>
+  <rect width="400" height="300" fill="url(#g)"/>
+  <circle cx="350" cy="250" r="105" fill="#FFFFFF" fill-opacity="0.08"/>
+  <circle cx="30" cy="40" r="80" fill="#60A5FA" fill-opacity="0.14"/>
+  <rect x="40" y="38" width="112" height="28" rx="14" fill="#FFFFFF" fill-opacity="0.2"/>
+  <text x="96" y="57" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700">FOUNDATION</text>
+  <rect x="240" y="80" width="116" height="140" rx="18" fill="#FFFFFF" fill-opacity="0.15" stroke="#FFFFFF" stroke-opacity="0.28"/>
+  <path d="M272 128h52M272 148h40M272 168h46" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="298" cy="196" r="10" fill="#93C5FD"/>
+  <text x="40" y="132" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="28" font-weight="800">IELTS</text>
+  <text x="40" y="166" fill="#DBEAFE" font-family="Segoe UI, sans-serif" font-size="20" font-weight="700">Foundation 1:1</text>
+  <text x="40" y="206" fill="#BFDBFE" font-family="Segoe UI, sans-serif" font-size="13">Ngữ pháp cốt lõi &amp; Phản xạ 4.5</text>
+</svg>

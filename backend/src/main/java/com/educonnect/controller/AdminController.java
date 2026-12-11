@@ -16,8 +16,12 @@ import com.educonnect.repository.LessonRepository;
 import com.educonnect.repository.LevelLessonRepository;
 import com.educonnect.repository.ScheduleSlotRepository;
 import com.educonnect.repository.UserRepository;
+import com.educonnect.repository.EnrollmentRepository;
+import com.educonnect.repository.ScheduleBookingHistoryRepository;
+import com.educonnect.repository.ClassSessionRepository;
+import com.educonnect.util.ScheduleDay;
+import com.educonnect.service.ScheduleService;
 import jakarta.validation.Valid;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -49,6 +53,12 @@ public class AdminController {
     private final CourseLevelRepository courseLevelRepository;
     private final LevelLessonRepository levelLessonRepository;
     private final PasswordEncoder passwordEncoder;
+    private final EnrollmentRepository enrollmentRepository;
+    private final ScheduleBookingHistoryRepository bookingHistoryRepository;
+    private final ClassSessionRepository classSessionRepository;
+    private final ScheduleService scheduleService;
+
+    public record EnrollStudentRequest(UUID studentId) {}
 
     public AdminController(
         UserRepository userRepository,
@@ -57,7 +67,11 @@ public class AdminController {
         LessonRepository lessonRepository,
         CourseLevelRepository courseLevelRepository,
         LevelLessonRepository levelLessonRepository,
-        PasswordEncoder passwordEncoder
+        PasswordEncoder passwordEncoder,
+        EnrollmentRepository enrollmentRepository,
+        ScheduleBookingHistoryRepository bookingHistoryRepository,
+        ClassSessionRepository classSessionRepository,
+        ScheduleService scheduleService
     ) {
         this.userRepository = userRepository;
         this.courseRepository = courseRepository;
@@ -66,6 +80,25 @@ public class AdminController {
         this.courseLevelRepository = courseLevelRepository;
         this.levelLessonRepository = levelLessonRepository;
         this.passwordEncoder = passwordEncoder;
+        this.enrollmentRepository = enrollmentRepository;
+        this.bookingHistoryRepository = bookingHistoryRepository;
+        this.classSessionRepository = classSessionRepository;
+        this.scheduleService = scheduleService;
+    }
+
+    @PostMapping("/courses/{courseId}/enrollments")
+    @Transactional
+    public ResponseEntity<?> enrollStudent(@PathVariable UUID courseId, @RequestBody EnrollStudentRequest request) {
+        Course course = courseRepository.findById(courseId).orElse(null);
+        User student = request.studentId() == null ? null : userRepository.findById(request.studentId()).orElse(null);
+        if (course == null || student == null || student.getRole() != UserRole.STUDENT || !student.isActive())
+            return ResponseEntity.badRequest().body(Map.of("message", "Khóa học hoặc tài khoản học viên không hợp lệ."));
+        if (enrollmentRepository.existsByStudentIdAndCourseIdAndStatus(student.getId(), courseId, "ACTIVE"))
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", "Học viên đã được ghi danh vào khóa học này."));
+        Enrollment enrollment = enrollmentRepository.findByStudentIdAndCourseId(student.getId(), courseId).orElse(null);
+        if (enrollment == null) enrollmentRepository.save(new Enrollment(student, course));
+        else { enrollment.reactivate(); enrollmentRepository.save(enrollment); }
+        return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 
     @GetMapping("/users")
@@ -189,8 +222,16 @@ public class AdminController {
     @GetMapping("/courses")
     @Transactional(readOnly = true)
     public List<AdminCourseResponse> listCourses() {
-        return courseRepository.findAll().stream()
-            .map(this::toCourseResponse)
+        List<Course> courses = courseRepository.findAll();
+        List<UUID> courseIds = courses.stream().map(Course::getId).toList();
+        if (courseIds.isEmpty()) return List.of();
+        Map<UUID, Long> slotCounts = scheduleSlotRepository.countByCourseIds(courseIds).stream().collect(java.util.stream.Collectors.toMap(com.educonnect.repository.CourseCountView::getCourseId, com.educonnect.repository.CourseCountView::getCount));
+        Map<UUID, Long> lessonCounts = lessonRepository.countByCourseIds(courseIds).stream().collect(java.util.stream.Collectors.toMap(com.educonnect.repository.CourseCountView::getCourseId, com.educonnect.repository.CourseCountView::getCount));
+        return courses.stream().map(course -> new AdminCourseResponse(
+            course.getId(), course.getTitle(), course.getDescription(), course.getThumbnailUrl(), course.getLevelId(), course.getLevelName(), course.getTotalSessions(),
+            course.getStartDate() != null ? course.getStartDate().toString() : null, course.getEndDate() != null ? course.getEndDate().toString() : null,
+            course.getTeacher().getId(), course.getTeacher().getFullName(), slotCounts.getOrDefault(course.getId(), 0L), lessonCounts.getOrDefault(course.getId(), 0L)
+        ))
             .toList();
     }
 
@@ -290,17 +331,13 @@ public class AdminController {
                 ScheduleSlot slot = new ScheduleSlot();
                 slot.setCourse(savedCourse);
                 slot.setTeacher(teacher);
-                slot.setDayOfWeek(slotInput.dayOfWeek().trim());
+                String canonicalDay = ScheduleDay.canonical(slotInput.dayOfWeek());
+                if (canonicalDay == null) throw new IllegalArgumentException("Ngày trong tuần không hợp lệ.");
+                slot.setDayOfWeek(canonicalDay);
                 slot.setStartTime(start);
                 slot.setEndTime(end);
                 slot.setStatus(ScheduleStatus.AVAILABLE);
-                try {
-                    scheduleSlotRepository.saveAndFlush(slot);
-                } catch (DataIntegrityViolationException ex) {
-                    throw new IllegalArgumentException(
-                        "Giáo viên đã có lịch trùng vào " + slotInput.dayOfWeek() + " lúc " + slotInput.startTime()
-                    );
-                }
+                scheduleSlotRepository.saveAndFlush(slot);
             }
         }
 
@@ -400,7 +437,12 @@ public class AdminController {
                     if (existing.getStatus() != ScheduleStatus.AVAILABLE && existing.getStatus() != ScheduleStatus.CANCELLED) {
                         throw new IllegalArgumentException("Không thể xóa khung giờ đã có học viên đặt hoặc đã hoàn thành.");
                     }
-                    scheduleSlotRepository.delete(existing);
+                    if (bookingHistoryRepository.existsByScheduleSlotId(existing.getId()) || classSessionRepository.existsByScheduleSlotId(existing.getId())) {
+                        scheduleService.recordCancellation(existing, existing.getStudent());
+                        existing.setStudent(null);
+                        existing.setStatus(ScheduleStatus.CANCELLED);
+                        scheduleSlotRepository.save(existing);
+                    } else scheduleSlotRepository.delete(existing);
                 }
             }
             scheduleSlotRepository.flush();
@@ -418,27 +460,17 @@ public class AdminController {
                     slot.setStatus(ScheduleStatus.AVAILABLE);
                 }
                 slot.setTeacher(teacher);
-                slot.setDayOfWeek(slotInput.dayOfWeek().trim());
+                String canonicalDay = ScheduleDay.canonical(slotInput.dayOfWeek());
+                if (canonicalDay == null) throw new IllegalArgumentException("Ngày trong tuần không hợp lệ.");
+                slot.setDayOfWeek(canonicalDay);
                 slot.setStartTime(start);
                 slot.setEndTime(end);
-                try {
-                    scheduleSlotRepository.saveAndFlush(slot);
-                } catch (DataIntegrityViolationException ex) {
-                    throw new IllegalArgumentException(
-                        "Giáo viên đã có lịch trùng vào " + slotInput.dayOfWeek() + " lúc " + slotInput.startTime()
-                    );
-                }
+                scheduleSlotRepository.saveAndFlush(slot);
             }
         } else if (teacherChanged) {
             for (ScheduleSlot slot : existingSlots) {
                 slot.setTeacher(teacher);
-                try {
-                    scheduleSlotRepository.saveAndFlush(slot);
-                } catch (DataIntegrityViolationException ex) {
-                    throw new IllegalArgumentException(
-                        "Giáo viên mới đã có lịch trùng vào " + slot.getDayOfWeek() + " lúc " + slot.getStartTime()
-                    );
-                }
+                scheduleSlotRepository.saveAndFlush(slot);
             }
         }
 
@@ -452,6 +484,10 @@ public class AdminController {
         if (course == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(Map.of("message", "Không tìm thấy khóa học."));
+        }
+        if (classSessionRepository.existsByCourseId(id) || scheduleSlotRepository.findByCourseIdOrderByCreatedAtAsc(id).stream()
+            .anyMatch(s -> s.getStudent() != null || bookingHistoryRepository.existsByScheduleSlotId(s.getId()))) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", "Khóa học có lịch sử buổi học/đặt lịch nên không thể xóa. Hãy lưu trữ khóa học."));
         }
         scheduleSlotRepository.deleteAll(scheduleSlotRepository.findByCourseIdOrderByCreatedAtAsc(id));
         lessonRepository.deleteAll(lessonRepository.findByCourseIdOrderByOrderIndexAsc(id));
@@ -485,13 +521,15 @@ public class AdminController {
         ScheduleSlot slot = new ScheduleSlot();
         slot.setCourse(course);
         slot.setTeacher(course.getTeacher());
-        slot.setDayOfWeek(request.dayOfWeek().trim());
+        String canonicalDay = ScheduleDay.canonical(request.dayOfWeek());
+        if (canonicalDay == null) return ResponseEntity.badRequest().body(Map.of("message", "Ngày trong tuần không hợp lệ."));
+        slot.setDayOfWeek(canonicalDay);
         slot.setStartTime(start);
         slot.setEndTime(end);
         slot.setNote(blankToNull(request.note()));
         if (request.studentId() != null) {
             User student = userRepository.findById(request.studentId()).orElse(null);
-            if (student == null || student.getRole() != UserRole.STUDENT) {
+            if (student == null || student.getRole() != UserRole.STUDENT || !student.isActive()) {
                 return ResponseEntity.badRequest()
                     .body(Map.of("message", "Học viên được chọn không hợp lệ."));
             }
@@ -501,14 +539,9 @@ public class AdminController {
             slot.setStatus(ScheduleStatus.AVAILABLE);
         }
 
-        try {
-            ScheduleSlot saved = scheduleSlotRepository.saveAndFlush(slot);
-            return ResponseEntity.status(HttpStatus.CREATED).body(toScheduleResponse(saved));
-        } catch (DataIntegrityViolationException ex) {
-            throw new IllegalArgumentException(
-                "Giáo viên đã có lịch trùng vào " + request.dayOfWeek() + " lúc " + request.startTime()
-            );
-        }
+        ScheduleSlot saved = scheduleSlotRepository.saveAndFlush(slot);
+        if (saved.getStudent() != null) scheduleService.recordBooking(saved, saved.getStudent(), true);
+        return ResponseEntity.status(HttpStatus.CREATED).body(toScheduleResponse(saved));
     }
 
     @PatchMapping("/schedules/{id}/assign")
@@ -517,7 +550,7 @@ public class AdminController {
         @PathVariable UUID id,
         @RequestBody(required = false) Map<String, String> body
     ) {
-        ScheduleSlot slot = scheduleSlotRepository.findById(id).orElse(null);
+        ScheduleSlot slot = scheduleSlotRepository.findByIdForUpdate(id).orElse(null);
         if (slot == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(Map.of("message", "Không tìm thấy khung giờ."));
@@ -529,17 +562,25 @@ public class AdminController {
 
         String studentIdRaw = body != null ? body.get("studentId") : null;
         if (studentIdRaw == null || studentIdRaw.isBlank()) {
+            if (slot.getStudent() != null) {
+                scheduleService.recordCancellation(slot, slot.getStudent());
+            }
             slot.setStudent(null);
             slot.setStatus(ScheduleStatus.AVAILABLE);
         } else {
             UUID studentId = UUID.fromString(studentIdRaw.trim());
             User student = userRepository.findById(studentId).orElse(null);
-            if (student == null || student.getRole() != UserRole.STUDENT) {
+            if (student == null || student.getRole() != UserRole.STUDENT || !student.isActive()) {
                 return ResponseEntity.badRequest()
                     .body(Map.of("message", "Học viên không hợp lệ."));
             }
+            if (slot.getStudent() != null && !slot.getStudent().getId().equals(student.getId())) {
+                scheduleService.recordCancellation(slot, slot.getStudent());
+            }
+            boolean newlyAssigned = slot.getStudent() == null || !slot.getStudent().getId().equals(student.getId());
             slot.setStudent(student);
             slot.setStatus(ScheduleStatus.BOOKED);
+            if (newlyAssigned) scheduleService.recordBooking(slot, student, true);
         }
         return ResponseEntity.ok(toScheduleResponse(scheduleSlotRepository.save(slot)));
     }
@@ -547,7 +588,7 @@ public class AdminController {
     @PatchMapping("/schedules/{id}/cancel")
     @Transactional
     public ResponseEntity<?> cancelScheduleSlot(@PathVariable UUID id) {
-        ScheduleSlot slot = scheduleSlotRepository.findById(id).orElse(null);
+        ScheduleSlot slot = scheduleSlotRepository.findByIdForUpdate(id).orElse(null);
         if (slot == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(Map.of("message", "Không tìm thấy khung giờ."));
@@ -556,6 +597,10 @@ public class AdminController {
             return ResponseEntity.badRequest()
                 .body(Map.of("message", "Không thể hủy buổi học đã hoàn thành."));
         }
+        if (slot.getStudent() != null) {
+            scheduleService.recordCancellation(slot, slot.getStudent());
+        }
+        slot.setStudent(null);
         slot.setStatus(ScheduleStatus.CANCELLED);
         return ResponseEntity.ok(toScheduleResponse(scheduleSlotRepository.save(slot)));
     }
@@ -572,19 +617,10 @@ public class AdminController {
             return ResponseEntity.badRequest()
                 .body(Map.of("message", "Chỉ có thể xóa khung giờ đang trống hoặc đã hủy."));
         }
+        if (bookingHistoryRepository.existsByScheduleSlotId(id) || classSessionRepository.existsByScheduleSlotId(id))
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", "Khung giờ có lịch sử nên không thể xóa; hãy giữ ở trạng thái đã hủy."));
         scheduleSlotRepository.delete(slot);
         return ResponseEntity.noContent().build();
-    }
-
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Map<String, String>> handleIllegalArgument(IllegalArgumentException ex) {
-        return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
-    }
-
-    @ExceptionHandler(Exception.class)
-    public ResponseEntity<Map<String, String>> handleUnexpected(Exception ex) {
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-            .body(Map.of("message", ex.getClass().getSimpleName() + ": " + (ex.getMessage() != null ? ex.getMessage() : "Lỗi hệ thống")));
     }
 
     private AdminUserResponse toUserResponse(User user) {
@@ -610,6 +646,7 @@ public class AdminController {
             course.getId(),
             course.getTitle(),
             course.getDescription(),
+            course.getThumbnailUrl(),
             course.getLevelId(),
             course.getLevelName(),
             course.getTotalSessions(),
