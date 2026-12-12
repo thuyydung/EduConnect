@@ -1,0 +1,164 @@
+{
+  "dataset_path": "ai-grammar-model/dataset/english_grammar_dataset.csv",
+  "total_samples": 2469,
+  "train_samples": 1975,
+  "test_samples": 494,
+  "architecture": "TfidfVectorizer(1-2 grams, 2200 features) + LogisticRegression",
+  "grammar_topic_accuracy": 0.9676,
+  "doc_type_accuracy": 0.9899,
+  "topic_classes": [
+    "ARTICLES_COMPARISONS",
+    "CONDITIONALS",
+    "PASSIVE_VOICE",
+    "PREPOSITIONS",
+    "RELATIVE_CLAUSES",
+    "REPORTED_SPEECH",
+    "SUBJECT_VERB_AGREEMENT",
+    "TENSES"
+  ],
+  "topic_confusion_matrix": [
+    [
+      53,
+      0,
+      0,
+      2,
+      0,
+      0,
+      2,
+      0
+    ],
+    [
+      0,
+      7,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      38,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      134,
+      0,
+      0,
+      0,
+      2
+    ],
+    [
+      0,
+      0,
+      0,
+      1,
+      34,
+      0,
+      0,
+      1
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      43,
+      0,
+      0
+    ],
+    [
+      2,
+      0,
+      0,
+      1,
+      0,
+      1,
+      105,
+      1
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      3,
+      64
+    ]
+  ],
+  "topic_classification_report": {
+    "ARTICLES_COMPARISONS": {
+      "precision": 0.9636363636363636,
+      "recall": 0.9298245614035088,
+      "f1-score": 0.9464285714285714,
+      "support": 57.0
+    },
+    "CONDITIONALS": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 7.0
+    },
+    "PASSIVE_VOICE": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 38.0
+    },
+    "PREPOSITIONS": {
+      "precision": 0.9710144927536232,
+      "recall": 0.9852941176470589,
+      "f1-score": 0.9781021897810219,
+      "support": 136.0
+    },
+    "RELATIVE_CLAUSES": {
+      "precision": 1.0,
+      "recall": 0.9444444444444444,
+      "f1-score": 0.9714285714285714,
+      "support": 36.0
+    },
+    "REPORTED_SPEECH": {
+      "precision": 0.9772727272727273,
+      "recall": 1.0,
+      "f1-score": 0.9885057471264368,
+      "support": 43.0
+    },
+    "SUBJECT_VERB_AGREEMENT": {
+      "precision": 0.9545454545454546,
+      "recall": 0.9545454545454546,
+      "f1-score": 0.9545454545454546,
+      "support": 110.0
+    },
+    "TENSES": {
+      "precision": 0.9411764705882353,
+      "recall": 0.9552238805970149,
+      "f1-score": 0.9481481481481482,
+      "support": 67.0
+    },
+    "accuracy": 0.9676113360323887,
+    "macro avg": {
+      "precision": 0.9759556885995505,
+      "recall": 0.9711665573296852,
+      "f1-score": 0.9733948353072754,
+      "support": 494.0
+    },
+    "weighted avg": {
+      "precision": 0.9677465476597257,
+      "recall": 0.9676113360323887,
+      "f1-score": 0.9675534979867183,
+      "support": 494.0
+    }
+  }
+}

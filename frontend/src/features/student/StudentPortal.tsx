@@ -16,6 +16,7 @@ import { apiRequest, uploadFile } from '../../services/apiClient';
 import { expandCourseLessons, formatClassCode, formatVnd, getCourseFee, safeParseJson, type EduSlide, type EduExercise } from '../../types/curriculum';
 import { usePageNavigation } from '../../hooks/usePageNavigation';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
+import { DocumentAiSolverPanel } from '../../components/student/DocumentAiSolverPanel';
 
 interface StudentLessonItem {
   id: string;
@@ -171,7 +172,7 @@ function Icon({ name, size = 20, className = '' }: { name: IconName; size?: numb
   return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
 
-type Page = 'dashboard' | 'schedule' | 'buy_courses' | 'courses' | 'classroom' | 'settings' | 'support' | 'records';
+type Page = 'dashboard' | 'schedule' | 'buy_courses' | 'courses' | 'classroom' | 'ai_solver' | 'settings' | 'support' | 'records';
 
 const navItems: { id: Page; label: string; icon: IconName }[] = [
   { id: 'dashboard', label: 'Trang tổng quan', icon: 'grid' },
@@ -179,6 +180,7 @@ const navItems: { id: Page; label: string; icon: IconName }[] = [
   { id: 'schedule', label: 'Chọn lịch học', icon: 'calendar' },
   { id: 'buy_courses', label: 'Mua thêm khóa học', icon: 'plus' },
   { id: 'classroom', label: 'Phòng học 1:1', icon: 'video' },
+  { id: 'ai_solver', label: 'AI Giải bài tập', icon: 'book' },
   { id: 'settings', label: 'Cài đặt tài khoản', icon: 'settings' },
   { id: 'support', label: 'Yêu cầu hỗ trợ', icon: 'support' },
   { id: 'records', label: 'Thông báo & tiến độ', icon: 'bell' },
@@ -190,6 +192,7 @@ const pageTitles: Record<Page, string> = {
   buy_courses: 'Mua thêm khóa học',
   courses: 'Khóa học của tôi',
   classroom: 'Phòng học 1:1',
+  ai_solver: 'AI Quét & Giải bài tập',
   settings: 'Cài đặt tài khoản',
   support: 'Yêu cầu hỗ trợ',
   records: 'Thông báo & tiến độ',
@@ -222,13 +225,14 @@ function Sidebar({ page, setPage, onLogout }: { page: Page; setPage: (page: Page
       <SidebarNavGroup
         icon={<Icon name="book" size={18} />}
         label="Học tập & Lớp học"
-        active={page === 'courses' || page === 'schedule' || page === 'buy_courses' || page === 'classroom'}
+        active={page === 'courses' || page === 'schedule' || page === 'buy_courses' || page === 'classroom' || page === 'ai_solver'}
         defaultOpen
       >
         <SidebarSubItem label="Khóa học của tôi" active={page === 'courses'} onClick={() => setPage('courses')} />
         <SidebarSubItem label="Chọn lịch học" active={page === 'schedule'} onClick={() => setPage('schedule')} />
         <SidebarSubItem label="Mua thêm khóa học" active={page === 'buy_courses'} onClick={() => setPage('buy_courses')} />
         <SidebarSubItem label="Phòng học 1:1" active={page === 'classroom'} onClick={() => setPage('classroom')} />
+        <SidebarSubItem label="AI Giải bài tập" active={page === 'ai_solver'} onClick={() => setPage('ai_solver')} />
       </SidebarNavGroup>
 
       <SidebarNavGroup
@@ -584,13 +588,22 @@ function Dashboard({
       <h1 className="text-[22px] font-bold text-[#1E293B]">
         Xin chào, <span className="text-[#267B75]">{studentName}</span>
       </h1>
-      <button
-        type="button"
-        onClick={() => setShowFocusAiTest(true)}
-        className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#267B75]/30 bg-[#E7F2F0] px-4 text-[12.5px] font-bold text-[#267B75] transition hover:bg-[#267B75] hover:text-white"
-      >
-        Test AI Tập trung (Camera)
-      </button>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setPage('ai_solver')}
+          className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#267B75]/30 bg-white px-4 text-[12.5px] font-bold text-[#267B75] transition hover:bg-[#E7F2F0]"
+        >
+          AI Quét &amp; Giải bài tập
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowFocusAiTest(true)}
+          className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#267B75]/30 bg-[#E7F2F0] px-4 text-[12.5px] font-bold text-[#267B75] transition hover:bg-[#267B75] hover:text-white"
+        >
+          Test AI Tập trung (Camera)
+        </button>
+      </div>
     </div>
     {showFocusAiTest && <FocusAiPreviewModal onClose={() => setShowFocusAiTest(false)} />}
 
@@ -3656,6 +3669,7 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
             </div>
           )
         )}
+        {page === 'ai_solver' && <DocumentAiSolverPanel />}
         {page === 'settings' && <Settings onNotice={setNotice} />}
         {page === 'support' && <Support />}
         {page === 'records' && <StudentRecords />}
