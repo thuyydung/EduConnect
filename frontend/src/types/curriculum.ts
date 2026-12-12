@@ -106,6 +106,17 @@ function buildSupplementalSlides(
     {
       id: `${course.id}-${lessonId}-s4-${idx}`,
       layout: 'BULLET_POINTS',
+      title: `Ví dụ & Bài mẫu thực tế`,
+      subtitle: `${topic} — Ứng dụng trong giao tiếp & bài thi`,
+      points: [
+        'Sample 1: "In modern society, mastering communication skills plays a pivotal role in career advancement."',
+        'Sample 2: "From my perspective, combining daily practice with targeted feedback accelerates fluency."',
+        'Luyện đọc to, ngắt nghỉ đúng cụm (chunking) và nhấn trọng âm từ khóa.',
+      ],
+    },
+    {
+      id: `${course.id}-${lessonId}-s5-${idx}`,
+      layout: 'BULLET_POINTS',
       title: `Chiến lược làm bài & Lỗi thường gặp`,
       subtitle: 'Lưu ý thực chiến từ giáo viên',
       points: [
@@ -115,7 +126,18 @@ function buildSupplementalSlides(
       ],
     },
     {
-      id: `${course.id}-${lessonId}-s5-${idx}`,
+      id: `${course.id}-${lessonId}-s6-${idx}`,
+      layout: 'BULLET_POINTS',
+      title: `Hoạt động phản xạ nhanh 1:1`,
+      subtitle: 'Thực hành trực tiếp cùng giáo viên',
+      points: [
+        `Trả lời 3 câu hỏi tình huống xoay quanh chủ đề "${topic}" trong 45 giây/câu.`,
+        'Tự nhận diện và sửa ngay 2 lỗi ngữ pháp hoặc phát âm phổ biến.',
+        'Ghi âm câu trả lời mẫu để đối chiếu sự tiến bộ sau buổi học.',
+      ],
+    },
+    {
+      id: `${course.id}-${lessonId}-s7-${idx}`,
       layout: 'KEY_TAKEAWAY',
       title: `Tổng kết & Thực hành 1:1`,
       subtitle: lessonTitle,
@@ -246,7 +268,7 @@ export function expandCourseLessons<T extends ExpandableLesson>(
     const extraSlides = buildSupplementalSlides(course, lesson.id, lesson.unitTitle || tpl.unit, lesson.title || tpl.title, tpl.topic, idx);
     const extraExercises = buildSupplementalExercises(course, lesson.id, lesson.title || tpl.title, tpl.topic, idx);
 
-    const mergedSlides = existingSlides.length >= 5
+    const mergedSlides = existingSlides.length >= 7
       ? existingSlides
       : [...existingSlides, ...extraSlides.slice(existingSlides.length)];
     const mergedExercises = existingExercises.length >= 2

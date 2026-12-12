@@ -448,8 +448,13 @@ public class DataSeeder {
                 }
             }
 
+            if (slotRepo.countByCourseId(course.getId()) >= 2) {
+                continue;
+            }
             List<ScheduleSlot> teacherSlots = slotRepo.findByTeacherId(spec.teacher().getId());
+            int added = (int) slotRepo.countByCourseId(course.getId());
             for (String day : spec.days()) {
+                if (added >= 2) break;
                 boolean conflict = teacherSlots.stream().anyMatch(s ->
                     (s.getStatus() == ScheduleStatus.AVAILABLE || s.getStatus() == ScheduleStatus.BOOKED)
                         && day.equalsIgnoreCase(s.getDayOfWeek())
@@ -459,10 +464,11 @@ public class DataSeeder {
                     ScheduleSlot slot = saveSlot(
                         slotRepo, course, spec.teacher(), null, null,
                         day, LocalTime.of(9, 0), LocalTime.of(10, 30),
-                        "Lịch cố định 3 buổi/tuần (09:00 - 10:30)",
+                        "Lịch cố định 2 buổi/tuần (09:00 - 10:30)",
                         ScheduleStatus.AVAILABLE
                     );
                     teacherSlots.add(slot);
+                    added++;
                 }
             }
         }
@@ -547,6 +553,8 @@ public class DataSeeder {
     }
 
     private void ensureThreeStandardSlots(ScheduleSlotRepository repo, Course course, User teacher, String day) {
+        long existingCount = repo.countByCourseId(course.getId());
+        if (existingCount >= 2) return;
         List<ScheduleSlot> teacherSlots = repo.findByTeacherId(teacher.getId());
         List<LocalTime[]> windows = List.of(
             new LocalTime[]{LocalTime.of(9, 0), LocalTime.of(10, 30)},
@@ -554,6 +562,7 @@ public class DataSeeder {
             new LocalTime[]{LocalTime.of(17, 0), LocalTime.of(18, 30)}
         );
         for (LocalTime[] w : windows) {
+            if (existingCount >= 2) break;
             boolean conflict = teacherSlots.stream().anyMatch(s ->
                 (s.getStatus() == ScheduleStatus.AVAILABLE || s.getStatus() == ScheduleStatus.BOOKED)
                     && day.equalsIgnoreCase(s.getDayOfWeek())
@@ -567,6 +576,7 @@ public class DataSeeder {
                     ScheduleStatus.AVAILABLE
                 );
                 teacherSlots.add(created);
+                existingCount++;
             }
         }
     }

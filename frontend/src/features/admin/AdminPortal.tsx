@@ -908,14 +908,26 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
               const bookedWithStudents = schedules.filter(
                 s => (s.status === 'BOOKED' || s.status === 'COMPLETED') && s.studentId && s.approvalStatus !== 'PENDING',
               )
-              const leaveRows = bookedWithStudents.filter(s => s.leaveRequested)
+              const groupedMap = new Map<string, { primary: AdminScheduleSlot; slots: AdminScheduleSlot[] }>()
+              for (const s of bookedWithStudents) {
+                const key = `${s.studentId}-${s.courseId}`
+                const existing = groupedMap.get(key)
+                if (existing) {
+                  existing.slots.push(s)
+                } else {
+                  groupedMap.set(key, { primary: s, slots: [s] })
+                }
+              }
+              const groupedAll = Array.from(groupedMap.values())
+              const leaveRows = groupedAll.filter(g => g.slots.some(s => s.leaveRequested))
               const tabRows =
                 attendanceTab === 'leave'
                   ? leaveRows
                   : attendanceTab === 'first'
-                    ? bookedWithStudents.slice(0, Math.min(bookedWithStudents.length, 5))
-                    : bookedWithStudents
-              const rows = tabRows.filter(s => {
+                    ? groupedAll.slice(0, Math.min(groupedAll.length, 5))
+                    : groupedAll
+              const rows = tabRows.filter(g => {
+                const s = g.primary
                 const code = formatClassCode(s.courseId, s.classCode).toLowerCase()
                 const q = attendanceSearch.toLowerCase().trim()
                 if (!q) return true
@@ -938,7 +950,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                           attendanceTab === 'first' ? 'bg-[#1E293B] text-white' : 'bg-[#F1F5F9] text-[#475569] hover:bg-slate-200'
                         }`}
                       >
-                        BUỔI HỌC ĐẦU ({Math.min(bookedWithStudents.length, 5)})
+                        BUỔI HỌC ĐẦU ({Math.min(groupedAll.length, 5)})
                       </button>
                       <button
                         type="button"
@@ -947,7 +959,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                           attendanceTab === 'active' ? 'bg-[#1E293B] text-white' : 'bg-[#F1F5F9] text-[#475569] hover:bg-slate-200'
                         }`}
                       >
-                        ĐANG HỌC CHỦ ĐỘNG ({bookedWithStudents.length})
+                        ĐANG HỌC CHỦ ĐỘNG ({groupedAll.length})
                       </button>
                       <button
                         type="button"
@@ -994,13 +1006,17 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                               </td>
                             </tr>
                           ) : (
-                            rows.map(s => {
+                            rows.map(g => {
+                              const s = g.primary
                               const student = users.find(u => u.id === s.studentId)
                               const sid = (s.studentId || '').slice(0, 6).toUpperCase()
                               const code = formatClassCode(s.courseId, s.classCode)
                               const otherChecked = otherIssueIds.includes(s.id)
+                              const hasLeave = g.slots.some(sl => sl.leaveRequested)
+                              const leaveReason = g.slots.find(sl => sl.leaveReason)?.leaveReason || ''
+                              const anyReminded = g.slots.some(sl => sl.reminded15m)
                               return (
-                                <tr key={s.id} className="border-b border-[#E2E8F0] hover:bg-slate-50/80">
+                                <tr key={`${s.studentId}-${s.courseId}`} className="border-b border-[#E2E8F0] hover:bg-slate-50/80">
                                   <td className="px-4 py-3">
                                     <p className="font-bold text-[#1E293B]">{s.studentName}</p>
                                     <p className="text-[11px] text-[#64748B]">SID: {sid}</p>
@@ -1008,8 +1024,14 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                                   </td>
                                   <td className="px-4 py-3 font-mono font-semibold text-[#267B75]">{code}</td>
                                   <td className="px-4 py-3">
-                                    <p className="font-semibold text-[#1E293B]">{s.startTime} - {s.endTime}</p>
-                                    <p className="text-[11px] text-[#64748B]">{s.dayOfWeek}</p>
+                                    <div className="space-y-1">
+                                      {g.slots.map(sl => (
+                                        <div key={sl.id}>
+                                          <span className="font-semibold text-[#1E293B]">{sl.startTime} - {sl.endTime}</span>
+                                          <span className="ml-1.5 text-[11px] text-[#64748B]">({sl.dayOfWeek})</span>
+                                        </div>
+                                      ))}
+                                    </div>
                                   </td>
                                   <td className="px-4 py-3 font-medium text-[#1E293B]">{s.teacherName}</td>
                                   <td className="px-4 py-3">{s.courseTitle}</td>
@@ -1019,14 +1041,14 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                                       <input
                                         type="checkbox"
                                         aria-label={`Nghỉ đột xuất / Xin nghỉ ${s.studentName}`}
-                                        checked={Boolean(s.leaveRequested)}
+                                        checked={hasLeave}
                                         readOnly
-                                        title={s.leaveReason || 'Học viên xin nghỉ sẽ tự động tích'}
+                                        title={leaveReason || 'Học viên xin nghỉ sẽ tự động tích'}
                                         className="h-4 w-4 accent-amber-600"
                                       />
-                                      {s.leaveRequested && (
-                                        <span className="mt-1 max-w-[160px] rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800" title={s.leaveReason || ''}>
-                                          {s.leaveReason ? s.leaveReason : 'Đã xin nghỉ'}
+                                      {hasLeave && (
+                                        <span className="mt-1 max-w-[160px] rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800" title={leaveReason}>
+                                          {leaveReason || 'Đã xin nghỉ'}
                                         </span>
                                       )}
                                     </div>
@@ -1049,12 +1071,12 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                                       type="button"
                                       onClick={() => handleSendManualReminder(s)}
                                       className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold transition ${
-                                        s.reminded15m
+                                        anyReminded
                                           ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
                                           : 'bg-[#267B75] text-white hover:bg-[#1D625D]'
                                       }`}
                                     >
-                                      {s.reminded15m ? 'Đã nhắc 15p · Gửi lại' : 'Gửi nhắc 15p'}
+                                      {anyReminded ? 'Đã nhắc 15p · Gửi lại' : 'Gửi nhắc 15p'}
                                     </button>
                                   </td>
                                 </tr>
@@ -2252,6 +2274,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                                   type="button"
                                   onClick={() => {
                                     const courseTitle = selectedCourse.levelName ? `${selectedCourse.title} · ${selectedCourse.levelName}` : selectedCourse.title
+                                    courseDialog.current?.close()
                                     setSelectedCourse(null)
                                     setSlidePreview({ courseTitle, lessonTitle: l.title, slides: parsedSlides })
                                   }}
@@ -2317,7 +2340,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
       )}
     </dialog>
     {slidePreview && (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2742]/60 p-4">
+      <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#0F2742]/60 p-4">
         <div className="w-full max-w-4xl">
           <EduConnectSlideViewer
             courseOrLevelName={slidePreview.courseTitle}
