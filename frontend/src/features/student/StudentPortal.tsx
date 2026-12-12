@@ -1217,18 +1217,20 @@ function Courses({
   mySlots,
   availableSlots,
   setPage,
+  initialCourses = [],
   onSelectCourseToBuy,
 }: {
   mySlots: StudentScheduleSlot[];
   availableSlots: StudentScheduleSlot[];
   setPage: (page: Page) => void;
+  initialCourses?: StudentCourseItem[];
   onSelectCourseToBuy: (courseId: string) => void;
 }) {
   const [activeTab, setActiveTab] = useState<'mine' | 'catalog'>('mine');
-  const [courses, setCourses] = useState<StudentCourseItem[]>([]);
+  const [courses, setCourses] = useState<StudentCourseItem[]>(initialCourses);
   const [catalog, setCatalog] = useState<CatalogCourseItem[]>([]);
   const [catalogError, setCatalogError] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(initialCourses.length === 0);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'completed'>('all');
   const [levelFilter, setLevelFilter] = useState('');
@@ -1237,8 +1239,15 @@ function Courses({
   const [previewTab, setPreviewTab] = useState<'demo' | 'info'>('demo');
   const [activeDemoIndex, setActiveDemoIndex] = useState(0);
 
+  useEffect(() => {
+    if (initialCourses.length > 0) {
+      setCourses(initialCourses);
+      setLoading(false);
+    }
+  }, [initialCourses]);
+
   const loadCourseData = () => {
-    setLoading(true);
+    if (courses.length === 0) setLoading(true);
     setCatalogError('');
     interface PublicCatalogCourse {
       id: string;
@@ -1348,7 +1357,7 @@ function Courses({
 
   useEffect(() => {
     loadCourseData();
-  }, [availableSlots, mySlots]);
+  }, []);
 
   const approvedCourseIds = new Set(mySlots.map(s => s.courseId));
   const mergedCourses: StudentCourseItem[] = [...courses];
@@ -2952,7 +2961,7 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
           />
         )}
         {page === 'schedule' && <Schedule studentName={user?.fullName || 'Học viên'} availableSlots={availableSlots} mySlots={approvedMySlots} pendingSlots={pendingMySlots} initialCourseFilter={scheduleCourseFilter} onBookCourse={handleBookCourse} onCancel={handleCancelBooking} busy={busy} />}
-        {page === 'courses' && <Courses mySlots={approvedMySlots} availableSlots={availableSlots} setPage={setPage} onSelectCourseToBuy={(courseId) => { setScheduleCourseFilter(courseId); navigatePage('schedule'); }} />}
+        {page === 'courses' && <Courses mySlots={approvedMySlots} availableSlots={availableSlots} initialCourses={myCourses} setPage={setPage} onSelectCourseToBuy={(courseId) => { setScheduleCourseFilter(courseId); navigatePage('schedule'); }} />}
         {page === 'classroom' && (
           inCall && currentRoomSession ? (
             <LiveClassroom
