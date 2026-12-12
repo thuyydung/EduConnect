@@ -46,8 +46,57 @@ def get_llm() -> Llama:
         return _llm
 
 
-SYSTEM_PROMPT = """You are an expert English tutor for Vietnamese students. Solve each English question and output ONLY valid JSON with this schema:
-{"docType":"EXERCISE","overallTopicLabelVi":"Chủ điểm chính (tiếng Việt)","summaryNote":"Tóm tắt ngắn (tiếng Việt)","questions":[{"index":1,"rawText":"question text","topicLabelVi":"Chủ điểm ngữ pháp (tiếng Việt)","predictedAnswer":"e.g. A. a","cues":["dấu hiệu 1"],"formula":"công thức","explanation":"giải thích ngắn gọn bằng tiếng Việt"}]}"""
+SYSTEM_PROMPT = """You are an English tutor for Vietnamese students. For each question, reply concisely in plain text (no markdown tables, no HTML) using these exact labels:
+TOPIC: <grammar topic in Vietnamese>
+ANSWER: <correct option e.g. A. a>
+CUE: <short cue in Vietnamese>
+FORMULA: <grammar formula>
+EXPLANATION: <1-2 sentence explanation in Vietnamese>"""
+
+
+def parse_labeled_response(raw_text: str, original_text: str) -> dict:
+    cleaned = raw_text.strip()
+    try:
+        return extract_json_object(cleaned)
+    except Exception:
+        pass
+
+    topic = "Ngữ pháp tiếng Anh"
+    answer = "Xem phân tích bên dưới"
+    cue = "Phân tích bằng Qwen2.5-3B-Instruct"
+    formula = "Áp dụng ngữ pháp & ngữ cảnh câu"
+    explanation = cleaned
+
+    for line in cleaned.splitlines():
+        s = line.strip()
+        upper = s.upper()
+        if upper.startswith("TOPIC:"):
+            topic = s.split(":", 1)[1].strip() or topic
+        elif upper.startswith("ANSWER:"):
+            answer = s.split(":", 1)[1].strip() or answer
+        elif upper.startswith("CUE:"):
+            cue = s.split(":", 1)[1].strip() or cue
+        elif upper.startswith("FORMULA:"):
+            formula = s.split(":", 1)[1].strip() or formula
+        elif upper.startswith("EXPLANATION:"):
+            explanation = s.split(":", 1)[1].strip() or explanation
+
+    return {
+        "docType": "EXERCISE",
+        "overallTopicLabelVi": topic,
+        "summaryNote": f"AI Qwen2.5-3B đã phân tích và giải câu hỏi ({topic}).",
+        "questions": [
+            {
+                "index": 1,
+                "rawText": original_text.strip(),
+                "topicLabelVi": topic,
+                "predictedAnswer": answer,
+                "cues": [cue],
+                "formula": formula,
+                "explanation": explanation,
+            }
+        ],
+    }
 
 
 def extract_json_object(raw_text: str) -> dict:
@@ -67,33 +116,13 @@ def solve_with_qwen(text: str) -> dict:
         response = llm.create_chat_completion(
             messages=[
                 {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": f"Solve and explain in Vietnamese:\n{text[:2500]}"},
+                {"role": "user", "content": text[:2000]},
             ],
-            response_format={"type": "json_object"},
             temperature=0.1,
-            max_tokens=320,
+            max_tokens=220,
         )
     content = response["choices"][0]["message"]["content"]
-    try:
-        parsed = extract_json_object(content)
-    except Exception:
-        parsed = {
-            "docType": "EXERCISE",
-            "overallTopicLabelVi": "Phân tích tiếng Anh (Qwen2.5-3B)",
-            "summaryNote": "AI Qwen2.5-3B đã phân tích tài liệu của bạn.",
-            "questions": [
-                {
-                    "index": 1,
-                    "rawText": text.strip(),
-                    "topicLabelVi": "Ngữ pháp & Bài tập tiếng Anh",
-                    "predictedAnswer": "Xem phần phân tích bên dưới",
-                    "cues": ["Phân tích trực tiếp bằng Qwen2.5-3B-Instruct"],
-                    "formula": "Áp dụng ngữ cảnh & ngữ pháp câu",
-                    "explanation": content.strip(),
-                }
-            ],
-        }
-    return parsed
+    return parse_labeled_response(content, text)
 
 
 class Handler(BaseHTTPRequestHandler):
