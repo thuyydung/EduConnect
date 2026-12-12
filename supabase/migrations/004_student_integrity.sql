@@ -133,6 +133,7 @@ CREATE TABLE IF NOT EXISTS class_sessions (
 );
 ALTER TABLE class_sessions ALTER COLUMN id SET DEFAULT gen_random_uuid();
 ALTER TABLE class_sessions ALTER COLUMN status SET DEFAULT 'SCHEDULED';
+ALTER TABLE class_sessions ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 ALTER TABLE class_sessions ALTER COLUMN created_at SET DEFAULT NOW();
 ALTER TABLE class_sessions ADD COLUMN IF NOT EXISTS reminded_15m BOOLEAN NOT NULL DEFAULT FALSE;
 CREATE INDEX IF NOT EXISTS ix_class_sessions_student_date ON class_sessions(student_id, session_date);
