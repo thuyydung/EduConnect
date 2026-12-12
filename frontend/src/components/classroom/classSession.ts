@@ -28,8 +28,9 @@ export function isWithinClassroomWindow(session: ClassroomSession, now = Date.no
 }
 
 export function isUpcomingClassroomSession(session: ClassroomSession, now = Date.now()): boolean {
+  if (session.status !== 'SCHEDULED' || session.callEndedAt) return false;
   const endsAt = new Date(`${session.sessionDate}T${session.endTime}${CLASSROOM_OFFSET}`).getTime();
-  return session.status === 'SCHEDULED' && Number.isFinite(endsAt) && endsAt + 15 * 60_000 >= now;
+  return Number.isFinite(endsAt) && endsAt >= now;
 }
 
 export function compareClassSessions(a: ClassroomSession, b: ClassroomSession): number {

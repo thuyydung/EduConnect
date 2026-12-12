@@ -306,7 +306,10 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
   const nowIso = new Date()
   const nextClassSession = teacherSessions
     .filter(s => s.status === 'SCHEDULED' || s.status === 'IN_PROGRESS')
-    .filter(s => new Date(`${s.sessionDate}T${s.endTime}:00`).getTime() >= nowIso.getTime())
+    .filter(s => {
+      const endHHmm = s.endTime.slice(0, 5)
+      return new Date(`${s.sessionDate}T${endHHmm}:00+07:00`).getTime() >= nowIso.getTime()
+    })
     .sort((a, b) => `${a.sessionDate} ${a.startTime}`.localeCompare(`${b.sessionDate} ${b.startTime}`))[0] ?? null
   const nextBannerSlot = (nextClassSession ? schedules.find(s => s.id === nextClassSession.slotId) : undefined) ?? nextBookedSlot
   const activeWeekdays = new Set(schedules.filter(s => s.status !== 'CANCELLED').map(s => s.dayOfWeek))

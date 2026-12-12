@@ -3326,10 +3326,15 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
   const pendingMySlots = mySlots.filter(s => s.status === 'BOOKED' && s.approvalStatus === 'PENDING');
 
   const upcomingRoomSessions: ClassroomSession[] = (() => {
-    const real = sessions.filter(isUpcomingClassroomSession).sort(compareClassSessions);
-    if (real.length > 0) return real;
+    const real = sessions.filter(s => isUpcomingClassroomSession(s)).sort(compareClassSessions);
+    const seenKeys = new Set(real.map(s => `${s.slotId}-${s.sessionDate}`));
+    const endedOrCompletedKeys = new Set(
+      sessions
+        .filter(s => s.status !== 'SCHEDULED' || Boolean(s.callEndedAt))
+        .map(s => `${s.slotId}-${s.sessionDate}`),
+    );
     const booked = approvedMySlots.filter(s => s.status === 'BOOKED');
-    if (booked.length === 0) return [];
+    if (booked.length === 0) return real;
     const dayIndexMap: Record<string, number> = {
       SUNDAY: 0, 'CHỦ NHẬT': 0,
       MONDAY: 1, 'THỨ HAI': 1, 'THỨ 2': 1,
@@ -3341,7 +3346,7 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
     };
     const generated: ClassroomSession[] = [];
     const today = new Date();
-    for (let offset = 0; offset < 28 && generated.length < 6; offset++) {
+    for (let offset = 0; offset < 28 && real.length + generated.length < 8; offset++) {
       const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
       const dow = d.getDay();
       const yyyy = d.getFullYear();
@@ -3351,6 +3356,8 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
       for (const slot of booked) {
         const targetDow = dayIndexMap[(slot.dayOfWeek || '').trim().toUpperCase()];
         if (targetDow !== dow) continue;
+        const key = `${slot.id}-${dateStr}`;
+        if (seenKeys.has(key) || endedOrCompletedKeys.has(key)) continue;
         const candidate: ClassroomSession = {
           id: `${slot.id}-${dateStr}`,
           slotId: slot.id,
@@ -3369,7 +3376,7 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
         }
       }
     }
-    return generated.sort(compareClassSessions).slice(0, 6);
+    return [...real, ...generated].sort(compareClassSessions).slice(0, 6);
   })();
 
   const currentRoomSession = activeRoomSession ?? upcomingRoomSessions[0] ?? null;
