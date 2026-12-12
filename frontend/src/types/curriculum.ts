@@ -63,11 +63,167 @@ export interface ExpandableLesson {
   assignmentUrl?: string;
 }
 
+function buildSupplementalSlides(
+  course: { id: string; title: string; teacherName: string },
+  lessonId: string,
+  unitTitle: string,
+  lessonTitle: string,
+  topic: string,
+  idx: number,
+): EduSlide[] {
+  return [
+    {
+      id: `${course.id}-${lessonId}-s1-${idx}`,
+      layout: 'TITLE_COVER',
+      title: lessonTitle,
+      subtitle: `${course.title} · ${topic}`,
+      points: [`Giáo viên: ${course.teacherName}`, `Chủ đề: ${unitTitle}`, `Mục tiêu: Làm chủ ${topic}`],
+    },
+    {
+      id: `${course.id}-${lessonId}-s2-${idx}`,
+      layout: 'BULLET_POINTS',
+      title: `Từ vựng & Cụm diễn đạt trọng tâm`,
+      subtitle: topic,
+      points: [
+        'Collocations học thuật thường gặp trong giao tiếp & bài thi IELTS.',
+        'Cụm từ nối (Linking devices): Furthermore, In contrast, As a result.',
+        'Cách paraphrase từ khóa để tránh lặp từ trong Speaking & Writing.',
+        'Phát âm chuẩn trọng âm từ và ngữ điệu tự nhiên theo ngữ cảnh.',
+      ],
+      note: 'Ghi chú lại 5–7 cụm từ mới vào sổ tay cá nhân trước khi thực hành.',
+    },
+    {
+      id: `${course.id}-${lessonId}-s3-${idx}`,
+      layout: 'BULLET_POINTS',
+      title: `Cấu trúc câu & Công thức áp dụng`,
+      subtitle: `${unitTitle} — Mẫu câu chuẩn Band cao`,
+      points: [
+        'Mở rộng ý bằng mệnh đề quan hệ (which, who, where) và mệnh đề trạng ngữ.',
+        'Cấu trúc đưa ra quan điểm: From my perspective / It is undeniable that...',
+        'Kết hợp ví dụ thực tế (For instance / A clear illustration of this is...).',
+      ],
+    },
+    {
+      id: `${course.id}-${lessonId}-s4-${idx}`,
+      layout: 'BULLET_POINTS',
+      title: `Chiến lược làm bài & Lỗi thường gặp`,
+      subtitle: 'Lưu ý thực chiến từ giáo viên',
+      points: [
+        'Tránh trả lời quá ngắn hoặc học thuộc lòng thiếu tự nhiên.',
+        'Kiểm tra sự hòa hợp chủ ngữ - động từ và thì của động từ (Tense consistency).',
+        'Phân bổ thời gian hợp lý: 30% lập dàn ý, 55% triển khai, 15% rà soát lỗi.',
+      ],
+    },
+    {
+      id: `${course.id}-${lessonId}-s5-${idx}`,
+      layout: 'KEY_TAKEAWAY',
+      title: `Tổng kết & Thực hành 1:1`,
+      subtitle: lessonTitle,
+      points: [
+        `Tương tác phản xạ trực tiếp 1:1 cùng GV ${course.teacherName}.`,
+        'Hoàn thành đủ bài tập Pre-class và Post-class để hệ thống chấm điểm tự động.',
+        'Xem lại bản ghi bài học (Record) nếu cần ôn tập trước buổi kế tiếp.',
+      ],
+      note: 'Chuẩn bị 2 câu hỏi thắc mắc để trao đổi đầu buổi học tiếp theo.',
+    },
+  ];
+}
+
+function buildSupplementalExercises(
+  course: { id: string; title: string },
+  lessonId: string,
+  lessonTitle: string,
+  topic: string,
+  idx: number,
+): EduExercise[] {
+  return [
+    {
+      id: `${course.id}-${lessonId}-pre-${idx}`,
+      phase: 'PRE_CLASS',
+      title: `Pre-class Warm-up: ${lessonTitle}`,
+      questions: [
+        {
+          id: `${course.id}-${lessonId}-pq1-${idx}`,
+          prompt: `Trọng tâm chính của "${lessonTitle}" là gì?`,
+          options: [
+            topic,
+            'Chỉ đọc lướt không cần ghi chú từ vựng',
+            'Bỏ qua phần thực hành nói 1:1 với giáo viên',
+            'Chỉ học ngữ pháp rời rạc không theo ngữ cảnh',
+          ],
+          correctIndex: 0,
+        },
+        {
+          id: `${course.id}-${lessonId}-pq2-${idx}`,
+          prompt: 'Từ nối nào phù hợp nhất để bổ sung thêm một luận điểm đồng tình?',
+          options: [
+            'However',
+            'Furthermore',
+            'On the contrary',
+            'Despite',
+          ],
+          correctIndex: 1,
+        },
+        {
+          id: `${course.id}-${lessonId}-pq3-${idx}`,
+          prompt: 'Kỹ thuật Paraphrase hiệu quả trong IELTS giúp cải thiện tiêu chí nào?',
+          options: [
+            'Lexical Resource (Vốn từ vựng)',
+            'Chỉ tăng tốc độ viết tay',
+            'Giảm số lượng câu hỏi trong đề',
+            'Không ảnh hưởng đến điểm số',
+          ],
+          correctIndex: 0,
+        },
+      ],
+    },
+    {
+      id: `${course.id}-${lessonId}-post-${idx}`,
+      phase: 'POST_CLASS',
+      title: `Post-class Practice: ${lessonTitle}`,
+      questions: [
+        {
+          id: `${course.id}-${lessonId}-oq1-${idx}`,
+          prompt: 'Cấu trúc nào phù hợp để đưa ra ví dụ minh họa cho luận điểm?',
+          options: [
+            'In conclusion, ...',
+            'A clear illustration of this is ...',
+            'To be honest, I forget ...',
+            'Regardless of ...',
+          ],
+          correctIndex: 1,
+        },
+        {
+          id: `${course.id}-${lessonId}-oq2-${idx}`,
+          prompt: 'Để tránh lỗi mất điểm đáng tiếc sau khi hoàn thành bài viết/nói, bạn nên dành 15% thời gian cuối để làm gì?',
+          options: [
+            'Xóa toàn bộ bài làm viết lại từ đầu',
+            'Rà soát thì động từ, số ít/số nhiều và lỗi chính tả',
+            'Đọc thêm đề bài của môn khác',
+            'Nộp bài ngay không cần kiểm tra',
+          ],
+          correctIndex: 1,
+        },
+        {
+          id: `${course.id}-${lessonId}-oq3-${idx}`,
+          prompt: 'Sau mỗi buổi học tại EduConnect, học viên nên làm gì để giữ vững tiến độ?',
+          options: [
+            'Chờ đến cuối khóa mới mở lại slide',
+            'Ôn lại 5 slide trọng tâm và hoàn thành bài tập Post-class ngay',
+            'Bỏ qua góp ý sửa lỗi của giáo viên',
+            'Chỉ tham gia lớp mà không cần luyện tập thêm',
+          ],
+          correctIndex: 1,
+        },
+      ],
+    },
+  ];
+}
+
 export function expandCourseLessons<T extends ExpandableLesson>(
   course: { id: string; title: string; teacherName: string },
   lessons: T[],
 ): T[] {
-  const base = [...lessons];
   const templates = [
     { unit: 'Unit 1: Foundation & Fluency', title: 'Lesson 1: Reading & Vocabulary Basics', topic: 'Core Vocabulary & Pronunciation' },
     { unit: 'Unit 1: Foundation & Fluency', title: 'Lesson 2: Listening & Speaking Starter', topic: 'Everyday Speaking Reflex' },
@@ -83,61 +239,34 @@ export function expandCourseLessons<T extends ExpandableLesson>(
     { unit: 'Unit 6: Review & Practice Test', title: 'Lesson 12: Final Mock Test & Review', topic: '4-Skill Assessment' },
   ];
 
-  for (let i = base.length; i < templates.length; i++) {
+  const enrichedBase: T[] = lessons.map((lesson, idx) => {
+    const tpl = templates[idx % templates.length];
+    const existingSlides = safeParseJson<EduSlide[]>(lesson.slidesJson, []);
+    const existingExercises = safeParseJson<EduExercise[]>(lesson.exercisesJson, []);
+    const extraSlides = buildSupplementalSlides(course, lesson.id, lesson.unitTitle || tpl.unit, lesson.title || tpl.title, tpl.topic, idx);
+    const extraExercises = buildSupplementalExercises(course, lesson.id, lesson.title || tpl.title, tpl.topic, idx);
+
+    const mergedSlides = existingSlides.length >= 5
+      ? existingSlides
+      : [...existingSlides, ...extraSlides.slice(existingSlides.length)];
+    const mergedExercises = existingExercises.length >= 2
+      ? existingExercises
+      : [...existingExercises, ...extraExercises.slice(existingExercises.length)];
+
+    return {
+      ...lesson,
+      slidesJson: JSON.stringify(mergedSlides),
+      exercisesJson: JSON.stringify(mergedExercises),
+    } as T;
+  });
+
+  for (let i = enrichedBase.length; i < templates.length; i++) {
     const tpl = templates[i];
-    const slides: EduSlide[] = [
-      {
-        id: `${course.id}-gen-s1-${i}`,
-        layout: 'TITLE_COVER',
-        title: `${tpl.title}`,
-        subtitle: `${course.title} · ${tpl.topic}`,
-        points: [`Giáo viên: ${course.teacherName}`, `Chủ đề: ${tpl.unit}`],
-      },
-      {
-        id: `${course.id}-gen-s2-${i}`,
-        layout: 'BULLET_POINTS',
-        title: `Trọng tâm kiến thức: ${tpl.topic}`,
-        subtitle: tpl.unit,
-        points: [
-          `Nắm vững từ vựng & cấu trúc câu chủ chốt của ${tpl.title}.`,
-          `Thực hành tương tác 1:1 trực tiếp với GV ${course.teacherName}.`,
-          'Hoàn thành bài tập củng cố sau buổi học để ghi nhận tiến độ.',
-        ],
-      },
-    ];
-    const exercises: EduExercise[] = [
-      {
-        id: `${course.id}-gen-ex-${i}`,
-        phase: 'POST_CLASS',
-        title: `Bài tập: ${tpl.title}`,
-        questions: [
-          {
-            id: `${course.id}-q1-${i}`,
-            prompt: `Trọng tâm chính của "${tpl.title}" là gì?`,
-            options: [
-              tpl.topic,
-              'Chỉ học thuộc lòng danh sách từ rời rạc',
-              'Bỏ qua phần thực hành nói 1:1',
-              'Không cần ôn tập sau buổi học',
-            ],
-            correctIndex: 0,
-          },
-          {
-            id: `${course.id}-q2-${i}`,
-            prompt: 'Sau mỗi buổi học tại EduConnect, học viên nên làm gì để giữ tiến độ?',
-            options: [
-              'Chờ đến cuối khóa mới xem lại',
-              'Ôn slide và hoàn thành bài tập thực hành ngay sau buổi học',
-              'Bỏ qua nhận xét của giáo viên',
-              'Không cần làm bài tập về nhà',
-            ],
-            correctIndex: 1,
-          },
-        ],
-      },
-    ];
-    base.push({
-      id: `${course.id}-gen-lesson-${i + 1}`,
+    const lessonId = `gen-lesson-${i + 1}`;
+    const slides = buildSupplementalSlides(course, lessonId, tpl.unit, tpl.title, tpl.topic, i);
+    const exercises = buildSupplementalExercises(course, lessonId, tpl.title, tpl.topic, i);
+    enrichedBase.push({
+      id: `${course.id}-${lessonId}`,
       unitTitle: tpl.unit,
       title: tpl.title,
       orderIndex: i + 1,
@@ -145,7 +274,7 @@ export function expandCourseLessons<T extends ExpandableLesson>(
       exercisesJson: JSON.stringify(exercises),
     } as T);
   }
-  return base;
+  return enrichedBase;
 }
 
 export function getCourseFee(titleOrLevel?: string | null): number {
