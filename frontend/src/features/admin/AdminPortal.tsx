@@ -362,6 +362,18 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
     }
   }
 
+  const handleResendOrderEmail = async (orderId: string) => {
+    setOrderBusyId(orderId)
+    try {
+      const res = await apiRequest<{ sent: boolean; message: string }>(`/admin/orders/${orderId}/resend-email`, { method: 'POST' })
+      setNotice(res.message)
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Không gửi lại được email.')
+    } finally {
+      setOrderBusyId(null)
+    }
+  }
+
   const openForm = () => {
     setEditingUser(null)
     setFormName('')
@@ -1100,8 +1112,17 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                                         Từ chối
                                       </button>
                                     </div>
+                                  ) : order.status === 'APPROVED' ? (
+                                    <button
+                                      type="button"
+                                      disabled={orderBusyId === order.id}
+                                      onClick={() => handleResendOrderEmail(order.id)}
+                                      className="rounded-lg border border-[#267B75] px-3 py-1.5 text-xs font-semibold text-[#267B75] transition hover:bg-[#E7F2F0] disabled:opacity-50"
+                                    >
+                                      {orderBusyId === order.id ? 'Đang gửi...' : 'Gửi lại email'}
+                                    </button>
                                   ) : (
-                                    <span className="text-xs text-[#94A3B8]">Hoàn tất</span>
+                                    <span className="text-xs text-[#94A3B8]">Đã từ chối</span>
                                   )}
                                 </td>
                               </tr>

@@ -814,7 +814,7 @@ public class AdminController {
         order.setProvisionedPassword(displayPassword);
         CourseOrder savedOrder = courseOrderRepository.save(order);
 
-        emailService.sendEmail(
+        String emailErr = emailService.sendEmailWithError(
             student.getEmail(),
             "[EduConnect] Tài khoản học viên của bạn đã được cấp!",
             "Chào " + student.getFullName() + ",\n\n"
@@ -825,8 +825,38 @@ public class AdminController {
                 + "- Mật khẩu: " + displayPassword + "\n\n"
                 + "Chúc bạn có những giờ học hiệu quả cùng EduConnect!"
         );
+        if (emailErr != null) {
+            org.slf4j.LoggerFactory.getLogger(AdminController.class)
+                .warn("Approve order {} succeeded but email failed: {}", orderId, emailErr);
+        }
 
         return ResponseEntity.ok(savedOrder);
+    }
+
+    @PostMapping("/orders/{orderId}/resend-email")
+    public ResponseEntity<Map<String, Object>> resendOrderEmail(@PathVariable UUID orderId) {
+        CourseOrder order = courseOrderRepository.findById(orderId).orElse(null);
+        if (order == null) {
+            return ResponseEntity.notFound().build();
+        }
+        String to = order.getProvisionedEmail() != null ? order.getProvisionedEmail() : order.getEmail();
+        String pass = order.getProvisionedPassword() != null ? order.getProvisionedPassword() : "(Dùng mật khẩu đã tạo)";
+        String emailErr = emailService.sendEmailWithError(
+            to,
+            "[EduConnect] Tài khoản học viên của bạn đã được cấp!",
+            "Chào " + order.getFullName() + ",\n\n"
+                + "Thông tin đăng nhập khóa học \"" + order.getCourseTitle() + "\":\n"
+                + "- Link đăng nhập: http://localhost:5173/login\n"
+                + "- Email: " + to + "\n"
+                + "- Mật khẩu: " + pass + "\n\n"
+                + "Chúc bạn có những giờ học hiệu quả cùng EduConnect!"
+        );
+        return ResponseEntity.ok(Map.of(
+            "sent", emailErr == null,
+            "message", emailErr == null
+                ? "Đã gửi lại email thông tin tài khoản tới " + to + "!"
+                : "Gửi email thất bại: " + emailErr
+        ));
     }
 
     @PostMapping("/orders/{orderId}/reject")

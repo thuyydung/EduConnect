@@ -27,26 +27,39 @@ public class EmailService {
     }
 
     /**
-     * Sends a plain-text email via configured SMTP. Fails softly so payment/approval flows never roll back.
+     * Sends an email and returns null on success, or an error message if skipped/failed.
      */
-    public boolean sendEmail(String to, String subject, String body) {
-        if (!isConfigured() || to == null || to.isBlank()) {
-            log.info("Email skipped (SMTP not configured or empty recipient). Subject='{}', To='{}'", subject, to);
-            return false;
+    public String sendEmailWithError(String to, String subject, String body) {
+        if (mailUsername == null || mailUsername.isBlank()) {
+            String err = "Chưa cấu hình spring.mail.username trong application-local.properties.";
+            log.warn("Email skipped: {}", err);
+            return err;
+        }
+        JavaMailSender sender = mailSenderProvider.getIfAvailable();
+        if (sender == null) {
+            String err = "JavaMailSender chưa được khởi tạo (hãy khởi động lại Backend).";
+            log.warn("Email skipped: {}", err);
+            return err;
+        }
+        if (to == null || to.isBlank()) {
+            return "Email người nhận bị trống.";
         }
         try {
-            JavaMailSender sender = mailSenderProvider.getIfAvailable();
-            if (sender == null) return false;
             SimpleMailMessage msg = new SimpleMailMessage();
             msg.setFrom(mailUsername.trim());
             msg.setTo(to.trim());
             msg.setSubject(subject);
             msg.setText(body);
             sender.send(msg);
-            return true;
+            log.info("Email sent successfully to {} with subject '{}'", to, subject);
+            return null;
         } catch (Exception ex) {
-            log.warn("Failed to send email to {}: {}", to, ex.getMessage());
-            return false;
+            log.error("Failed to send email to {}: {}", to, ex.getMessage(), ex);
+            return ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
         }
+    }
+
+    public boolean sendEmail(String to, String subject, String body) {
+        return sendEmailWithError(to, subject, body) == null;
     }
 }
