@@ -11,10 +11,13 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
 import java.time.Duration;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManagerFactory;
 
 @Service
 public class TelegramNotificationService {
@@ -29,9 +32,23 @@ public class TelegramNotificationService {
 
     private volatile String resolvedBotUsername;
 
-    private final HttpClient httpClient = HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(6))
-        .build();
+    private final HttpClient httpClient = buildHttpClient();
+
+    private HttpClient buildHttpClient() {
+        HttpClient.Builder builder = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(6));
+        try {
+            KeyStore ks = KeyStore.getInstance("Windows-ROOT");
+            ks.load(null, null);
+            TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+            tmf.init(ks);
+            SSLContext sslContext = SSLContext.getInstance("TLS");
+            sslContext.init(null, tmf.getTrustManagers(), null);
+            builder.sslContext(sslContext);
+        } catch (Exception ignored) {
+            // Non-Windows or unavailable Windows-ROOT; use default JVM truststore.
+        }
+        return builder.build();
+    }
 
     public boolean isConfigured() {
         return botToken != null && !botToken.isBlank();
