@@ -7,7 +7,7 @@ import { EduConnectSlideViewer } from '../../components/common/EduConnectSlideVi
 import { EduConnectExerciseViewer, type ExerciseSubmitResult } from '../../components/common/EduConnectExerciseViewer';
 import { LiveClassroom, type CallEndSummary } from '../../components/classroom/LiveClassroom';
 import { CallHistoryPanel, type CallHistoryEntry } from '../../components/classroom/CallHistoryPanel';
-import { compareClassSessions, describeClassSession, isUpcomingClassroomSession, type ClassroomSession } from '../../components/classroom/classSession';
+import { compareClassSessions, describeClassSession, isUpcomingClassroomSession, isWithinClassroomWindow, type ClassroomSession } from '../../components/classroom/classSession';
 import { WeeklyCalendarGrid } from '../../components/schedule/WeeklyCalendarGrid';
 import { SupportChatbot } from '../../components/common/SupportChatbot';
 import { useAuth } from '../../contexts/AuthContext';
@@ -3345,12 +3345,12 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
               role="STUDENT"
               history={callHistory}
               hasActiveSchedule={Boolean(currentRoomSession || currentRoomSlot)}
-              canStartCall={Boolean(currentRoomSession || currentRoomSlot)}
+              canStartCall={Boolean(currentRoomSession && isWithinClassroomWindow(currentRoomSession))}
               callWindowMessage={
                 currentRoomSession
-                  ? `Buổi học: ${describeClassSession(currentRoomSession)}`
+                  ? `Phòng học mở trước giờ bắt đầu 15 phút · ${describeClassSession(currentRoomSession)}`
                   : currentRoomSlot
-                    ? 'Lịch cố định đã được ghi nhận. Bạn có thể vào lớp ngay.'
+                    ? 'Lịch cố định đã được ghi nhận. Nút sẽ sáng lên khi đến giờ buổi học.'
                     : undefined
               }
               activeCourseTitle={currentRoomSession?.courseTitle || currentRoomSlot?.courseTitle || 'Phòng học 1:1'}
@@ -3365,9 +3365,9 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
               upcomingSessions={upcomingRoomSessions}
               onJoinSession={(session) => {
                 setActiveRoomSession(session);
-                setInCall(true);
+                if (isWithinClassroomWindow(session)) setInCall(true);
               }}
-              onStartCall={() => { if (currentRoomSession || currentRoomSlot) setInCall(true); }}
+              onStartCall={() => { if (currentRoomSession && isWithinClassroomWindow(currentRoomSession)) setInCall(true); }}
               onGoToSchedule={() => navigatePage('schedule')}
               onBackDashboard={() => resetPage('dashboard')}
             />
