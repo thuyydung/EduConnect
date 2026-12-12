@@ -708,10 +708,29 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
       <SupportChatbot
         variant="TEACHER"
         userName={currentUser?.fullName}
+        mySlots={schedules
+          .filter(s => s.status === 'BOOKED')
+          .map(s => ({
+            id: s.id,
+            courseTitle: s.courseTitle,
+            teacherName: currentUser?.fullName || 'Giáo viên',
+            dayOfWeek: s.dayOfWeek,
+            startTime: s.startTime,
+            endTime: s.endTime,
+          }))}
+        upcomingSessions={sessions
+          .filter(isUpcomingClassroomSession)
+          .sort(compareClassSessions)}
+        enrolledCourses={courses.map(c => ({
+          id: c.id,
+          title: c.title,
+          teacherName: currentUser?.fullName || 'Giáo viên',
+          totalSessions: c.totalSessions,
+        }))}
         onNavigate={(target) => {
           if (target === 'schedule') navigate(1)
-          else if (target === 'classroom') navigate(2)
-          else if (target === 'reviews') navigate(3)
+          else if (target === 'classroom') navigate(5)
+          else if (target === 'reviews') navigate(4)
         }}
       />
     )}
