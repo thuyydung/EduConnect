@@ -164,10 +164,21 @@ function Sidebar({ page, setPage, onLogout }: { page: Page; setPage: (page: Page
   </aside>;
 }
 
-function Header({ title }: { title: string }) {
+function Header({ title, onBack }: { title: string; onBack?: () => void }) {
   const { user } = useAuth();
   return <header className="fixed left-[244px] right-0 top-0 z-10 flex h-[72px] items-center justify-between border-b border-[#E2E8F0] bg-white px-7">
-    <div><h1 className="text-[20px] font-bold tracking-tight text-[#1E293B]">{title}</h1><p className="mt-0.5 text-[12px] text-[#94A3B8]">Không gian học tập dành cho học viên</p></div>
+    <div className="flex items-center gap-3">
+      <button
+        type="button"
+        onClick={() => (onBack ? onBack() : window.history.back())}
+        aria-label="Quay lại"
+        title="Quay lại"
+        className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] transition hover:bg-slate-50 hover:text-[#0B58A6]"
+      >
+        <Icon name="arrow" size={16} className="rotate-180" />
+      </button>
+      <h1 className="text-[20px] font-bold tracking-tight text-[#1E293B]">{title}</h1>
+    </div>
     <div className="flex items-center gap-5">
       <button className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-[#E2E8F0] text-[#64748B] hover:bg-slate-50" aria-label="Thông báo"><Icon name="bell" size={20} /><span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-[#0B58A6] px-1 text-[10px] font-bold text-white">0</span></button>
       <div className="h-8 w-px bg-[#E2E8F0]" />
@@ -1769,7 +1780,7 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
 
   return <div className={`bg-[#F4F7FA] text-[#1E293B] ${page === 'classroom' && inCall ? 'h-screen overflow-hidden' : 'min-h-screen'}`}>
     <Sidebar page={page} setPage={(next) => { if (next === 'classroom') setInCall(false); setPage(next); }} onLogout={onLogout} />
-    <Header title={pageTitles[page]} />
+    <Header title={pageTitles[page]} onBack={() => (page !== 'dashboard' ? setPage('dashboard') : window.history.back())} />
     <main className={`ml-[244px] pt-[72px] ${page === 'classroom' && inCall ? 'h-screen overflow-hidden' : 'min-h-screen'}`}>
       <div className={page === 'classroom' && inCall ? 'h-full p-3' : 'p-6'}>
         {notice && (
