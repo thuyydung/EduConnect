@@ -276,15 +276,6 @@ public class StudentController {
                 return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", "Lịch học bị trùng giờ với một lịch đã đặt."));
             }
         }
-        List<ScheduleSlot> myCurrentSlots = scheduleSlotRepository.findByStudentIdOrderByCreatedAtDesc(claims.userId());
-        boolean hasUnfinishedOtherCourse = myCurrentSlots.stream()
-            .anyMatch(s -> s.getStatus() == ScheduleStatus.BOOKED
-                && !s.getCourse().getId().equals(slot.getCourse().getId()));
-        if (hasUnfinishedOtherCourse) {
-            return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(Map.of("message", "Bạn cần hoàn thành và đạt (Pass) khóa học hiện tại trước khi đăng ký khóa học tiếp theo."));
-        }
-
         slot.setStudent(student);
         slot.setStatus(ScheduleStatus.BOOKED);
         slot.setApprovalStatus("PENDING");

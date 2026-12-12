@@ -891,8 +891,6 @@ function Schedule({
   const [creatingStripe, setCreatingStripe] = useState(false);
   const [stripeError, setStripeError] = useState('');
 
-  const activeUnfinishedSlot = [...mySlots, ...pendingSlots].find(s => s.status === 'BOOKED');
-
   // Complete booking when returning from Stripe Checkout (?stripe_session_id=...)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -1023,12 +1021,6 @@ function Schedule({
       </Card>
     )}
     <Card className="p-6">
-      {activeUnfinishedSlot && (
-        <div className="mb-5 rounded-xl border border-teal-200 bg-[#E7F2F0] px-4 py-3 text-[12px] text-[#0F2742]">
-          <strong className="text-[#267B75]">Khóa học tiếp theo đang bị khóa:</strong> Bạn đang trong lộ trình khóa{' '}
-          <strong>&ldquo;{activeUnfinishedSlot.courseTitle}&rdquo;</strong>. Bạn cần học xong và đạt (Pass) khóa hiện tại trước khi đăng ký khóa học tiếp theo.
-        </div>
-      )}
       <div className="grid grid-cols-2 gap-5 max-sm:grid-cols-1">
         <label className="block"><span className="mb-2 block text-[12px] font-semibold text-[#334155]">Lọc theo khóa học</span><select value={courseFilter} onChange={e => { setCourseFilter(e.target.value); setSelectedCourseId(''); }} className="h-11 w-full rounded-lg border border-[#D7E0EA] bg-white px-3.5 text-[13px] text-[#334155] outline-none focus:border-[#267B75]"><option value="">Tất cả khóa học</option>{courseOptions.map(([id, title]) => <option key={id} value={id}>{title}</option>)}</select></label>
         <label className="block"><span className="mb-2 block text-[12px] font-semibold text-[#334155]">Lọc theo giáo viên</span><select value={teacherFilter} onChange={e => { setTeacherFilter(e.target.value); setSelectedCourseId(''); }} className="h-11 w-full rounded-lg border border-[#D7E0EA] bg-white px-3.5 text-[13px] text-[#334155] outline-none focus:border-[#267B75]"><option value="">Tất cả giáo viên</option>{teacherOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
@@ -1060,7 +1052,6 @@ function Schedule({
                       <input
                         type="radio"
                         name="course-schedule"
-                        disabled={Boolean(activeUnfinishedSlot)}
                         checked={selected}
                         onChange={() => setSelectedCourseId(group.courseId)}
                         className="h-4 w-4 accent-[#267B75] disabled:cursor-not-allowed"
@@ -1116,7 +1107,7 @@ function Schedule({
       <div className="mt-6 flex justify-end">
         <button
           type="button"
-          disabled={!selectedCourseId || busy || creatingStripe || Boolean(activeUnfinishedSlot)}
+          disabled={!selectedCourseId || busy || creatingStripe}
           onClick={() => {
             const target = groupedCourses.find(g => g.courseId === selectedCourseId);
             if (!target) return;
