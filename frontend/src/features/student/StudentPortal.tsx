@@ -7,7 +7,7 @@ import { EduConnectSlideViewer } from '../../components/common/EduConnectSlideVi
 import { EduConnectExerciseViewer, type ExerciseSubmitResult } from '../../components/common/EduConnectExerciseViewer';
 import { LiveClassroom, type CallEndSummary } from '../../components/classroom/LiveClassroom';
 import { CallHistoryPanel, type CallHistoryEntry } from '../../components/classroom/CallHistoryPanel';
-import { compareClassSessions, describeClassSession, isUpcomingClassroomSession, isWithinClassroomWindow, type ClassroomSession } from '../../components/classroom/classSession';
+import { compareClassSessions, describeClassSession, isUpcomingClassroomSession, type ClassroomSession } from '../../components/classroom/classSession';
 import { WeeklyCalendarGrid } from '../../components/schedule/WeeklyCalendarGrid';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiRequest, uploadFile } from '../../services/apiClient';
@@ -2944,9 +2944,8 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
       .sort(compareClassSessions)[0] ?? null;
     setActiveRoomSlot(slot);
     setActiveRoomSession(session);
-    setInCall(Boolean(session && isWithinClassroomWindow(session)));
-    if (!session) setNotice('Lịch này chưa có buổi học cụ thể trong thời hạn khóa học. Vui lòng liên hệ giáo viên hoặc quản trị viên.');
-    else if (!isWithinClassroomWindow(session)) setNotice(`Phòng học mở trước giờ bắt đầu 15 phút. Buổi học: ${describeClassSession(session)}.`);
+    setInCall(true);
+    setNotice('');
     navigatePage('classroom');
   };
 
@@ -2980,13 +2979,13 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
         {page === 'schedule' && <Schedule studentName={user?.fullName || 'Học viên'} availableSlots={availableSlots} mySlots={approvedMySlots} pendingSlots={pendingMySlots} initialCourseFilter={scheduleCourseFilter} onBookCourse={handleBookCourse} onCancel={handleCancelBooking} busy={busy} />}
         {page === 'courses' && <Courses mySlots={approvedMySlots} availableSlots={availableSlots} initialCourses={myCourses} setPage={setPage} onSelectCourseToBuy={(courseId) => { setScheduleCourseFilter(courseId); navigatePage('schedule'); }} />}
         {page === 'classroom' && (
-          inCall && currentRoomSession ? (
+          inCall && (currentRoomSession || currentRoomSlot) ? (
             <LiveClassroom
-              roomId={currentRoomSession.id}
+              roomId={currentRoomSession?.id || currentRoomSlot?.id || ''}
               role="STUDENT"
               selfName={user?.fullName || 'Học viên'}
-              peerName={currentRoomSession.teacherName || currentRoomSlot?.teacherName || 'Giáo viên'}
-              courseTitle={currentRoomSession.courseTitle || currentRoomSlot?.courseTitle || 'Phòng học 1:1'}
+              peerName={currentRoomSession?.teacherName || currentRoomSlot?.teacherName || 'Giáo viên'}
+              courseTitle={currentRoomSession?.courseTitle || currentRoomSlot?.courseTitle || 'Phòng học 1:1'}
               onLeave={(summary: CallEndSummary) => {
                 void summary;
                 setInCall(false);
@@ -3001,13 +3000,13 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
             <CallHistoryPanel
               role="STUDENT"
               history={callHistory}
-              hasActiveSchedule={Boolean(currentRoomSession)}
-              canStartCall={Boolean(currentRoomSession && isWithinClassroomWindow(currentRoomSession))}
-              callWindowMessage={currentRoomSession ? `Phòng học mở trước giờ bắt đầu 15 phút · ${describeClassSession(currentRoomSession)}` : undefined}
+              hasActiveSchedule={Boolean(currentRoomSession || currentRoomSlot)}
+              canStartCall={Boolean(currentRoomSession || currentRoomSlot)}
+              callWindowMessage={currentRoomSession ? `Buổi học: ${describeClassSession(currentRoomSession)}` : undefined}
               activeCourseTitle={currentRoomSession?.courseTitle || currentRoomSlot?.courseTitle || 'Phòng học 1:1'}
               activePeerName={currentRoomSession?.teacherName || currentRoomSlot?.teacherName || 'Giáo viên'}
-              activeScheduleText={currentRoomSession ? describeClassSession(currentRoomSession) : undefined}
-              onStartCall={() => { if (currentRoomSession && isWithinClassroomWindow(currentRoomSession)) setInCall(true); }}
+              activeScheduleText={currentRoomSession ? describeClassSession(currentRoomSession) : (currentRoomSlot ? `${currentRoomSlot.dayOfWeek} · ${currentRoomSlot.startTime} - ${currentRoomSlot.endTime}` : undefined)}
+              onStartCall={() => { if (currentRoomSession || currentRoomSlot) setInCall(true); }}
               onGoToSchedule={() => navigatePage('schedule')}
               onBackDashboard={() => resetPage('dashboard')}
             />
