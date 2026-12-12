@@ -46,8 +46,8 @@ def get_llm() -> Llama:
         return _llm
 
 
-SYSTEM_PROMPT = """Bạn là gia sư tiếng Anh EduConnect. Hãy phân tích và trả về DUY NHẤT JSON hợp lệ:
-{"docType":"EXERCISE","overallTopicLabelVi":"Chủ điểm","summaryNote":"Tóm tắt ngắn tiếng Việt","questions":[{"index":1,"rawText":"Câu hỏi","topicLabelVi":"Chủ điểm câu","predictedAnswer":"Đáp án (vd: A. a)","cues":["Dấu hiệu ngắn"],"formula":"Công thức","explanation":"Giải thích ngắn gọn bằng tiếng Việt"}]}"""
+SYSTEM_PROMPT = """You are an expert English tutor for Vietnamese students. Solve each English question and output ONLY valid JSON with this schema:
+{"docType":"EXERCISE","overallTopicLabelVi":"Chủ điểm chính (tiếng Việt)","summaryNote":"Tóm tắt ngắn (tiếng Việt)","questions":[{"index":1,"rawText":"question text","topicLabelVi":"Chủ điểm ngữ pháp (tiếng Việt)","predictedAnswer":"e.g. A. a","cues":["dấu hiệu 1"],"formula":"công thức","explanation":"giải thích ngắn gọn bằng tiếng Việt"}]}"""
 
 
 def extract_json_object(raw_text: str) -> dict:
@@ -67,8 +67,9 @@ def solve_with_qwen(text: str) -> dict:
         response = llm.create_chat_completion(
             messages=[
                 {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": f"Hãy phân tích và giải chi tiết tài liệu/bài tập sau:\n\n{text[:3000]}"},
+                {"role": "user", "content": f"Solve and explain in Vietnamese:\n{text[:2500]}"},
             ],
+            response_format={"type": "json_object"},
             temperature=0.1,
             max_tokens=320,
         )
