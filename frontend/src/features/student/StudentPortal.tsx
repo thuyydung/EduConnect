@@ -2859,7 +2859,7 @@ function Support() {
     try { await apiRequest('/student/support/messages', { method: 'POST', body: JSON.stringify({ content: draft.trim() }) }); setDraft(''); await load(); }
     catch (e) { setError(e instanceof Error ? e.message : 'Không gửi được tin nhắn.'); }
   };
-  return <div className="flex h-[calc(100vh-124px)] min-h-[570px] w-full flex-col overflow-hidden rounded-2xl border border-[#DCE9E7] bg-white shadow-[0_6px_20px_rgba(28,80,75,0.04)]">
+  return <div className="mx-auto flex h-[480px] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#DCE9E7] bg-white shadow-[0_6px_20px_rgba(28,80,75,0.04)]">
     <div className="flex shrink-0 items-center gap-3 border-b border-[#E2E8F0] px-5 py-4"><span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#E7F2F0] text-[#267B75]"><Icon name="support" size={19} /></span><div><h2 className="text-[14px] font-bold text-[#1E293B]">Trung tâm hỗ trợ</h2><p className="text-[10px] text-[#64748B]">Tin nhắn được lưu trong tài khoản của bạn.</p></div></div>
     {error && <p role="alert" className="px-5 pt-3 text-xs text-red-600">{error}</p>}
     <div className="flex flex-1 flex-col gap-3 overflow-y-auto bg-[#FAFCFE] p-5">{messages.length === 0 ? <p className="m-auto text-xs text-[#94A3B8]">Chưa có tin nhắn. Gửi tin nhắn để bắt đầu.</p> : messages.map(m => <div key={m.id} className={`max-w-[80%] rounded-xl px-4 py-3 text-sm ${m.senderId === user?.id ? 'self-end bg-teal-50 text-slate-700' : 'bg-white text-slate-700'}`}>{m.content}<p className="mt-1 text-[10px] text-slate-400">{new Date(m.createdAt).toLocaleString('vi-VN')}</p></div>)}</div>
