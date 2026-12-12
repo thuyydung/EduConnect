@@ -54,7 +54,7 @@ public class ScheduleSlot {
     @Column(name = "payment_amount")
     private Long paymentAmount;
 
-    @Column(name = "leave_requested", nullable = false)
+    @Column(name = "leave_requested", nullable = false, columnDefinition = "boolean not null default false")
     private boolean leaveRequested = false;
 
     @Column(name = "leave_reason", columnDefinition = "TEXT")
