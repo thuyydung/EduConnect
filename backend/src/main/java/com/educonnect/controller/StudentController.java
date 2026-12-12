@@ -258,9 +258,29 @@ public class StudentController {
         User student = userRepository.findById(claims.userId()).orElse(null);
         String chatId = student != null && student.getTelegramChatId() != null ? student.getTelegramChatId() : "";
         return ResponseEntity.ok(Map.of(
+            "connected", !chatId.isBlank(),
             "telegramChatId", chatId,
-            "botConfigured", telegramNotificationService.isConfigured(),
-            "botUsername", telegramNotificationService.getBotUsername()
+            "botUsername", telegramNotificationService.getBotUsername(),
+            "userId", claims.userId().toString()
+        ));
+    }
+
+    @PostMapping("/telegram/sync")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> syncTelegram(@AuthenticationPrincipal JwtClaims claims) {
+        User student = userRepository.findById(claims.userId()).orElse(null);
+        if (student == null) {
+            return ResponseEntity.notFound().build();
+        }
+        String chatId = telegramNotificationService.syncChatIdForUser(claims.userId());
+        if (chatId != null && !chatId.isBlank()) {
+            student.setTelegramChatId(chatId);
+            userRepository.save(student);
+            return ResponseEntity.ok(Map.of("connected", true, "telegramChatId", chatId));
+        }
+        return ResponseEntity.ok(Map.of(
+            "connected", student.getTelegramChatId() != null && !student.getTelegramChatId().isBlank(),
+            "telegramChatId", student.getTelegramChatId() != null ? student.getTelegramChatId() : ""
         ));
     }
 

@@ -11,6 +11,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class TelegramNotificationService {
@@ -59,6 +62,38 @@ public class TelegramNotificationService {
         } catch (Exception ex) {
             log.warn("Failed to send Telegram message to {}: {}", chatId, ex.getMessage());
             return false;
+        }
+    }
+
+    public String syncChatIdForUser(UUID userId) {
+        if (!isConfigured() || userId == null) {
+            return null;
+        }
+        try {
+            HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create("https://api.telegram.org/bot" + botToken.trim() + "/getUpdates?limit=50"))
+                .timeout(Duration.ofSeconds(8))
+                .GET()
+                .build();
+
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                return null;
+            }
+            String body = response.body();
+            String marker = "/start " + userId;
+            int idx = body.lastIndexOf(marker);
+            if (idx < 0) return null;
+            String before = body.substring(0, idx);
+            Matcher m = Pattern.compile("\"chat\"\\s*:\\s*\\{\\s*\"id\"\\s*:\\s*(-?\\d+)").matcher(before);
+            String foundChatId = null;
+            while (m.find()) {
+                foundChatId = m.group(1);
+            }
+            return foundChatId;
+        } catch (Exception ex) {
+            log.warn("Failed to sync Telegram getUpdates for user {}: {}", userId, ex.getMessage());
+            return null;
         }
     }
 

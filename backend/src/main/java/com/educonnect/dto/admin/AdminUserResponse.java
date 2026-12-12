@@ -13,5 +13,6 @@ public record AdminUserResponse(
     UserRole role,
     boolean active,
     List<String> linkedNames,
-    List<String> linkedEmails
+    List<String> linkedEmails,
+    String telegramChatId
 ) {}

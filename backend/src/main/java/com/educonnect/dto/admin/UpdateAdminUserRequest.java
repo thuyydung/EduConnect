@@ -8,5 +8,6 @@ public record UpdateAdminUserRequest(
 
     String phone,
     Boolean active,
-    String linkedEmail
+    String linkedEmail,
+    String telegramChatId
 ) {}

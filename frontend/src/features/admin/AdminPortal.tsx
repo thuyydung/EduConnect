@@ -63,6 +63,7 @@ interface AdminUser {
   active: boolean
   linkedNames: string[]
   linkedEmails: string[]
+  telegramChatId?: string | null
 }
 
 interface AdminCourse {
@@ -214,6 +215,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
   const [formRole, setFormRole] = useState<RoleLabel>('Học viên')
   const [active, setActive] = useState(true)
   const [linkedEmail, setLinkedEmail] = useState('')
+  const [formTelegramChatId, setFormTelegramChatId] = useState('')
   const [userError, setUserError] = useState('')
 
   // Course form state
@@ -319,6 +321,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
     setFormRole(BACKEND_TO_ROLE[u.role])
     setActive(u.active)
     setLinkedEmail(u.linkedEmails?.[0] || '')
+    setFormTelegramChatId(u.telegramChatId || '')
     setUserError('')
     setModal(true)
   }
@@ -336,6 +339,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
             phone: formPhone,
             active,
             linkedEmail: formRole === 'Giáo viên' ? '' : linkedEmail.trim(),
+            telegramChatId: formTelegramChatId.trim(),
           }),
         })
         : await apiRequest<AdminUser>('/admin/users', {
@@ -1700,6 +1704,18 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
               <Field label={formRole === 'Phụ huynh' ? 'Liên kết email Học viên (tùy chọn)' : 'Liên kết email Phụ huynh (tùy chọn)'}>
                 <input list="linked-users" value={linkedEmail} onChange={e => setLinkedEmail(e.target.value)} className={fieldClass} placeholder={formRole === 'Phụ huynh' ? 'Chọn hoặc nhập email Học viên (để trống để gỡ)' : 'Chọn hoặc nhập email Phụ huynh (để trống để gỡ)'} />
                 <datalist id="linked-users">{users.filter(u => BACKEND_TO_ROLE[u.role] === (formRole === 'Phụ huynh' ? 'Học viên' : 'Phụ huynh')).map(u => <option key={u.id} value={u.email}>{u.fullName}</option>)}</datalist>
+              </Field>
+            </div>
+          )}
+          {editingUser && formRole === 'Học viên' && (
+            <div className="col-span-full">
+              <Field label="Telegram Chat ID (Admin gắn để nhắc lịch học)">
+                <input
+                  value={formTelegramChatId}
+                  onChange={e => setFormTelegramChatId(e.target.value)}
+                  className={fieldClass}
+                  placeholder="Ví dụ: 9168961255 (hoặc học viên bấm Kết nối Telegram)"
+                />
               </Field>
             </div>
           )}

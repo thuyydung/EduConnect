@@ -1754,46 +1754,40 @@ function InputField({ label, placeholder, type = 'text', icon }: { label: string
 }
 
 function Settings({ onNotice }: { onNotice: (msg: string) => void }) {
-  const [telegramChatId, setTelegramChatId] = useState('');
-  const [botConfigured, setBotConfigured] = useState(false);
-  const [savingTg, setSavingTg] = useState(false);
-  const [testingTg, setTestingTg] = useState(false);
+  const [connected, setConnected] = useState(false);
+  const [botUsername, setBotUsername] = useState('EduConnectReminderBot');
+  const [studentUserId, setStudentUserId] = useState('');
+  const [syncingTg, setSyncingTg] = useState(false);
 
   useEffect(() => {
-    apiRequest<{ telegramChatId: string; botConfigured: boolean }>('/student/telegram')
+    apiRequest<{ connected: boolean; botUsername: string; userId: string }>('/student/telegram')
       .then(data => {
-        setTelegramChatId(data.telegramChatId || '');
-        setBotConfigured(Boolean(data.botConfigured));
+        setConnected(Boolean(data.connected));
+        if (data.botUsername) setBotUsername(data.botUsername);
+        if (data.userId) setStudentUserId(data.userId);
       })
       .catch(() => {});
   }, []);
 
-  const handleSaveTelegram = async () => {
-    setSavingTg(true);
-    try {
-      await apiRequest('/student/telegram', {
-        method: 'PUT',
-        body: JSON.stringify({ telegramChatId }),
-      });
-      onNotice('Đã lưu Telegram Chat ID! Hệ thống sẽ tự động nhắc lịch học trước 15 phút.');
-    } catch (err) {
-      onNotice(err instanceof Error ? err.message : 'Không lưu được Telegram Chat ID.');
-    } finally {
-      setSavingTg(false);
-    }
+  const handleConnectTelegram = () => {
+    const startParam = studentUserId || 'educonnect';
+    window.open(`https://t.me/${botUsername}?start=${startParam}`, '_blank', 'noopener,noreferrer');
   };
 
-  const handleTestTelegram = async () => {
-    setTestingTg(true);
+  const handleSyncTelegram = async () => {
+    setSyncingTg(true);
     try {
-      const res = await apiRequest<{ sent: boolean; message: string }>('/student/telegram/test', {
-        method: 'POST',
-      });
-      onNotice(res.message);
-    } catch (err) {
-      onNotice(err instanceof Error ? err.message : 'Không gửi được tin nhắn test Telegram.');
+      const res = await apiRequest<{ connected: boolean }>('/student/telegram/sync', { method: 'POST' });
+      setConnected(Boolean(res.connected));
+      onNotice(
+        res.connected
+          ? 'Đã kết nối Telegram thành công! Bạn sẽ nhận nhắc lịch tự động 15 phút trước giờ học.'
+          : 'Chưa thấy tin nhắn /start trên Telegram. Hãy bấm nút Kết nối Telegram, bấm Start trong ứng dụng rồi thử lại.',
+      );
+    } catch {
+      onNotice('Chưa đồng bộ được trạng thái Telegram.');
     } finally {
-      setTestingTg(false);
+      setSyncingTg(false);
     }
   };
 
@@ -1808,56 +1802,37 @@ function Settings({ onNotice }: { onNotice: (msg: string) => void }) {
     </div>
 
     <Card className="p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EDF1F5] pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h3 className="text-[15px] font-bold text-[#1E293B]">
-            Nhắc lịch học tự động qua Telegram (Miễn phí)
-          </h3>
+          <div className="flex items-center gap-2.5">
+            <h3 className="text-[15px] font-bold text-[#1E293B]">Nhắc lịch học qua Telegram</h3>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                connected ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-[#64748B]'
+              }`}
+            >
+              {connected ? 'Đã bật thông báo' : 'Chưa kết nối'}
+            </span>
+          </div>
           <p className="mt-1 text-[12px] text-[#64748B]">
-            Nhận tin nhắn tự động về điện thoại 15 phút trước khi lớp 1:1 bắt đầu.
+            Bấm kết nối 1 lần để nhận tin nhắn nhắc lịch học tự động trên Telegram trước 15 phút (không cần nhập mã).
           </p>
         </div>
-        <span
-          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-            botConfigured ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
-          }`}
-        >
-          {botConfigured ? 'Bot đã sẵn sàng' : 'Chưa cấu hình Bot Token'}
-        </span>
-      </div>
-
-      <div className="mt-4 space-y-3 text-[12px] text-[#475569]">
-        <div className="rounded-xl border border-blue-100 bg-[#EBF4FF]/60 p-3.5 leading-6">
-          <p><strong>Cách lấy Telegram Chat ID của bạn:</strong></p>
-          <p>1. Mở Telegram trên điện thoại, tìm <strong>@userinfobot</strong> rồi bấm <strong>Start</strong> để xem số <strong>Id</strong> của bạn.</p>
-          <p>2. Nhắn <strong>/start</strong> với Bot nhắc lịch của trung tâm, rồi dán Chat ID vào ô bên dưới và bấm <strong>Lưu Chat ID</strong>.</p>
-        </div>
-
-        <div className="flex flex-wrap items-end gap-3 pt-1">
-          <label className="min-w-[240px] flex-1 block">
-            <span className="mb-1.5 block text-[12px] font-semibold text-[#334155]">Telegram Chat ID</span>
-            <input
-              value={telegramChatId}
-              onChange={e => setTelegramChatId(e.target.value)}
-              placeholder="Ví dụ: 123456789"
-              className="h-11 w-full rounded-lg border border-[#D7E0EA] bg-white px-3.5 text-[13px] outline-none focus:border-[#0B58A6]"
-            />
-          </label>
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={handleSaveTelegram}
-            disabled={savingTg}
-            className="h-11 rounded-xl bg-[#0B58A6] px-5 text-[13px] font-semibold text-white transition hover:bg-[#084681] disabled:opacity-50"
+            onClick={handleConnectTelegram}
+            className="h-10 rounded-xl bg-[#0B58A6] px-4 text-[12px] font-semibold text-white transition hover:bg-[#084681]"
           >
-            {savingTg ? 'Đang lưu...' : 'Lưu Chat ID'}
+            {connected ? 'Mở Telegram Bot' : 'Kết nối Telegram'}
           </button>
           <button
             type="button"
-            onClick={handleTestTelegram}
-            disabled={testingTg || !telegramChatId.trim()}
-            className="h-11 rounded-xl border border-[#D7E0EA] bg-white px-5 text-[13px] font-semibold text-[#1E293B] transition hover:bg-slate-50 disabled:opacity-50"
+            onClick={handleSyncTelegram}
+            disabled={syncingTg}
+            className="h-10 rounded-xl border border-[#D7E0EA] bg-white px-4 text-[12px] font-semibold text-[#1E293B] transition hover:bg-slate-50 disabled:opacity-50"
           >
-            {testingTg ? 'Đang gửi...' : 'Gửi tin nhắn test'}
+            {syncingTg ? 'Đang kiểm tra...' : 'Xác nhận đã kết nối'}
           </button>
         </div>
       </div>

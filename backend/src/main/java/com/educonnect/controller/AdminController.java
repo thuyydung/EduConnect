@@ -139,6 +139,9 @@ public class AdminController {
         if (request.active() != null) {
             user.setActive(request.active());
         }
+        if (request.telegramChatId() != null) {
+            user.setTelegramChatId(blankToNull(request.telegramChatId()));
+        }
 
         if (user.getRole() == UserRole.PARENT || user.getRole() == UserRole.STUDENT) {
             String targetLinkedEmail = blankToNull(request.linkedEmail());
@@ -696,7 +699,8 @@ public class AdminController {
             user.getRole(),
             user.isActive(),
             linkedUsers.stream().map(User::getFullName).toList(),
-            linkedUsers.stream().map(User::getEmail).toList()
+            linkedUsers.stream().map(User::getEmail).toList(),
+            user.getTelegramChatId()
         );
     }
 
