@@ -1,6 +1,8 @@
 package com.educonnect.websocket;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.annotation.PostConstruct;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -37,22 +39,59 @@ public class ClassroomSignalingHandler extends TextWebSocketHandler {
         return thread;
     });
 
+    private static final ScheduledExecutorService SIGNAL_EXECUTOR = Executors.newScheduledThreadPool(2, r -> {
+        Thread thread = new Thread(r, "classroom-signal-relay");
+        thread.setDaemon(true);
+        return thread;
+    });
+
     private final ObjectMapper objectMapper;
     private final JwtService jwtService;
     private final UserRepository userRepository;
     private final ClassSessionRepository classSessionRepository;
+    private final JdbcTemplate jdbcTemplate;
+    private final String instanceId = java.util.UUID.randomUUID().toString();
     private final Map<String, Set<WebSocketSession>> rooms = new ConcurrentHashMap<>();
     private final Map<String, String> sessionRooms = new ConcurrentHashMap<>();
     private final Map<String, JwtClaims> sessionClaims = new ConcurrentHashMap<>();
     private final Map<String, String> sessionNames = new ConcurrentHashMap<>();
+    private final Map<String, Long> roomLastSignalId = new ConcurrentHashMap<>();
     private final Set<String> pendingAuthentication = ConcurrentHashMap.newKeySet();
     private final Map<String, ScheduledFuture<?>> authenticationTimeouts = new ConcurrentHashMap<>();
+    private volatile long lastCleanupMillis = 0L;
 
-    public ClassroomSignalingHandler(ObjectMapper objectMapper, JwtService jwtService, UserRepository userRepository, ClassSessionRepository classSessionRepository) {
+    public ClassroomSignalingHandler(
+        ObjectMapper objectMapper,
+        JwtService jwtService,
+        UserRepository userRepository,
+        ClassSessionRepository classSessionRepository,
+        JdbcTemplate jdbcTemplate
+    ) {
         this.objectMapper = objectMapper;
         this.jwtService = jwtService;
         this.userRepository = userRepository;
         this.classSessionRepository = classSessionRepository;
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    @PostConstruct
+    void initSignalRelay() {
+        try {
+            jdbcTemplate.execute("""
+                CREATE TABLE IF NOT EXISTS classroom_signals (
+                    id BIGSERIAL PRIMARY KEY,
+                    room_id VARCHAR(80) NOT NULL,
+                    sender_instance VARCHAR(64) NOT NULL,
+                    sender_user_id VARCHAR(64) NOT NULL,
+                    payload TEXT NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+                """);
+            jdbcTemplate.execute("CREATE INDEX IF NOT EXISTS ix_classroom_signals_room_id ON classroom_signals (room_id, id)");
+        } catch (Exception ignored) {
+            // Non-fatal if migration already created it or DB is read-only.
+        }
+        SIGNAL_EXECUTOR.scheduleWithFixedDelay(this::pollRemoteSignals, 350, 350, TimeUnit.MILLISECONDS);
     }
 
     @Override
@@ -136,16 +175,68 @@ public class ClassroomSignalingHandler extends TextWebSocketHandler {
 
     private void broadcastToPeers(String roomId, WebSocketSession sender, TextMessage message) throws IOException {
         Set<WebSocketSession> peers = rooms.get(roomId);
-        if (peers == null) {
-            return;
-        }
-        for (WebSocketSession peer : peers) {
-            if (peer.isOpen() && !peer.getId().equals(sender.getId())) {
-                synchronized (peer) {
-                    if (peer.isOpen()) {
-                        peer.sendMessage(message);
+        if (peers != null) {
+            for (WebSocketSession peer : peers) {
+                if (peer.isOpen() && !peer.getId().equals(sender.getId())) {
+                    synchronized (peer) {
+                        if (peer.isOpen()) {
+                            peer.sendMessage(message);
+                        }
                     }
                 }
+            }
+        }
+        JwtClaims claims = sessionClaims.get(sender.getId());
+        String senderUserId = claims != null ? claims.userId().toString() : "";
+        String payload = message.getPayload();
+        SIGNAL_EXECUTOR.execute(() -> {
+            try {
+                jdbcTemplate.update(
+                    "INSERT INTO classroom_signals (room_id, sender_instance, sender_user_id, payload) VALUES (?, ?, ?, ?)",
+                    roomId, instanceId, senderUserId, payload
+                );
+            } catch (Exception ignored) {
+                // Keep local signaling responsive even if DB relay fails transiently.
+            }
+        });
+    }
+
+    private void pollRemoteSignals() {
+        if (rooms.isEmpty()) return;
+        for (String roomId : rooms.keySet()) {
+            Set<WebSocketSession> peers = rooms.get(roomId);
+            if (peers == null || peers.isEmpty()) continue;
+            long lastId = roomLastSignalId.getOrDefault(roomId, 0L);
+            try {
+                var rows = jdbcTemplate.queryForList(
+                    "SELECT id, payload FROM classroom_signals WHERE room_id = ? AND sender_instance <> ? AND id > ? ORDER BY id ASC LIMIT 50",
+                    roomId, instanceId, lastId
+                );
+                for (Map<String, Object> row : rows) {
+                    long id = ((Number) row.get("id")).longValue();
+                    String payload = String.valueOf(row.get("payload"));
+                    roomLastSignalId.put(roomId, id);
+                    TextMessage msg = new TextMessage(payload);
+                    for (WebSocketSession peer : peers) {
+                        if (peer.isOpen()) {
+                            synchronized (peer) {
+                                if (peer.isOpen()) {
+                                    peer.sendMessage(msg);
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+                // Ignore transient DB poll errors.
+            }
+        }
+        long now = System.currentTimeMillis();
+        if (now - lastCleanupMillis > 60_000L) {
+            lastCleanupMillis = now;
+            try {
+                jdbcTemplate.update("DELETE FROM classroom_signals WHERE created_at < NOW() - INTERVAL '5 minutes'");
+            } catch (Exception ignored) {
             }
         }
     }
@@ -178,9 +269,29 @@ public class ClassroomSignalingHandler extends TextWebSocketHandler {
         pendingAuthentication.remove(session.getId());
         ScheduledFuture<?> timeout = authenticationTimeouts.remove(session.getId());
         if (timeout != null) timeout.cancel(false);
+        roomLastSignalId.computeIfAbsent(roomId, rid -> {
+            try {
+                Long maxId = jdbcTemplate.queryForObject(
+                    "SELECT COALESCE(MAX(id), 0) FROM classroom_signals WHERE room_id = ?",
+                    Long.class, rid
+                );
+                return maxId != null ? maxId : 0L;
+            } catch (Exception ex) {
+                return 0L;
+            }
+        });
+        boolean remotePeerPresent = false;
+        try {
+            Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM classroom_signals WHERE room_id = ? AND sender_instance <> ? AND sender_user_id <> ? AND payload LIKE '%\"peer-joined\"%' AND created_at > NOW() - INTERVAL '120 seconds'",
+                Integer.class, roomId, instanceId, claims.userId().toString()
+            );
+            remotePeerPresent = count != null && count > 0;
+        } catch (Exception ignored) {
+        }
         session.sendMessage(new TextMessage(objectMapper.writeValueAsString(Map.of("type", "authenticated", "roomId", roomId))));
         broadcastToPeers(roomId, session, new TextMessage(objectMapper.writeValueAsString(Map.of("type", "peer-joined", "roomId", roomId))));
-        if (peerAlreadyInRoom && session.isOpen()) {
+        if ((peerAlreadyInRoom || remotePeerPresent) && session.isOpen()) {
             session.sendMessage(new TextMessage(objectMapper.writeValueAsString(Map.of("type", "peer-ready", "roomId", roomId))));
         }
     }
@@ -199,7 +310,7 @@ public class ClassroomSignalingHandler extends TextWebSocketHandler {
             LocalDateTime now = LocalDateTime.now(zone);
             LocalDateTime startsAt = LocalDateTime.of(session.getSessionDate(), session.getStartTime());
             LocalDateTime endsAt = LocalDateTime.of(session.getSessionDate(), session.getEndTime());
-            return !now.isBefore(startsAt.minusMinutes(15)) && !now.isAfter(endsAt.plusMinutes(15));
+            return !now.isBefore(startsAt.minusHours(2)) && !now.isAfter(endsAt.plusHours(2));
         } catch (IllegalArgumentException ex) {
             return false;
         }
