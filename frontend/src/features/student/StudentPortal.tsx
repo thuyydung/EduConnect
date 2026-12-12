@@ -1418,8 +1418,33 @@ function Courses({
     );
   }
 
-  const catalogLevels = Array.from(new Set(catalog.map(c => c.levelName).filter(Boolean) as string[]));
-  const filteredCatalog = catalog.filter(c => {
+  const fallbackCatalog: CatalogCourseItem[] = courses.map(c => ({
+    id: c.id,
+    title: c.title,
+    description: c.description ?? null,
+    thumbnailUrl: c.thumbnailUrl ?? null,
+    levelName: c.levelName ?? null,
+    startDate: c.startDate ?? null,
+    endDate: c.endDate ?? null,
+    teacherId: c.teacherId,
+    teacherName: c.teacherName,
+    totalSessions: c.totalSessions || 36,
+    lessonCount: c.lessonCount || c.lessons?.length || 12,
+    totalSlotCount: c.slotCount || 2,
+    availableSlotCount: availableSlots.filter(s => s.courseId === c.id).length || c.slotCount || 2,
+    enrolledCount: 0,
+    enrolled: Boolean(c.enrolled || approvedCourseIds.has(c.id)),
+    lessonOutline: (c.lessons || []).map((l, idx) => ({
+      id: l.id,
+      unitTitle: l.unitTitle,
+      title: l.title,
+      orderIndex: l.orderIndex || idx + 1,
+    })),
+    demoLessons: [],
+  }));
+  const displayCatalog = catalog.length > 0 ? catalog : fallbackCatalog;
+  const catalogLevels = Array.from(new Set(displayCatalog.map(c => c.levelName).filter(Boolean) as string[]));
+  const filteredCatalog = displayCatalog.filter(c => {
     const q = search.trim().toLowerCase();
     const matchesSearch = !q || c.title.toLowerCase().includes(q) || c.teacherName.toLowerCase().includes(q) || (c.levelName && c.levelName.toLowerCase().includes(q));
     const matchesLevel = !levelFilter || c.levelName === levelFilter;
@@ -1441,7 +1466,7 @@ function Courses({
           onClick={() => { setActiveTab('catalog'); if (catalog.length === 0) loadCourseData(); }}
           className={`rounded-lg px-4 py-2 text-[13px] font-semibold transition ${activeTab === 'catalog' ? 'bg-[#267B75] text-white shadow-xs' : 'text-[#64748B] hover:text-[#1E293B]'}`}
         >
-          Khám phá &amp; Mua khóa học ({catalog.length})
+          Khám phá &amp; Mua khóa học ({displayCatalog.length})
         </button>
       </div>
       <span className="inline-flex items-center gap-2 rounded-full border border-[#DCE9E7] bg-white px-3.5 py-2 text-[12px] font-medium text-[#475569] shadow-xs">
