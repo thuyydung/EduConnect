@@ -285,7 +285,8 @@ public class StudentController {
         if (body != null) {
             Object refObj = body.get("paymentRef");
             if (refObj != null && !refObj.toString().isBlank()) {
-                slot.setPaymentRef(refObj.toString().trim());
+                String ref = refObj.toString().trim();
+                slot.setPaymentRef(ref.length() > 150 ? ref.substring(0, 150) : ref);
             }
             Object amtObj = body.get("paymentAmount");
             if (amtObj instanceof Number num) {
@@ -328,6 +329,17 @@ public class StudentController {
         slot.setLeaveReason(null);
         slot.setReminded15m(false);
         ScheduleSlot saved = scheduleSlotRepository.save(slot);
+        boolean stillHasCourseSlots = scheduleSlotRepository.findByStudentId(student.getId()).stream()
+            .anyMatch(s -> !s.getId().equals(saved.getId())
+                && s.getCourse().getId().equals(saved.getCourse().getId())
+                && (s.getStatus() == ScheduleStatus.BOOKED || s.getStatus() == ScheduleStatus.COMPLETED));
+        if (!stillHasCourseSlots) {
+            enrollmentRepository.findByStudentIdAndCourseId(student.getId(), saved.getCourse().getId())
+                .ifPresent(enrollment -> {
+                    enrollment.cancel();
+                    enrollmentRepository.save(enrollment);
+                });
+        }
         return ResponseEntity.ok(ScheduleSlotDto.from(saved));
     }
 

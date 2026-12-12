@@ -20,4 +20,5 @@ public class Enrollment {
     protected Enrollment() {}
     public Enrollment(User student, Course course) { this.student = student; this.course = course; }
     public void reactivate() { this.status = "ACTIVE"; }
+    public void cancel() { this.status = "CANCELLED"; }
 }

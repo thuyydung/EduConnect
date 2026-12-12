@@ -55,7 +55,7 @@ public class ScheduleSlot {
     @Column(name = "approval_status", length = 20)
     private String approvalStatus;
 
-    @Column(name = "payment_ref", length = 60)
+    @Column(name = "payment_ref", length = 150)
     private String paymentRef;
 
     @Column(name = "payment_amount")
