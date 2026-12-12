@@ -65,9 +65,9 @@ const QUICK_TOPICS_BY_VARIANT: Record<ChatbotVariant, string[]> = {
     'Tư vấn chọn lộ trình phù hợp',
   ],
   TEACHER: [
+    'Hôm nay tôi có lịch dạy không?',
+    'Buổi dạy tiếp theo khi nào?',
     'Cách mở Phòng dạy 1:1?',
-    'Quản lý lịch dạy tuần',
-    'Ghi hình buổi dạy (Record)',
     'Duyệt đơn xin nghỉ của học viên',
   ],
   PARENT: [
@@ -174,27 +174,64 @@ function resolvePublicReply(q: string, publicCourses: ChatbotCourseInfo[]): { te
   };
 }
 
-function resolveTeacherReply(q: string): { text: string; action?: BotAction } {
+function resolveTeacherReply(q: string, ctx: BotContextData): { text: string; action?: BotAction } {
+  const now = new Date();
+  const todayIso = toIsoDateLocal(now);
+  const tomorrow = new Date(now);
+  tomorrow.setDate(now.getDate() + 1);
+  const tomorrowIso = toIsoDateLocal(tomorrow);
+
+  if (q.includes('hom nay') || q.includes('ngay mai') || q.includes('tiep theo') || q.includes('sap toi') || q.includes('day khong')) {
+    const isTomorrow = q.includes('ngay mai');
+    const targetIso = isTomorrow ? tomorrowIso : todayIso;
+    const labelDay = isTomorrow ? `Ngày mai (${targetIso})` : `Hôm nay (${todayIso})`;
+    const matches = ctx.upcomingSessions.filter(s => s.sessionDate === targetIso);
+    if (matches.length > 0 && !q.includes('tiep theo') && !q.includes('sap toi')) {
+      const lines = matches
+        .map(s => `• **${s.startTime.slice(0, 5)} – ${s.endTime.slice(0, 5)}**: ${s.courseTitle}${s.studentName ? ` (HV: ${s.studentName})` : ''}`)
+        .join('\n');
+      return {
+        text: `${labelDay} thầy/cô có **${matches.length} buổi dạy**:\n${lines}`,
+        action: { label: 'Mở Phòng dạy 1:1 →', target: 'classroom' },
+      };
+    }
+    if (ctx.upcomingSessions.length > 0) {
+      const top3 = ctx.upcomingSessions
+        .slice(0, 3)
+        .map((s, idx) => `${idx + 1}. **${s.sessionDate} · ${s.startTime.slice(0, 5)}–${s.endTime.slice(0, 5)}** — ${s.courseTitle}${s.studentName ? ` (HV: ${s.studentName})` : ''}`)
+        .join('\n');
+      return {
+        text: q.includes('hom nay') || q.includes('ngay mai')
+          ? `${labelDay} thầy/cô **không có lịch dạy nào**.\nCác buổi dạy sắp tới:\n${top3}`
+          : `Các buổi dạy 1:1 sắp tới của thầy/cô:\n${top3}`,
+        action: { label: 'Mở Phòng dạy 1:1 →', target: 'classroom' },
+      };
+    }
+    return {
+      text: `${labelDay} thầy/cô hiện chưa có buổi dạy nào được đặt.`,
+      action: { label: 'Mở Lịch dạy →', target: 'schedule' },
+    };
+  }
   if (q.includes('phong day') || q.includes('vao lop') || q.includes('call') || q.includes('record') || q.includes('ghi hinh')) {
     return {
-      text: 'Để bắt đầu buổi dạy:\n1. Vào mục **Phòng dạy 1:1**.\n2. Phòng mở trước giờ học **15 phút**.\n3. Trong lúc gọi, bấm **⏺️ Ghi hình** để lưu video Record tự động vào lịch sử buổi dạy.',
+      text: 'Để bắt đầu buổi dạy:\n1. Vào mục **Phòng dạy 1:1**.\n2. Phòng mở trước giờ học **15 phút**.\n3. Khi vào phòng, hệ thống tự động ghi hình (Record) và lưu vào lịch sử buổi dạy.',
       action: { label: 'Mở Phòng dạy 1:1 →', target: 'classroom' },
     };
   }
   if (q.includes('lich') || q.includes('ca day')) {
     return {
-      text: 'Bạn có thể mở thêm khung giờ dạy trống hoặc kiểm tra lịch đã được học viên đặt tại mục **Lịch dạy & Ca mở**.',
+      text: 'Thầy/cô có thể mở thêm khung giờ dạy trống hoặc kiểm tra lịch đã được học viên đặt tại mục **Lịch dạy**.',
       action: { label: 'Mở Lịch dạy →', target: 'schedule' },
     };
   }
   if (q.includes('nghi') || q.includes('duyet') || q.includes('danh gia') || q.includes('diem danh')) {
     return {
-      text: 'Các đơn xin nghỉ phép của học viên và đánh giá sau buổi học nằm trong mục **Đơn nghỉ & Đánh giá** để bạn duyệt nhanh.',
+      text: 'Các đơn xin nghỉ phép của học viên và đánh giá sau buổi học nằm trong mục **Đơn nghỉ & Đánh giá** để thầy/cô duyệt nhanh.',
       action: { label: 'Xem Đơn nghỉ & Đánh giá →', target: 'reviews' },
     };
   }
   return {
-    text: 'Chào thầy/cô! Mình hỗ trợ tra cứu nhanh về **Phòng dạy 1:1**, **Mở ca dạy**, **Ghi hình Record** và **Duyệt đơn xin nghỉ của học viên**. Thầy/cô chọn nhanh chủ đề bên dưới nhé!',
+    text: 'Chào thầy/cô! Mình có thể tra cứu ngay **lịch dạy hôm nay/sắp tới**, **Phòng dạy 1:1**, **Ghi hình Record** và **Đơn xin nghỉ của học viên**.',
   };
 }
 
@@ -258,7 +295,7 @@ function resolveBotReply(raw: string, ctx: BotContextData): { text: string; acti
   const q = normalizeVi(raw);
 
   if (ctx.variant === 'PUBLIC') return resolvePublicReply(q, ctx.publicCourses);
-  if (ctx.variant === 'TEACHER') return resolveTeacherReply(q);
+  if (ctx.variant === 'TEACHER') return resolveTeacherReply(q, ctx);
   if (ctx.variant === 'PARENT') return resolveParentReply(q, ctx);
 
   const now = new Date();
@@ -407,7 +444,7 @@ function resolveBotReply(raw: string, ctx: BotContextData): { text: string; acti
     };
   }
 
-  if (q.includes('chao') || q.includes('hello') || q.includes('hi') || q.includes('xin chao')) {
+  if (/\b(chao|hello|hi|xin chao)\b/.test(q)) {
     return {
       text: 'Chào bạn! Bạn có thể hỏi mình trực tiếp như: *"Hôm nay tôi có lịch học không?"*, *"Buổi học tiếp theo khi nào?"*, *"Tôi đang học khóa nào?"* hoặc chọn nhanh chủ đề bên dưới nhé!',
     };
@@ -493,6 +530,37 @@ export function SupportChatbot({
     }
   }, [messages, typing, open]);
 
+  const buildContextSummary = () => {
+    const todayIso = toIsoDateLocal(new Date());
+    const parts: string[] = [`Ngày hôm nay: ${todayIso}`];
+    if (variant === 'PUBLIC') {
+      if (publicCourses.length > 0) {
+        parts.push(`Khóa học đang mở (${publicCourses.length}): ${publicCourses.slice(0, 8).map(c => `${c.title} (GV: ${c.teacherName}${c.fee ? `, ${c.fee.toLocaleString('vi-VN')}đ` : ''})`).join('; ')}`);
+      }
+      return parts.join('\n');
+    }
+    if (variant === 'PARENT') {
+      if (childName) parts.push(`Học viên đang theo dõi: ${childName}`);
+      if (attendanceRate) parts.push(`Tỷ lệ chuyên cần: ${attendanceRate}`);
+      if (averageScore) parts.push(`Điểm bài tập TB: ${averageScore}`);
+    }
+    if (enrolledCourses.length > 0) {
+      parts.push(`Khóa học đang học: ${enrolledCourses.map(c => `${c.title} (GV: ${c.teacherName}, ${c.completedLessons ?? 0}/${c.totalSessions ?? 0} buổi)`).join('; ')}`);
+    }
+    if (mySlots.length > 0) {
+      parts.push(`Lịch cố định tuần: ${mySlots.map(s => `${formatDayShort(s.dayOfWeek)} ${s.startTime.slice(0, 5)}-${s.endTime.slice(0, 5)} (${s.courseTitle})`).join('; ')}`);
+    }
+    if (upcomingSessions.length > 0) {
+      parts.push(`Các buổi học sắp tới: ${upcomingSessions.slice(0, 5).map(s => `${s.sessionDate} ${s.startTime.slice(0, 5)}-${s.endTime.slice(0, 5)} (${s.courseTitle})`).join('; ')}`);
+    } else {
+      parts.push('Không có buổi học sắp tới.');
+    }
+    if (pendingSlots.length > 0) {
+      parts.push(`Đang chờ Admin duyệt: ${pendingSlots.map(p => p.courseTitle).join(', ')}`);
+    }
+    return parts.join('\n');
+  };
+
   const sendText = async (raw: string) => {
     const trimmed = raw.trim();
     if (!trimmed || typing) return;
@@ -503,11 +571,12 @@ export function SupportChatbot({
       text: trimmed,
       time: nowTime(),
     };
+    const historySnapshot = messages.slice(-6).map(m => ({ sender: m.sender, text: m.text }));
     setMessages(prev => [...prev, userMsg]);
     setInput('');
     setTyping(true);
 
-    const reply = resolveBotReply(trimmed, {
+    const localReply = resolveBotReply(trimmed, {
       variant,
       childName,
       averageScore,
@@ -520,7 +589,7 @@ export function SupportChatbot({
       availableCourseCount,
     });
 
-    if (reply.escalate) {
+    if (localReply.escalate) {
       if (variant === 'PUBLIC') {
         apiRequest('/public/inquiries', {
           method: 'POST',
@@ -539,19 +608,36 @@ export function SupportChatbot({
       }
     }
 
-    setTimeout(() => {
-      setMessages(prev => [
-        ...prev,
-        {
-          id: `b-${Date.now()}`,
-          sender: 'bot',
-          text: reply.text,
-          time: nowTime(),
-          action: reply.action,
-        },
-      ]);
-      setTyping(false);
-    }, 300);
+    let finalReplyText = localReply.text;
+    try {
+      const aiRes = await apiRequest<{ configured: boolean; reply?: string }>('/public/chatbot', {
+        method: 'POST',
+        body: JSON.stringify({
+          message: trimmed,
+          role: variant,
+          userName: userName || contactName || undefined,
+          contextSummary: buildContextSummary(),
+          history: historySnapshot,
+        }),
+      });
+      if (aiRes.configured && aiRes.reply && aiRes.reply.trim()) {
+        finalReplyText = aiRes.reply.trim();
+      }
+    } catch {
+      // Fallback gracefully to local context-aware reply if Gemini key is missing or network fails
+    }
+
+    setMessages(prev => [
+      ...prev,
+      {
+        id: `b-${Date.now()}`,
+        sender: 'bot',
+        text: finalReplyText,
+        time: nowTime(),
+        action: localReply.action,
+      },
+    ]);
+    setTyping(false);
   };
 
   const handleSubmit = (e: FormEvent) => {
