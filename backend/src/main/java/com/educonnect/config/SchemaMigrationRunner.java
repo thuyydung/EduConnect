@@ -25,7 +25,8 @@ public class SchemaMigrationRunner implements CommandLineRunner {
             "ALTER TABLE schedule_slots ADD COLUMN IF NOT EXISTS payment_ref VARCHAR(60)",
             "ALTER TABLE schedule_slots ADD COLUMN IF NOT EXISTS payment_amount BIGINT",
             "ALTER TABLE schedule_slots ADD COLUMN IF NOT EXISTS leave_requested BOOLEAN NOT NULL DEFAULT FALSE",
-            "ALTER TABLE schedule_slots ADD COLUMN IF NOT EXISTS leave_reason TEXT"
+            "ALTER TABLE schedule_slots ADD COLUMN IF NOT EXISTS leave_reason TEXT",
+            "ALTER TABLE schedule_slots ADD COLUMN IF NOT EXISTS last_reminded_date DATE"
         };
         for (String sql : statements) {
             try {

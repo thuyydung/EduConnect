@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.DayOfWeek;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -48,13 +49,20 @@ public class ReminderScheduler {
     public void checkUpcomingClasses() {
         ZonedDateTime nowVn = ZonedDateTime.now(VN_ZONE);
         DayOfWeek today = nowVn.getDayOfWeek();
+        LocalDate todayDate = nowVn.toLocalDate();
         LocalTime currentTime = nowVn.toLocalTime();
 
         List<ScheduleSlot> bookedSlots = scheduleSlotRepository.findAllByOrderByCreatedAtDesc();
         for (ScheduleSlot slot : bookedSlots) {
+            if (slot.isReminded15m() && slot.getLastRemindedDate() != null && !todayDate.equals(slot.getLastRemindedDate())) {
+                slot.setReminded15m(false);
+                scheduleSlotRepository.save(slot);
+            }
             if (slot.getStatus() != ScheduleStatus.BOOKED) continue;
             if ("PENDING".equals(slot.getApprovalStatus())) continue;
-            if (slot.isReminded15m() || slot.getStudent() == null) continue;
+            if (slot.getStudent() == null || todayDate.equals(slot.getLastRemindedDate())) continue;
+            if (slot.getCourse().getStartDate() != null && todayDate.isBefore(slot.getCourse().getStartDate())) continue;
+            if (slot.getCourse().getEndDate() != null && todayDate.isAfter(slot.getCourse().getEndDate())) continue;
             if (!matchesDayOfWeek(slot.getDayOfWeek(), today)) continue;
 
             long minutesUntilStart = Duration.between(currentTime, slot.getStartTime()).toMinutes();
@@ -76,6 +84,7 @@ public class ReminderScheduler {
                     + "Giờ học: " + slot.getStartTime().toString().substring(0, 5) + " - " + slot.getEndTime().toString().substring(0, 5);
                 telegramNotificationService.sendMessage(slot.getStudent().getTelegramChatId(), tgText);
                 slot.setReminded15m(true);
+                slot.setLastRemindedDate(todayDate);
                 scheduleSlotRepository.save(slot);
                 log.info("Sent 15-minute reminder for slot {} to student {}", slot.getId(), slot.getStudent().getEmail());
             }

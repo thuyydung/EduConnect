@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -63,6 +64,9 @@ public class ScheduleSlot {
     @Column(name = "reminded_15m", nullable = false)
     private boolean reminded15m = false;
 
+    @Column(name = "last_reminded_date")
+    private LocalDate lastRemindedDate;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt = OffsetDateTime.now();
 
@@ -95,5 +99,7 @@ public class ScheduleSlot {
     public void setLeaveReason(String leaveReason) { this.leaveReason = leaveReason; }
     public boolean isReminded15m() { return reminded15m; }
     public void setReminded15m(boolean reminded15m) { this.reminded15m = reminded15m; }
+    public LocalDate getLastRemindedDate() { return lastRemindedDate; }
+    public void setLastRemindedDate(LocalDate lastRemindedDate) { this.lastRemindedDate = lastRemindedDate; }
     public OffsetDateTime getCreatedAt() { return createdAt; }
 }
