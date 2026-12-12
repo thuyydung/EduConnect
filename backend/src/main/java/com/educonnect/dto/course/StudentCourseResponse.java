@@ -14,6 +14,11 @@ public record StudentCourseResponse(
     String teacherName,
     int lessonCount,
     int slotCount,
+    int totalSessions,
+    String startDate,
+    String endDate,
+    boolean enrolled,
+    int mySlotCount,
     List<StudentLessonItem> lessons
 ) {
     public record StudentLessonItem(

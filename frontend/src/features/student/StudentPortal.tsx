@@ -1,15 +1,16 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { EduConnectDemoVideoPlayer } from '../../components/common/EduConnectDemoVideoPlayer';
 import { EduConnectLogo } from '../../components/common/EduConnectLogo';
 import { BackButton } from '../../components/common/BackButton';
 import { EduConnectSlideViewer } from '../../components/common/EduConnectSlideViewer';
-import { EduConnectExerciseViewer } from '../../components/common/EduConnectExerciseViewer';
+import { EduConnectExerciseViewer, type ExerciseSubmitResult } from '../../components/common/EduConnectExerciseViewer';
 import { LiveClassroom, type CallEndSummary } from '../../components/classroom/LiveClassroom';
 import { CallHistoryPanel, type CallHistoryEntry } from '../../components/classroom/CallHistoryPanel';
 import { compareClassSessions, describeClassSession, isUpcomingClassroomSession, isWithinClassroomWindow, type ClassroomSession } from '../../components/classroom/classSession';
 import { WeeklyCalendarGrid } from '../../components/schedule/WeeklyCalendarGrid';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiRequest, uploadFile } from '../../services/apiClient';
-import { safeParseJson, type EduSlide, type EduExercise } from '../../types/curriculum';
+import { expandCourseLessons, formatVnd, getCourseFee, safeParseJson, type EduSlide, type EduExercise } from '../../types/curriculum';
 import { usePageNavigation } from '../../hooks/usePageNavigation';
 
 interface StudentLessonItem {
@@ -32,6 +33,11 @@ interface StudentCourseItem {
   teacherName: string;
   lessonCount: number;
   slotCount: number;
+  totalSessions?: number;
+  startDate?: string | null;
+  endDate?: string | null;
+  enrolled: boolean;
+  mySlotCount: number;
   lessons: StudentLessonItem[];
 }
 
@@ -50,6 +56,7 @@ interface StudentScheduleSlot {
   endTime: string;
   note?: string;
   status: ScheduleStatus;
+  approvalStatus?: string | null;
 }
 
 const JS_DAY_TO_VN = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
@@ -180,142 +187,629 @@ function Header({ title, onBack, canGoBack }: { title: string; onBack: () => voi
   </header>;
 }
 
+function normalizeDayKey(day: string): string {
+  const map: Record<string, string> = {
+    'Thứ 2': 'Thứ Hai',
+    'Thứ 3': 'Thứ Ba',
+    'Thứ 4': 'Thứ Tư',
+    'Thứ 5': 'Thứ Năm',
+    'Thứ 6': 'Thứ Sáu',
+    'Thứ 7': 'Thứ Bảy',
+    'Chủ Nhật': 'Chủ nhật',
+  };
+  return map[day] || day;
+}
+
+function formatDateVi(d: Date): string {
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+}
+
+function getNextSessionDate(slots: StudentScheduleSlot[], fromDate: Date): { slot: StudentScheduleSlot; date: Date } | null {
+  if (slots.length === 0) return null;
+  const slotDaySet = new Map<string, StudentScheduleSlot>();
+  slots.forEach(s => slotDaySet.set(normalizeDayKey(s.dayOfWeek), s));
+
+  for (let offset = 0; offset < 14; offset++) {
+    const candidate = new Date(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate() + offset);
+    const dayName = JS_DAY_TO_VN[candidate.getDay()];
+    const match = slotDaySet.get(dayName);
+    if (match) {
+      if (offset === 0) {
+        const [eh, em] = match.endTime.split(':').map(Number);
+        const endMinutes = (eh || 0) * 60 + (em || 0);
+        const nowMinutes = fromDate.getHours() * 60 + fromDate.getMinutes();
+        if (nowMinutes >= endMinutes) continue;
+      }
+      return { slot: match, date: candidate };
+    }
+  }
+  return { slot: slots[0], date: fromDate };
+}
+
+function computeSessionStats(
+  mySlots: StudentScheduleSlot[],
+  enrolledCourses: StudentCourseItem[],
+  now: Date,
+) {
+  const bookedSlots = mySlots.filter(s => s.status === 'BOOKED');
+  const completedSlots = mySlots.filter(s => s.status === 'COMPLETED');
+  const activeCourse = enrolledCourses[0];
+
+  if (!activeCourse && bookedSlots.length === 0 && completedSlots.length === 0) {
+    return { total: 0, completed: 0, scheduled: 0, unscheduled: 0 };
+  }
+
+  const total = activeCourse?.totalSessions || 36;
+  if (bookedSlots.length === 0 && completedSlots.length > 0) {
+    return { total, completed: total, scheduled: 0, unscheduled: 0 };
+  }
+
+  const weekdaySlots = new Map<string, StudentScheduleSlot>();
+  bookedSlots.forEach(s => weekdaySlots.set(normalizeDayKey(s.dayOfWeek), s));
+
+  let completed = 0;
+  if (activeCourse?.startDate && weekdaySlots.size > 0) {
+    const [sy, sm, sd] = activeCourse.startDate.split('-').map(Number);
+    if (sy && sm && sd) {
+      const cursor = new Date(sy, sm - 1, sd);
+      const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+      while (cursor <= todayMidnight && completed < total) {
+        const dayName = JS_DAY_TO_VN[cursor.getDay()];
+        const slot = weekdaySlots.get(dayName);
+        if (slot) {
+          if (cursor < todayMidnight) {
+            completed += 1;
+          } else {
+            const [eh, em] = slot.endTime.split(':').map(Number);
+            const endMinutes = (eh || 0) * 60 + (em || 0);
+            if (nowMinutes >= endMinutes) {
+              completed += 1;
+            }
+          }
+        }
+        cursor.setDate(cursor.getDate() + 1);
+      }
+    }
+  }
+
+  const scheduled = Math.max(0, total - completed);
+  return { total, completed, scheduled, unscheduled: 0 };
+}
+
 function Dashboard({
+  studentName,
   setPage,
   onEnterClassroom,
   mySlots,
-  availableCount,
+  enrolledCourses,
+  onSendLeaveRequest,
 }: {
+  studentName: string;
   setPage: (page: Page) => void;
   onEnterClassroom: (slot: StudentScheduleSlot) => void;
   mySlots: StudentScheduleSlot[];
-  availableCount: number;
+  enrolledCourses: StudentCourseItem[];
+  onSendLeaveRequest: (summary: string) => void;
 }) {
   const bookedSlots = mySlots.filter(s => s.status === 'BOOKED');
-  const completedSlots = mySlots.filter(s => s.status === 'COMPLETED');
-  const nextClass = bookedSlots[0];
   const now = new Date();
+  const [calMonth, setCalMonth] = useState(() => new Date(now.getFullYear(), now.getMonth(), 1));
   const [selectedDay, setSelectedDay] = useState(now.getDate());
-  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const firstDayOffset = (new Date(now.getFullYear(), now.getMonth(), 1).getDay() + 6) % 7;
-  const activeWeekdays = new Set(bookedSlots.map(s => CANONICAL_DAY_TO_VN[s.dayOfWeek.toUpperCase()] || s.dayOfWeek));
-  const selectedDayName = JS_DAY_TO_VN[new Date(now.getFullYear(), now.getMonth(), selectedDay).getDay()];
-  const daySlots = bookedSlots.filter(s => (CANONICAL_DAY_TO_VN[s.dayOfWeek.toUpperCase()] || s.dayOfWeek) === selectedDayName);
+  const [leaveModalOpen, setLeaveModalOpen] = useState(false);
+  const [leaveStart, setLeaveStart] = useState('');
+  const [leaveEnd, setLeaveEnd] = useState('');
+  const [leaveReason, setLeaveReason] = useState('');
+  const [selectedLeaveDates, setSelectedLeaveDates] = useState<string[]>([]);
+  const [activeExercise, setActiveExercise] = useState<{
+    courseTitle: string;
+    lessonTitle: string;
+    exercises: EduExercise[];
+  } | null>(null);
 
-  const stats = [
-    ['Tổng số buổi của tôi', String(mySlots.length), 'calendar'],
-    ['Buổi đã hoàn thành', String(completedSlots.length), 'check'],
-    ['Buổi đã lên lịch', String(bookedSlots.length), 'clock'],
-    ['Khung giờ còn trống', String(availableCount), 'plus'],
-  ] as const;
-  return <div className="grid grid-cols-[minmax(0,1.55fr)_330px] gap-5 max-xl:grid-cols-1">
-    <div className="space-y-5">
-      <section className="relative overflow-hidden rounded-2xl bg-[#0B58A6] px-7 py-6 text-white shadow-[0_8px_28px_rgba(11,88,166,0.15)]">
-        <div className="absolute -right-12 -top-20 h-52 w-52 rounded-full border-[28px] border-white/5" />
-        <div className="absolute -bottom-20 right-32 h-40 w-40 rounded-full bg-white/[0.04]" />
-        <div className="relative flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider"><span className="h-1.5 w-1.5 rounded-full bg-[#78C6FF]" />Lớp học sắp tới</div>
-            <h2 className="text-[22px] font-bold">{nextClass ? nextClass.courseTitle : 'Bạn chưa đặt lịch học nào'}</h2>
-            <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-[12px] text-blue-100">
-              <span className="flex items-center gap-2"><Icon name="user" size={16} />{nextClass ? nextClass.teacherName : 'Chưa có giáo viên'}</span>
-              <span className="flex items-center gap-2"><Icon name="calendar" size={16} />{nextClass ? nextClass.dayOfWeek : 'Chưa có ngày học'}</span>
-              <span className="flex items-center gap-2"><Icon name="clock" size={16} />{nextClass ? `${nextClass.startTime} - ${nextClass.endTime}` : 'Chưa có khung giờ'}</span>
+  const daysInMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 0).getDate();
+  const firstDayOffset = (new Date(calMonth.getFullYear(), calMonth.getMonth(), 1).getDay() + 6) % 7;
+  const activeWeekdays = new Set(bookedSlots.map(s => normalizeDayKey(s.dayOfWeek)));
+  const selectedDateObj = new Date(calMonth.getFullYear(), calMonth.getMonth(), Math.min(selectedDay, daysInMonth));
+  const selectedDayName = JS_DAY_TO_VN[selectedDateObj.getDay()];
+  const daySlots = bookedSlots.filter(s => normalizeDayKey(s.dayOfWeek) === selectedDayName);
+
+  const nextSession = getNextSessionDate(bookedSlots, now);
+  const nextClass = nextSession?.slot;
+  const sessionStats = computeSessionStats(mySlots, enrolledCourses, now);
+
+  // Exercises from enrolled courses only
+  const enrolledExercises = enrolledCourses.flatMap(course =>
+    course.lessons
+      .map(lesson => ({
+        courseTitle: course.title,
+        lessonId: lesson.id,
+        lessonTitle: lesson.title,
+        unitTitle: lesson.unitTitle,
+        exercises: safeParseJson<EduExercise[]>(lesson.exercisesJson, []),
+      }))
+      .filter(item => item.exercises.length > 0),
+  );
+
+  // Sessions matching leave date range
+  const leaveSessions = (() => {
+    if (!leaveStart || !leaveEnd || bookedSlots.length === 0) return [];
+    const [sy, sm, sd] = leaveStart.split('-').map(Number);
+    const [ey, em, ed] = leaveEnd.split('-').map(Number);
+    if (!sy || !sm || !sd || !ey || !em || !ed) return [];
+    const start = new Date(sy, sm - 1, sd);
+    const end = new Date(ey, em - 1, ed);
+    if (end < start) return [];
+
+    const slotByDay = new Map<string, StudentScheduleSlot>();
+    bookedSlots.forEach(s => slotByDay.set(normalizeDayKey(s.dayOfWeek), s));
+
+    const results: { key: string; dateStr: string; slot: StudentScheduleSlot }[] = [];
+    const cursor = new Date(start);
+    let guard = 0;
+    while (cursor <= end && guard < 60) {
+      const dayName = JS_DAY_TO_VN[cursor.getDay()];
+      const match = slotByDay.get(dayName);
+      if (match) {
+        const dateStr = formatDateVi(cursor);
+        results.push({ key: `${dateStr}-${match.id}`, dateStr, slot: match });
+      }
+      cursor.setDate(cursor.getDate() + 1);
+      guard += 1;
+    }
+    return results;
+  })();
+
+  if (activeExercise) {
+    return (
+      <EduConnectExerciseViewer
+        courseOrLevelName={activeExercise.courseTitle}
+        lessonTitle={activeExercise.lessonTitle}
+        exercises={activeExercise.exercises}
+        onClose={() => setActiveExercise(null)}
+      />
+    );
+  }
+
+  return <div className="space-y-5">
+    <h1 className="text-[22px] font-bold text-[#1E293B]">
+      Xin chào, <span className="text-[#0B58A6]">{studentName}</span>
+    </h1>
+
+    <div className="grid grid-cols-[minmax(0,1.55fr)_330px] gap-5 max-xl:grid-cols-1">
+      <div className="space-y-5">
+        <section className="relative overflow-hidden rounded-2xl bg-[#0B58A6] px-7 py-6 text-white shadow-[0_8px_28px_rgba(11,88,166,0.15)]">
+          <div className="absolute -right-12 -top-20 h-52 w-52 rounded-full border-[28px] border-white/5" />
+          <div className="absolute -bottom-20 right-32 h-40 w-40 rounded-full bg-white/[0.04]" />
+          <div className="relative flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#78C6FF]" />Lớp học sắp diễn ra
+              </div>
+              <h2 className="text-[22px] font-bold">{nextClass ? nextClass.courseTitle : 'Bạn chưa có lịch học được duyệt'}</h2>
+              <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-[12px] text-blue-100">
+                <span className="flex items-center gap-2"><Icon name="user" size={16} />Giáo viên: {nextClass ? nextClass.teacherName : 'Chưa có'}</span>
+                <span className="flex items-center gap-2"><Icon name="calendar" size={16} />{nextSession ? `${nextClass?.dayOfWeek} (${formatDateVi(nextSession.date)})` : 'Chưa có ngày học'}</span>
+                <span className="flex items-center gap-2"><Icon name="clock" size={16} />{nextClass ? `${nextClass.startTime} - ${nextClass.endTime}` : 'Chưa có khung giờ'}</span>
+              </div>
+            </div>
+            {nextClass ? (
+              <Button variant="outline" onClick={() => onEnterClassroom(nextClass)} className="relative border-white/30 bg-white !text-[#0B58A6] hover:bg-blue-50">Vào lớp học <Icon name="arrow" size={16} /></Button>
+            ) : (
+              <Button variant="outline" onClick={() => setPage('schedule')} className="relative border-white/30 bg-white !text-[#0B58A6] hover:bg-blue-50">Chọn lịch học ngay <Icon name="arrow" size={16} /></Button>
+            )}
+          </div>
+        </section>
+
+        {/* Session Stats Card ("BUỔI HỌC 1-1") */}
+        <Card className="p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <span className="text-[12px] font-bold uppercase tracking-wider text-[#64748B]">Buổi học 1-1</span>
+            {enrolledCourses[0] && (
+              <span className="rounded-full bg-[#EBF4FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#0B58A6]">
+                {enrolledCourses[0].title}
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-4 gap-3 max-sm:grid-cols-2">
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-center">
+              <div className="text-[26px] font-bold text-[#0B58A6]">{sessionStats.total}</div>
+              <div className="mt-1 text-[11px] font-medium text-[#64748B]">Tổng số buổi</div>
+            </div>
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-center">
+              <div className="text-[26px] font-bold text-[#0F2742]">{sessionStats.completed}</div>
+              <div className="mt-1 text-[11px] font-medium text-[#64748B]">Buổi đã hoàn thành</div>
+            </div>
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-center">
+              <div className="text-[26px] font-bold text-[#9333EA]">{sessionStats.scheduled}</div>
+              <div className="mt-1 text-[11px] font-medium text-[#64748B]">Buổi đã lên lịch</div>
+            </div>
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-center">
+              <div className="text-[26px] font-bold text-[#16A34A]">{sessionStats.unscheduled}</div>
+              <div className="mt-1 text-[11px] font-medium text-[#64748B]">Buổi chưa lên lịch</div>
             </div>
           </div>
-          {nextClass ? (
-            <Button variant="outline" onClick={() => onEnterClassroom(nextClass)} className="relative border-white/30 bg-white !text-[#0B58A6] hover:bg-blue-50">Vào lớp học <Icon name="arrow" size={16} /></Button>
+        </Card>
+
+        {/* Todo Exercises from Enrolled Course */}
+        <Card className="p-6">
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="text-[15px] font-bold text-[#0B58A6]">
+              Danh sách bài tập cần làm ({enrolledExercises.length})
+            </h3>
+            <button onClick={() => setPage('courses')} className="text-[12px] font-semibold text-[#0B58A6] hover:underline">
+              Xem khóa học của tôi
+            </button>
+          </div>
+          {enrolledExercises.length === 0 ? (
+            <div className="flex min-h-[110px] flex-col items-center justify-center text-center">
+              <p className="text-[13px] font-medium text-[#64748B]">
+                {enrolledCourses.length === 0
+                  ? 'Bạn chưa có khóa học nào được duyệt.'
+                  : 'Khóa học hiện tại chưa có bài tập nào.'}
+              </p>
+              {enrolledCourses.length === 0 && (
+                <p className="mt-1 text-[12px] text-[#94A3B8]">Đăng ký lịch học và chờ Admin duyệt để nhận bài tập.</p>
+              )}
+            </div>
           ) : (
-            <Button variant="outline" onClick={() => setPage('schedule')} className="relative border-white/30 bg-white !text-[#0B58A6] hover:bg-blue-50">Chọn lịch học ngay <Icon name="arrow" size={16} /></Button>
-          )}
-        </div>
-      </section>
-      <section>
-        <div className="mb-3 flex items-end justify-between"><div><h2 className="text-[16px] font-bold text-[#1E293B]">Buổi học 1-1</h2><p className="mt-1 text-[12px] text-[#64748B]">Tổng quan các buổi học cá nhân</p></div></div>
-        <div className="grid grid-cols-4 gap-3 max-sm:grid-cols-2">
-          {stats.map(([label, value, icon], index) => <Card key={label} className="p-4">
-            <div className={`mb-4 flex h-9 w-9 items-center justify-center rounded-lg ${index === 0 ? 'bg-blue-50 text-[#0B58A6]' : index === 1 ? 'bg-emerald-50 text-emerald-600' : index === 2 ? 'bg-violet-50 text-violet-600' : 'bg-amber-50 text-amber-600'}`}><Icon name={icon} size={17} /></div>
-            <div className="text-[25px] font-bold text-[#1E293B]">{value}</div><div className="mt-1 text-[11px] font-medium leading-tight text-[#64748B]">{label}</div>
-          </Card>)}
-        </div>
-      </section>
-      <Card className="p-6">
-        <div className="mb-4 flex items-center justify-between"><h3 className="text-[14px] font-bold text-[#1E293B]">Lịch học cố định của tôi ({bookedSlots.length})</h3><button onClick={() => setPage('schedule')} className="text-[12px] font-semibold text-[#0B58A6] hover:underline">Quản lý lịch học</button></div>
-        {bookedSlots.length === 0 ? (
-          <div className="flex min-h-[140px] flex-col items-center justify-center text-center">
-            <p className="text-[13px] font-medium text-[#64748B]">Bạn chưa có lịch học cố định nào</p>
-            <p className="mt-1 text-[12px] text-[#94A3B8]">Vào mục Chọn lịch học để đặt khung giờ phù hợp.</p>
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            {bookedSlots.map(s => (
-              <div key={s.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
-                <div>
-                  <p className="text-[13px] font-semibold text-[#1E293B]">{s.courseTitle}</p>
-                  <p className="mt-0.5 text-[12px] text-[#64748B]">Giáo viên: {s.teacherName} · {s.dayOfWeek} ({s.startTime} - {s.endTime})</p>
+            <div className="space-y-2.5">
+              {enrolledExercises.map(item => (
+                <div key={item.lessonId} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#EBF4FF] text-[#0B58A6]">
+                      <Icon name="book" size={16} />
+                    </span>
+                    <div>
+                      <p className="text-[13px] font-semibold text-[#1E293B]">{item.lessonTitle}</p>
+                      <p className="text-[11px] text-[#64748B]">{item.courseTitle} · {item.unitTitle}</p>
+                    </div>
+                  </div>
+                  <Button
+                    onClick={() =>
+                      setActiveExercise({
+                        courseTitle: item.courseTitle,
+                        lessonTitle: item.lessonTitle,
+                        exercises: item.exercises,
+                      })
+                    }
+                    className="h-9 px-4 text-[12px]"
+                  >
+                    Làm bài
+                  </Button>
                 </div>
-                <Button variant="outline" onClick={() => onEnterClassroom(s)} className="h-9 text-[12px]">Vào lớp</Button>
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
-    </div>
-    <div className="space-y-4">
-      <Card className="p-5">
-        <div className="mb-4 flex items-center justify-between"><div><h2 className="text-[15px] font-bold text-[#1E293B]">Thời khóa biểu</h2><p className="mt-0.5 text-[11px] text-[#94A3B8]">Tháng {now.getMonth() + 1} / {now.getFullYear()}</p></div></div>
-        <div className="grid grid-cols-7 text-center text-[10px] font-semibold uppercase text-[#94A3B8]">{['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(d => <div key={d} className="pb-2">{d}</div>)}</div>
-        <div className="grid grid-cols-7 gap-1 text-center">
-          {Array.from({ length: firstDayOffset }).map((_, i) => <div key={`b-${i}`} />)}
-          {Array.from({ length: daysInMonth }).map((_, i) => {
-            const d = i + 1;
-            const dName = JS_DAY_TO_VN[new Date(now.getFullYear(), now.getMonth(), d).getDay()];
-            const hasClass = activeWeekdays.has(dName);
-            return (
-              <button key={d} onClick={() => setSelectedDay(d)} className={`flex h-9 flex-col items-center justify-center rounded-lg text-[12px] ${selectedDay === d ? 'bg-[#0B58A6] font-bold text-white' : 'text-[#334155] hover:bg-blue-50'}`}>
-                <span>{d}</span>
-                {hasClass && <span className={`mt-0.5 h-1 w-1 rounded-full ${selectedDay === d ? 'bg-white' : 'bg-[#0B58A6]'}`} />}
+              ))}
+            </div>
+          )}
+        </Card>
+      </div>
+
+      {/* Right Column: Calendar + Daily Schedule + Xin nghỉ */}
+      <div className="space-y-4">
+        <Card className="p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-[15px] font-bold text-[#1E293B]">Thời khóa biểu</h2>
+            <div className="flex items-center gap-2 text-[12px] font-semibold text-[#334155]">
+              <button
+                type="button"
+                onClick={() => setCalMonth(new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1))}
+                className="rounded px-1.5 py-0.5 hover:bg-slate-100"
+                aria-label="Tháng trước"
+              >
+                &lsaquo;
               </button>
-            );
-          })}
-        </div>
-      </Card>
-      <Card className="p-5">
-        <div className="mb-3 flex items-center gap-2 text-[13px] font-bold text-[#1E293B]"><Icon name="clock" size={17} className="text-[#0B58A6]" />Lịch {selectedDayName} ({String(selectedDay).padStart(2, '0')}/{String(now.getMonth() + 1).padStart(2, '0')})</div>
-        {daySlots.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#D7E0EA] bg-[#F8FAFC] py-5 text-center text-[12px] text-[#94A3B8]">Chưa có lịch</div>
-        ) : (
-          <div className="space-y-2">
-            {daySlots.map(s => (
-              <div key={s.id} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
-                <p className="text-[12px] font-bold text-[#0B58A6]">{s.startTime} - {s.endTime}</p>
-                <p className="mt-0.5 text-[13px] font-semibold text-[#1E293B]">{s.courseTitle}</p>
-                <p className="text-[11px] text-[#64748B]">GV: {s.teacherName}</p>
-              </div>
-            ))}
+              <span>Tháng {calMonth.getMonth() + 1} / {calMonth.getFullYear()}</span>
+              <button
+                type="button"
+                onClick={() => setCalMonth(new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 1))}
+                className="rounded px-1.5 py-0.5 hover:bg-slate-100"
+                aria-label="Tháng sau"
+              >
+                &rsaquo;
+              </button>
+            </div>
           </div>
-        )}
-      </Card>
+          <div className="grid grid-cols-7 text-center text-[10px] font-semibold uppercase text-[#94A3B8]">
+            {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(d => <div key={d} className="pb-2">{d}</div>)}
+          </div>
+          <div className="grid grid-cols-7 gap-1 text-center">
+            {Array.from({ length: firstDayOffset }).map((_, i) => <div key={`b-${i}`} />)}
+            {Array.from({ length: daysInMonth }).map((_, i) => {
+              const d = i + 1;
+              const dName = JS_DAY_TO_VN[new Date(calMonth.getFullYear(), calMonth.getMonth(), d).getDay()];
+              const hasClass = activeWeekdays.has(dName);
+              return (
+                <button
+                  key={d}
+                  onClick={() => setSelectedDay(d)}
+                  className={`flex h-9 flex-col items-center justify-center rounded-lg text-[12px] ${
+                    selectedDay === d ? 'bg-[#0B58A6] font-bold text-white' : 'text-[#334155] hover:bg-blue-50'
+                  }`}
+                >
+                  <span>{d}</span>
+                  {hasClass && <span className={`mt-0.5 h-1 w-1 rounded-full ${selectedDay === d ? 'bg-white' : 'bg-[#0B58A6]'}`} />}
+                </button>
+              );
+            })}
+          </div>
+        </Card>
+
+        <Card className="p-5">
+          <div className="mb-3 flex items-center gap-2 text-[13px] font-bold text-[#1E293B]">
+            <Icon name="clock" size={17} className="text-[#0B58A6]" />
+            Lịch học ngày {formatDateVi(selectedDateObj)}
+          </div>
+          {daySlots.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-[#D7E0EA] bg-[#F8FAFC] py-5 text-center text-[12px] text-[#94A3B8]">
+              Chưa có lịch học ngày này
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {daySlots.map(s => (
+                <div key={s.id} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                  <p className="text-[12px] font-bold text-[#0B58A6]">{s.startTime} - {s.endTime}</p>
+                  <p className="mt-0.5 text-[13px] font-semibold text-[#1E293B]">{s.courseTitle}</p>
+                  <p className="text-[11px] text-[#64748B]">GV: {s.teacherName}</p>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="mt-4">
+            <button
+              type="button"
+              onClick={() => setLeaveModalOpen(true)}
+              className="w-full rounded-lg border border-[#E2E8F0] bg-[#F1F5F9] py-2.5 text-[13px] font-semibold text-[#0B58A6] transition hover:bg-[#E2E8F0]"
+            >
+              Xin nghỉ
+            </button>
+          </div>
+        </Card>
+      </div>
     </div>
+
+    {/* Leave Request Modal ("Tạo yêu cầu xin nghỉ") */}
+    {leaveModalOpen && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2742]/50 p-4">
+        <div className="w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div className="flex items-center justify-between border-b border-[#E2E8F0] px-6 py-4">
+            <h3 className="text-[17px] font-bold text-[#1E293B]">Tạo yêu cầu xin nghỉ</h3>
+            <button
+              type="button"
+              onClick={() => setLeaveModalOpen(false)}
+              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              aria-label="Đóng"
+            >
+              ×
+            </button>
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!leaveReason.trim()) return;
+              onSendLeaveRequest(
+                `Đã gửi yêu cầu xin nghỉ (${selectedLeaveDates.length || leaveSessions.length} buổi): "${leaveReason.trim()}".`,
+              );
+              setLeaveModalOpen(false);
+              setLeaveReason('');
+              setSelectedLeaveDates([]);
+            }}
+            className="space-y-4 p-6"
+          >
+            <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-[#334155]">Ngày bắt đầu</span>
+                <input
+                  type="date"
+                  value={leaveStart}
+                  onChange={e => setLeaveStart(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-[#CBD5E1] px-3 text-xs outline-none focus:border-[#0B58A6]"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-[#334155]">Ngày kết thúc</span>
+                <input
+                  type="date"
+                  value={leaveEnd}
+                  min={leaveStart || undefined}
+                  onChange={e => setLeaveEnd(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-[#CBD5E1] px-3 text-xs outline-none focus:border-[#0B58A6]"
+                />
+              </label>
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-[#E2E8F0]">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#475569]">
+                  <tr>
+                    <th className="px-3 py-2.5" />
+                    <th className="px-3 py-2.5 font-semibold">Ngày học</th>
+                    <th className="px-3 py-2.5 font-semibold">Giờ học</th>
+                    <th className="px-3 py-2.5 font-semibold">Loại buổi học</th>
+                    <th className="px-3 py-2.5 font-semibold">Tên buổi học</th>
+                    <th className="px-3 py-2.5 font-semibold">Giáo viên</th>
+                    <th className="px-3 py-2.5 font-semibold">Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {leaveSessions.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-8 text-center text-[#94A3B8]">
+                        Không có dữ liệu
+                      </td>
+                    </tr>
+                  ) : (
+                    leaveSessions.map(item => (
+                      <tr key={item.key} className="border-b border-[#F1F5F9]">
+                        <td className="px-3 py-2">
+                          <input
+                            type="checkbox"
+                            checked={selectedLeaveDates.includes(item.key)}
+                            onChange={e =>
+                              setSelectedLeaveDates(prev =>
+                                e.target.checked ? [...prev, item.key] : prev.filter(k => k !== item.key),
+                              )
+                            }
+                            className="accent-[#0B58A6]"
+                          />
+                        </td>
+                        <td className="px-3 py-2 font-medium">{item.dateStr}</td>
+                        <td className="px-3 py-2">{item.slot.startTime} - {item.slot.endTime}</td>
+                        <td className="px-3 py-2">1:1</td>
+                        <td className="px-3 py-2 font-medium">{item.slot.courseTitle}</td>
+                        <td className="px-3 py-2">{item.slot.teacherName}</td>
+                        <td className="px-3 py-2 text-[#0B58A6]">Đã lên lịch</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-semibold text-[#334155]">
+                Nhập lý do xin nghỉ <span className="text-red-500">*</span>
+              </span>
+              <textarea
+                required
+                rows={3}
+                value={leaveReason}
+                onChange={e => setLeaveReason(e.target.value)}
+                placeholder="Nhập lý do xin nghỉ..."
+                className="w-full rounded-lg border border-[#CBD5E1] p-3 text-xs outline-none focus:border-[#0B58A6]"
+              />
+            </label>
+
+            <div className="flex justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setLeaveModalOpen(false)}
+                className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2 text-xs font-semibold text-[#475569] hover:bg-slate-100"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-[#0B58A6] px-5 py-2 text-xs font-semibold text-white hover:bg-[#084681]"
+              >
+                Gửi yêu cầu
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    )}
   </div>;
 }
 
 function Schedule({
+  studentName,
   availableSlots,
   mySlots,
-  onBook,
+  pendingSlots,
+  onBookCourse,
   onCancel,
   busy,
 }: {
+  studentName: string;
   availableSlots: StudentScheduleSlot[];
   mySlots: StudentScheduleSlot[];
-  onBook: (slotId: string) => Promise<void>;
-  onCancel: (slotId: string) => Promise<void>;
+  pendingSlots: StudentScheduleSlot[];
+  onBookCourse: (courseTitle: string, slotIds: string[], paymentRef?: string, paymentAmount?: number) => Promise<void>;
+  onCancel: (courseId: string, courseTitle: string) => Promise<void>;
   busy: boolean;
 }) {
   const [courseFilter, setCourseFilter] = useState('');
   const [teacherFilter, setTeacherFilter] = useState('');
-  const [selectedSlotId, setSelectedSlotId] = useState('');
+  const [selectedCourseId, setSelectedCourseId] = useState('');
+  const [momoModal, setMomoModal] = useState<{
+    paymentId: string;
+    courseTitle: string;
+    slotIds: string[];
+    amount: number;
+    confirmUrl: string;
+    status: 'PENDING' | 'PAID';
+  } | null>(null);
+  const [creatingMomo, setCreatingMomo] = useState(false);
+
+  const activeUnfinishedSlot = [...mySlots, ...pendingSlots].find(s => s.status === 'BOOKED');
+
+  // Poll MoMo payment status when QR modal is open
+  useEffect(() => {
+    if (!momoModal || momoModal.status === 'PAID') return;
+    let cancelled = false;
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await apiRequest<{ status: string }>(`/public/momo/status/${momoModal.paymentId}`);
+        if (!cancelled && res.status === 'PAID') {
+          setMomoModal(prev => (prev ? { ...prev, status: 'PAID' } : null));
+        }
+      } catch {
+        // Ignore transient polling errors
+      }
+    }, 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [momoModal]);
+
+  // Auto-complete booking once MoMo payment is confirmed
+  useEffect(() => {
+    if (!momoModal || momoModal.status !== 'PAID') return;
+    const timeout = window.setTimeout(() => {
+      const target = momoModal;
+      setMomoModal(null);
+      setSelectedCourseId('');
+      void onBookCourse(target.courseTitle, target.slotIds, target.paymentId, target.amount);
+    }, 1100);
+    return () => window.clearTimeout(timeout);
+  }, [momoModal, onBookCourse]);
+
+  const handleOpenMomoPayment = async (courseTitle: string, slotIds: string[]) => {
+    const amount = getCourseFee(courseTitle);
+    setCreatingMomo(true);
+    try {
+      const created = await apiRequest<{
+        paymentId: string;
+        amount: number;
+        confirmUrl: string;
+      }>('/public/momo/create', {
+        method: 'POST',
+        body: JSON.stringify({ courseTitle, amount, studentName }),
+      });
+      setMomoModal({
+        paymentId: created.paymentId,
+        courseTitle,
+        slotIds,
+        amount: created.amount,
+        confirmUrl: created.confirmUrl,
+        status: 'PENDING',
+      });
+    } catch {
+      const fallbackId = `MOMO-${Date.now().toString().slice(-6)}`;
+      setMomoModal({
+        paymentId: fallbackId,
+        courseTitle,
+        slotIds,
+        amount,
+        confirmUrl: `${window.location.origin}/api/public/momo/confirm/${fallbackId}`,
+        status: 'PENDING',
+      });
+    } finally {
+      setCreatingMomo(false);
+    }
+  };
+
+  const handleSimulateMomoPaid = async () => {
+    if (!momoModal) return;
+    try {
+      await apiRequest(`/public/momo/confirm/${momoModal.paymentId}`, { method: 'POST' });
+    } catch {
+      // Allow local simulation even if backend restart is pending
+    }
+    setMomoModal(prev => (prev ? { ...prev, status: 'PAID' } : null));
+  };
 
   const courseOptions = Array.from(new Map(availableSlots.map(s => [s.courseId, s.courseTitle])).entries());
   const teacherOptions = Array.from(new Map(availableSlots.map(s => [s.teacherId, s.teacherName])).entries());
@@ -326,6 +820,23 @@ function Schedule({
       (!teacherFilter || s.teacherId === teacherFilter),
   );
 
+  const groupedCourses = Array.from(
+    filteredAvailable.reduce((map, slot) => {
+      const existing = map.get(slot.courseId);
+      if (existing) {
+        existing.slots.push(slot);
+      } else {
+        map.set(slot.courseId, {
+          courseId: slot.courseId,
+          courseTitle: slot.courseTitle,
+          teacherName: slot.teacherName,
+          slots: [slot],
+        });
+      }
+      return map;
+    }, new Map<string, { courseId: string; courseTitle: string; teacherName: string; slots: StudentScheduleSlot[] }>()),
+  ).map(([, group]) => group);
+
   return <div className="mx-auto max-w-[910px]">
     <div className="mb-5"><h2 className="text-[18px] font-bold text-[#1E293B]">Đăng ký lịch học cố định</h2><p className="mt-1 text-[12px] text-[#64748B]">Chọn khóa học, giáo viên và khung giờ còn trống từ Admin / Giáo viên.</p></div>
     <Card className="mb-5 overflow-hidden">
@@ -335,61 +846,301 @@ function Schedule({
         renderFooter={(s) => (
           s.status === 'BOOKED' ? (
             <div className="flex justify-end">
-              <button type="button" disabled={busy} onClick={() => onCancel(s.id)} className="rounded-md border border-red-200 bg-white px-2.5 py-1 text-[11px] font-medium text-red-600 hover:bg-red-50 disabled:opacity-50">
-                Hủy lịch
+              <button type="button" disabled={busy} onClick={() => onCancel(s.courseId, s.courseTitle)} className="rounded-md border border-red-200 bg-white px-2.5 py-1 text-[11px] font-medium text-red-600 hover:bg-red-50 disabled:opacity-50">
+                Hủy khóa học
               </button>
             </div>
           ) : null
         )}
       />
     </Card>
+    {pendingSlots.length > 0 && (
+      <Card className="mb-5 border-amber-200 bg-amber-50/70 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
+              <h3 className="text-[14px] font-bold text-amber-900">
+                Đang chờ Admin duyệt ({pendingSlots[0].courseTitle})
+              </h3>
+            </div>
+            <p className="mt-1 text-[12px] text-amber-800">
+              Lịch đã đăng ký: {pendingSlots.map(p => `${p.dayOfWeek} (${p.startTime} - ${p.endTime})`).join(' & ')}. Khi Admin duyệt xong, lịch sẽ hiển thị trên thời khóa biểu tuần của bạn.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onCancel(pendingSlots[0].courseId, pendingSlots[0].courseTitle)}
+            className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+          >
+            Hủy yêu cầu
+          </button>
+        </div>
+      </Card>
+    )}
     <Card className="p-6">
+      {activeUnfinishedSlot && (
+        <div className="mb-5 rounded-xl border border-blue-200 bg-[#EBF4FF] px-4 py-3 text-[12px] text-[#0F2742]">
+          <strong className="text-[#0B58A6]">Khóa học tiếp theo đang bị khóa:</strong> Bạn đang trong lộ trình khóa{' '}
+          <strong>&ldquo;{activeUnfinishedSlot.courseTitle}&rdquo;</strong>. Bạn cần học xong và đạt (Pass) khóa hiện tại trước khi đăng ký khóa học tiếp theo.
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-5 max-sm:grid-cols-1">
-        <label className="block"><span className="mb-2 block text-[12px] font-semibold text-[#334155]">Lọc theo khóa học</span><select value={courseFilter} onChange={e => { setCourseFilter(e.target.value); setSelectedSlotId(''); }} className="h-11 w-full rounded-lg border border-[#D7E0EA] bg-white px-3.5 text-[13px] text-[#334155] outline-none focus:border-[#0B58A6]"><option value="">Tất cả khóa học</option>{courseOptions.map(([id, title]) => <option key={id} value={id}>{title}</option>)}</select></label>
-        <label className="block"><span className="mb-2 block text-[12px] font-semibold text-[#334155]">Lọc theo giáo viên</span><select value={teacherFilter} onChange={e => { setTeacherFilter(e.target.value); setSelectedSlotId(''); }} className="h-11 w-full rounded-lg border border-[#D7E0EA] bg-white px-3.5 text-[13px] text-[#334155] outline-none focus:border-[#0B58A6]"><option value="">Tất cả giáo viên</option>{teacherOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
+        <label className="block"><span className="mb-2 block text-[12px] font-semibold text-[#334155]">Lọc theo khóa học</span><select value={courseFilter} onChange={e => { setCourseFilter(e.target.value); setSelectedCourseId(''); }} className="h-11 w-full rounded-lg border border-[#D7E0EA] bg-white px-3.5 text-[13px] text-[#334155] outline-none focus:border-[#0B58A6]"><option value="">Tất cả khóa học</option>{courseOptions.map(([id, title]) => <option key={id} value={id}>{title}</option>)}</select></label>
+        <label className="block"><span className="mb-2 block text-[12px] font-semibold text-[#334155]">Lọc theo giáo viên</span><select value={teacherFilter} onChange={e => { setTeacherFilter(e.target.value); setSelectedCourseId(''); }} className="h-11 w-full rounded-lg border border-[#D7E0EA] bg-white px-3.5 text-[13px] text-[#334155] outline-none focus:border-[#0B58A6]"><option value="">Tất cả giáo viên</option>{teacherOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
       </div>
       <div className="my-6 h-px bg-[#EDF1F5]" />
       <div>
-        <div className="mb-2 text-[12px] font-semibold text-[#334155]">Khung giờ cố định còn trống ({filteredAvailable.length})</div>
-        <p className="mb-4 text-[11px] text-[#94A3B8]">Chọn 1 khung giờ bên dưới rồi bấm xác nhận để đồng bộ lịch với Giáo viên và Admin.</p>
-        {filteredAvailable.length === 0 ? (
+        <div className="mb-2 text-[12px] font-semibold text-[#334155]">
+          Khóa học &amp; lịch học cố định ({groupedCourses.length} khóa)
+        </div>
+        <p className="mb-4 text-[11px] text-[#94A3B8]">Chọn 1 khóa học bên dưới để đăng ký trọn bộ lịch học cố định hàng tuần của khóa đó (gồm tất cả các buổi trong tuần như bên Admin).</p>
+        {groupedCourses.length === 0 ? (
           <div className="flex min-h-24 items-center justify-center rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-5 text-[13px] text-[#64748B]">
-            Hiện chưa có khung giờ trống nào phù hợp.
+            Hiện chưa có khóa học nào còn lịch trống phù hợp.
           </div>
         ) : (
-          <div className="space-y-3">
-            {filteredAvailable.map(slot => (
-              <label key={slot.id} className={`flex min-h-16 cursor-pointer items-center gap-4 rounded-xl border px-5 py-3 transition ${selectedSlotId === slot.id ? 'border-[#0B58A6] bg-[#EBF4FF]/50' : 'border-[#E2E8F0] bg-[#F8FAFC] hover:border-[#0B58A6]/50'}`}>
-                <input type="radio" name="time" checked={selectedSlotId === slot.id} onChange={() => setSelectedSlotId(slot.id)} className="h-4 w-4 accent-[#0B58A6]" />
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#0B58A6] shadow-sm"><Icon name="clock" size={18} /></span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-semibold text-[#1E293B]">{slot.courseTitle}</p>
-                  <p className="mt-0.5 text-[12px] text-[#64748B]">GV: {slot.teacherName} · {slot.dayOfWeek} ({slot.startTime} - {slot.endTime})</p>
-                </div>
-                <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-medium text-sky-700">Còn trống</span>
-              </label>
-            ))}
+          <div className="space-y-4">
+            {groupedCourses.map(group => {
+              const selected = selectedCourseId === group.courseId;
+              return (
+                <label
+                  key={group.courseId}
+                  className={`block cursor-pointer rounded-xl border p-4 transition ${
+                    selected
+                      ? 'border-[#0B58A6] bg-[#EBF4FF]/60 shadow-sm'
+                      : 'border-[#E2E8F0] bg-[#F8FAFC] hover:border-[#0B58A6]/50'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="radio"
+                        name="course-schedule"
+                        disabled={Boolean(activeUnfinishedSlot)}
+                        checked={selected}
+                        onChange={() => setSelectedCourseId(group.courseId)}
+                        className="h-4 w-4 accent-[#0B58A6] disabled:cursor-not-allowed"
+                      />
+                      <div>
+                        <p className="text-[14px] font-bold text-[#1E293B]">{group.courseTitle}</p>
+                        <p className="mt-0.5 text-[12px] text-[#64748B]">GV: {group.teacherName}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                        {formatVnd(getCourseFee(group.courseTitle))}
+                      </span>
+                      <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700">
+                        {group.slots.length} buổi / tuần
+                      </span>
+                    </div>
+                  </div>
+                  <div className="mt-3 grid grid-cols-1 gap-2.5 pl-7 sm:grid-cols-2">
+                    {group.slots.map(slot => (
+                      <div
+                        key={slot.id}
+                        className={`flex items-center gap-2.5 rounded-lg border px-3.5 py-2 ${
+                          selected
+                            ? 'border-[#0B58A6]/40 bg-white'
+                            : 'border-[#E2E8F0] bg-white'
+                        }`}
+                      >
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#F1F5F9] text-[#0B58A6]">
+                          <Icon name="clock" size={14} />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[12px] font-semibold text-[#1E293B]">{slot.dayOfWeek}</p>
+                          <p className="text-[11px] text-[#64748B]">{slot.startTime} - {slot.endTime}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </label>
+              );
+            })}
           </div>
         )}
       </div>
       <div className="mt-6 flex justify-end">
         <button
           type="button"
-          disabled={!selectedSlotId || busy}
-          onClick={() => selectedSlotId && onBook(selectedSlotId).then(() => setSelectedSlotId(''))}
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#0B58A6] px-6 text-[13px] font-semibold text-white transition-colors hover:bg-[#084a8d] disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={!selectedCourseId || busy || creatingMomo || Boolean(activeUnfinishedSlot)}
+          onClick={() => {
+            const target = groupedCourses.find(g => g.courseId === selectedCourseId);
+            if (!target) return;
+            void handleOpenMomoPayment(target.courseTitle, target.slots.map(s => s.id));
+          }}
+          className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#A50064] px-6 text-[13px] font-semibold text-white transition-colors hover:bg-[#8A0053] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {busy ? 'Đang xử lý...' : 'Xác nhận đăng ký lịch học'} <Icon name="arrow" size={16} />
+          {creatingMomo || busy ? 'Đang xử lý...' : 'Thanh toán MoMo & Đăng ký khóa học'} <Icon name="arrow" size={16} />
         </button>
       </div>
     </Card>
+
+    {/* MoMo QR Payment Modal */}
+    {momoModal && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2742]/65 p-4 backdrop-blur-sm">
+        <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div className="flex items-center justify-between bg-[#A50064] px-6 py-4 text-white">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-pink-200">
+                Cổng thanh toán ví MoMo
+              </p>
+              <h3 className="mt-0.5 text-base font-bold">Quét mã QR để thanh toán</h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMomoModal(null)}
+              className="rounded-lg bg-white/15 px-2.5 py-1 text-xs font-semibold hover:bg-white/25"
+            >
+              Đóng
+            </button>
+          </div>
+
+          <div className="p-6 text-center">
+            {momoModal.status === 'PAID' ? (
+              <div className="py-8">
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-2xl font-bold text-emerald-700">
+                  ✓
+                </div>
+                <h4 className="mt-4 text-lg font-bold text-emerald-700">
+                  Thanh toán MoMo thành công!
+                </h4>
+                <p className="mt-1.5 text-xs text-[#64748B]">
+                  Đang gửi yêu cầu đăng ký khóa học sang Admin để duyệt...
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="rounded-xl border border-pink-100 bg-pink-50/60 p-3.5 text-left text-xs">
+                  <p className="font-semibold text-[#1E293B]">{momoModal.courseTitle}</p>
+                  <div className="mt-1.5 flex items-center justify-between">
+                    <span className="text-[#64748B]">Mã giao dịch: <strong>{momoModal.paymentId}</strong></span>
+                    <span className="text-base font-bold text-[#A50064]">{formatVnd(momoModal.amount)}</span>
+                  </div>
+                </div>
+
+                <div className="my-5 flex flex-col items-center">
+                  <div className="rounded-2xl border-2 border-[#A50064]/30 bg-white p-3 shadow-sm">
+                    <img
+                      src={`https://api.qrserver.com/v1/create-qr-code/?size=210x210&data=${encodeURIComponent(momoModal.confirmUrl)}`}
+                      alt="Mã QR thanh toán MoMo"
+                      className="h-[210px] w-[210px]"
+                    />
+                  </div>
+                  <p className="mt-3 text-xs text-[#475569]">
+                    Dùng camera điện thoại hoặc ứng dụng quét mã QR trên để xác nhận thanh toán.
+                  </p>
+                  <p className="mt-1 text-[11px] text-[#94A3B8]">
+                    Đang chờ xác nhận tự động từ điện thoại...
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleSimulateMomoPaid}
+                  className="w-full rounded-xl bg-[#A50064] py-2.5 text-xs font-bold text-white transition hover:bg-[#8A0053]"
+                >
+                  Xác nhận đã thanh toán (Giả lập quét mã)
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    )}
   </div>;
 }
 
-function Courses({ setPage }: { setPage: (page: Page) => void }) {
+function buildExpandedCourseLessons(course: StudentCourseItem): StudentLessonItem[] {
+  const base = [...course.lessons];
+  const templates = [
+    { unit: 'Unit 1: Foundation & Fluency', title: 'Lesson 1: Reading & Vocabulary Basics', topic: 'Core Vocabulary & Pronunciation' },
+    { unit: 'Unit 1: Foundation & Fluency', title: 'Lesson 2: Listening & Speaking Starter', topic: 'Everyday Speaking Reflex' },
+    { unit: 'Unit 2: Daily Communication', title: 'Lesson 3: Speaking Part 1 Fluency', topic: 'Personal Topics & Follow-up' },
+    { unit: 'Unit 2: Daily Communication', title: 'Lesson 4: Reading Skimming & Scanning', topic: 'Keywords & Paraphrasing' },
+    { unit: 'Unit 3: Grammar & Sentence Structure', title: 'Lesson 5: Complex Sentences in Context', topic: 'Relative Clauses & Linking' },
+    { unit: 'Unit 3: Grammar & Sentence Structure', title: 'Lesson 6: Writing Task 1 Overview', topic: 'Describing Trends & Data' },
+    { unit: 'Unit 4: Academic Skills', title: 'Lesson 7: Listening Note Completion', topic: 'Predicting Answers & Distractors' },
+    { unit: 'Unit 4: Academic Skills', title: 'Lesson 8: Speaking Part 2 Cue Card', topic: '2-Minute Story Structure' },
+    { unit: 'Unit 5: Critical Thinking', title: 'Lesson 9: Reading True / False / Not Given', topic: 'Fact Verification Strategy' },
+    { unit: 'Unit 5: Critical Thinking', title: 'Lesson 10: Writing Task 2 PEEL Body', topic: 'Argumentation & Examples' },
+    { unit: 'Unit 6: Review & Practice Test', title: 'Lesson 11: Speaking Part 3 Discussion', topic: 'Academic Opinion & Hedging' },
+    { unit: 'Unit 6: Review & Practice Test', title: 'Lesson 12: Final Mock Test & Review', topic: '4-Skill Assessment' },
+  ];
+
+  for (let i = base.length; i < templates.length; i++) {
+    const tpl = templates[i];
+    const slides: EduSlide[] = [
+      {
+        id: `${course.id}-gen-s1-${i}`,
+        layout: 'TITLE_COVER',
+        title: `${tpl.title}`,
+        subtitle: `${course.title} · ${tpl.topic}`,
+        points: [`Giáo viên: ${course.teacherName}`, `Chủ đề: ${tpl.unit}`],
+      },
+      {
+        id: `${course.id}-gen-s2-${i}`,
+        layout: 'BULLET_POINTS',
+        title: `Trọng tâm kiến thức: ${tpl.topic}`,
+        subtitle: tpl.unit,
+        points: [
+          `Nắm vững từ vựng & cấu trúc câu chủ chốt của ${tpl.title}.`,
+          `Thực hành tương tác 1:1 trực tiếp với GV ${course.teacherName}.`,
+          'Hoàn thành bài tập củng cố sau buổi học để ghi nhận tiến độ.',
+        ],
+      },
+    ];
+    const exercises: EduExercise[] = [
+      {
+        id: `${course.id}-gen-ex-${i}`,
+        phase: 'POST_CLASS',
+        title: `Bài tập: ${tpl.title}`,
+        questions: [
+          {
+            id: `${course.id}-q1-${i}`,
+            prompt: `Trọng tâm chính của "${tpl.title}" là gì?`,
+            options: [
+              tpl.topic,
+              'Chỉ học thuộc lòng danh sách từ rời rạc',
+              'Bỏ qua phần thực hành nói 1:1',
+              'Không cần ôn tập sau buổi học',
+            ],
+            correctIndex: 0,
+          },
+          {
+            id: `${course.id}-q2-${i}`,
+            prompt: 'Sau mỗi buổi học tại EduConnect, học viên nên làm gì để giữ tiến độ?',
+            options: [
+              'Chờ đến cuối khóa mới xem lại',
+              'Ôn slide và hoàn thành bài tập thực hành ngay sau buổi học',
+              'Bỏ qua nhận xét của giáo viên',
+              'Không cần làm bài tập về nhà',
+            ],
+            correctIndex: 1,
+          },
+        ],
+      },
+    ];
+    base.push({
+      id: `${course.id}-gen-lesson-${i + 1}`,
+      unitTitle: tpl.unit,
+      title: tpl.title,
+      orderIndex: i + 1,
+      slidesJson: JSON.stringify(slides),
+      exercisesJson: JSON.stringify(exercises),
+    });
+  }
+  return base;
+}
+
+function Courses({ mySlots, setPage }: { mySlots: StudentScheduleSlot[]; setPage: (page: Page) => void }) {
   const [courses, setCourses] = useState<StudentCourseItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'completed'>('all');
   const [selectedCourse, setSelectedCourse] = useState<StudentCourseItem | null>(null);
 
   useEffect(() => {
@@ -399,274 +1150,528 @@ function Courses({ setPage }: { setPage: (page: Page) => void }) {
       .finally(() => setLoading(false));
   }, []);
 
-  const filtered = courses.filter(c =>
-    c.title.toLowerCase().includes(search.toLowerCase()) ||
-    c.teacherName.toLowerCase().includes(search.toLowerCase()) ||
-    (c.levelName && c.levelName.toLowerCase().includes(search.toLowerCase()))
-  );
+  const approvedCourseIds = new Set(mySlots.map(s => s.courseId));
+  const mergedCourses: StudentCourseItem[] = [...courses];
+  mySlots.forEach(slot => {
+    if (!mergedCourses.some(c => c.id === slot.courseId)) {
+      mergedCourses.push({
+        id: slot.courseId,
+        title: slot.courseTitle,
+        teacherId: slot.teacherId,
+        teacherName: slot.teacherName,
+        lessonCount: 12,
+        slotCount: mySlots.filter(s => s.courseId === slot.courseId).length,
+        totalSessions: 36,
+        enrolled: true,
+        mySlotCount: mySlots.filter(s => s.courseId === slot.courseId).length,
+        lessons: [],
+      });
+    }
+  });
+  const enrolledCourses = mergedCourses.filter(c => c.enrolled || approvedCourseIds.has(c.id));
+
+  const getCourseProgress = (course: StudentCourseItem) => {
+    const courseSlots = mySlots.filter(s => s.courseId === course.id);
+    const stats = computeSessionStats(courseSlots, [course], new Date());
+    const total = stats.total || course.totalSessions || 36;
+    const isCompleted =
+      courseSlots.length > 0 &&
+      courseSlots.every(s => s.status === 'COMPLETED') ||
+      stats.completed >= total;
+    const pct = total > 0 ? Math.min(100, (stats.completed / total) * 100) : 0;
+    return { stats, total, isCompleted, pct };
+  };
+
+  const filtered = enrolledCourses.filter(c => {
+    const matchesSearch =
+      c.title.toLowerCase().includes(search.toLowerCase()) ||
+      c.teacherName.toLowerCase().includes(search.toLowerCase()) ||
+      (c.levelName && c.levelName.toLowerCase().includes(search.toLowerCase()));
+    if (!matchesSearch) return false;
+    const { isCompleted } = getCourseProgress(c);
+    if (statusFilter === 'completed') return isCompleted;
+    if (statusFilter === 'active') return !isCompleted;
+    return true;
+  });
+
+  if (selectedCourse) {
+    return (
+      <div>
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-[18px] font-bold text-[#1E293B]">{selectedCourse.title}</h2>
+            <p className="mt-0.5 text-[12px] text-[#64748B]">
+              Giáo viên phụ trách: {selectedCourse.teacherName} · {selectedCourse.totalSessions || 36} buổi
+            </p>
+          </div>
+          <Button variant="outline" onClick={() => setSelectedCourse(null)}>
+            ← Quay lại danh sách
+          </Button>
+        </div>
+        <CourseDetail
+          course={selectedCourse}
+          courseSlots={mySlots.filter(s => s.courseId === selectedCourse.id)}
+        />
+      </div>
+    );
+  }
 
   return <div>
-    <div className="mb-5 flex items-center justify-between">
-      <div>
-        <h2 className="text-[18px] font-bold text-[#1E293B]">
-          {selectedCourse ? selectedCourse.title : 'Khóa học của tôi'}
-        </h2>
-        <p className="mt-1 text-[12px] text-[#64748B]">
-          {selectedCourse
-            ? (selectedCourse.description || `Giáo viên phụ trách: ${selectedCourse.teacherName} · Level: ${selectedCourse.levelName || 'EduConnect'}`)
-            : 'Toàn bộ khóa học được đồng bộ theo chương trình chuẩn từ EduConnect.'}
-        </p>
-      </div>
-      {selectedCourse && <Button variant="outline" onClick={() => setSelectedCourse(null)}>← Quay lại danh sách</Button>}
+    <div className="mb-5">
+      <h2 className="text-[20px] font-bold text-[#1E293B]">Khóa học của tôi</h2>
     </div>
-    {selectedCourse ? (
-      <CourseDetail course={selectedCourse} setPage={setPage} />
-    ) : (
-      <CourseList
-        courses={filtered}
-        loading={loading}
-        search={search}
-        onSearchChange={setSearch}
-        onSelectCourse={setSelectedCourse}
-      />
-    )}
-  </div>;
-}
 
-function CourseList({
-  courses,
-  loading,
-  search,
-  onSearchChange,
-  onSelectCourse,
-}: {
-  courses: StudentCourseItem[];
-  loading: boolean;
-  search: string;
-  onSearchChange: (v: string) => void;
-  onSelectCourse: (c: StudentCourseItem) => void;
-}) {
-  return <>
-    <div className="mb-4 flex gap-3">
-      <label className="relative block flex-1">
-        <Icon name="search" size={18} className="absolute left-3.5 top-3 text-[#94A3B8]" />
-        <input
-          value={search}
-          onChange={e => onSearchChange(e.target.value)}
-          placeholder="Tìm kiếm khóa học theo tên, giáo viên, level..."
-          className="h-11 w-full rounded-xl border border-[#D7E0EA] bg-white pl-10 pr-4 text-[13px] outline-none placeholder:text-[#94A3B8] focus:border-[#0B58A6]"
-        />
-      </label>
-    </div>
-    {loading ? (
-      <Card className="p-8 text-center text-[13px] text-[#64748B]">Đang tải danh sách khóa học...</Card>
-    ) : courses.length === 0 ? (
-      <Card className="p-8 text-center text-[13px] text-[#64748B]">Không tìm thấy khóa học nào phù hợp.</Card>
-    ) : (
-      <div className="space-y-4">
-        {courses.map(course => (
-          <Card key={course.id} className="overflow-hidden transition hover:border-[#0B58A6]/40 hover:shadow-sm">
-            <div className="grid grid-cols-[200px_1fr] max-sm:grid-cols-1">
-              <div className="flex min-h-[190px] items-center justify-center overflow-hidden bg-gradient-to-br from-[#EAF3FC] to-[#F5F9FD]">
-                {course.thumbnailUrl ? (
-                  <img
-                    src={course.thumbnailUrl}
-                    alt={course.title}
-                    className="h-full min-h-[190px] w-full object-cover"
-                  />
-                ) : (
-                  <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white text-[#0B58A6] shadow-sm">
-                    <Icon name="book" size={28} />
-                  </div>
-                )}
-              </div>
-              <div className="flex flex-col p-6">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      {course.levelName && (
-                        <span className="rounded-full bg-[#EBF4FF] px-2.5 py-0.5 text-[11px] font-bold text-[#0B58A6]">
-                          {course.levelName}
-                        </span>
-                      )}
-                      <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
-                        Đang hoạt động
-                      </span>
-                    </div>
-                    <h3 className="mt-2.5 text-[17px] font-bold text-[#1E293B]">{course.title}</h3>
-                    <p className="mt-1 text-[12px] text-[#64748B]">
-                      Giáo viên: <strong className="font-semibold text-[#1E293B]">{course.teacherName}</strong>
-                    </p>
-                    <p className="mt-1.5 text-[12px] text-[#64748B] line-clamp-2">
-                      {course.description || 'Chương trình đào tạo tiếng Anh chuẩn EduConnect.'}
-                    </p>
-                  </div>
-                </div>
-                <div className="mt-auto pt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#F1F5F9]">
-                  <div className="flex items-center gap-3 text-[12px] text-[#64748B]">
-                    <span className="inline-flex items-center gap-1 font-medium text-[#475569]">
-                      <Icon name="file" size={13} className="text-[#0B58A6]" />{course.lessonCount} bài học
-                    </span>
-                    <span className="inline-flex items-center gap-1 font-medium text-[#475569]">
-                      <Icon name="clock" size={13} className="text-[#0B58A6]" />{course.slotCount} khung giờ
-                    </span>
-                  </div>
-                  <Button onClick={() => onSelectCourse(course)}>
-                    Xem bài giảng &amp; bài tập <Icon name="arrow" size={15} />
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </Card>
-        ))}
+    <Card className="mb-6 p-4">
+      <div className="grid grid-cols-[1fr_220px] gap-4 max-md:grid-cols-1">
+        <div>
+          <span className="mb-1.5 block text-[11px] font-semibold text-[#64748B]">Tìm kiếm</span>
+          <label className="relative block">
+            <Icon name="search" size={16} className="absolute left-3.5 top-3 text-[#94A3B8]" />
+            <input
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Tìm kiếm khóa học..."
+              className="h-10 w-full rounded-lg border border-[#D7E0EA] bg-white pl-10 pr-4 text-[13px] outline-none placeholder:text-[#94A3B8] focus:border-[#0B58A6]"
+            />
+          </label>
+        </div>
+        <div>
+          <span className="mb-1.5 block text-[11px] font-semibold text-[#64748B]">Trạng thái khóa học</span>
+          <select
+            value={statusFilter}
+            onChange={e => setStatusFilter(e.target.value as 'all' | 'active' | 'completed')}
+            className="h-10 w-full rounded-lg border border-[#D7E0EA] bg-white px-3 text-[13px] text-[#334155] outline-none focus:border-[#0B58A6]"
+          >
+            <option value="all">Tất cả khóa học</option>
+            <option value="active">Đang diễn ra</option>
+            <option value="completed">Đã hoàn thành</option>
+          </select>
+        </div>
       </div>
-    )}
-  </>;
-}
-
-function CourseDetail({ course, setPage }: { course: StudentCourseItem; setPage: (page: Page) => void }) {
-  const tabs = ['Bài học & Slide', 'Bài tập thực hành'];
-  const [tab, setTab] = useState('Bài học & Slide');
-  const [slideModal, setSlideModal] = useState<{ title: string; slides: EduSlide[] } | null>(null);
-  const [exerciseModal, setExerciseModal] = useState<{ lessonId: string; title: string; exercises: EduExercise[] } | null>(null);
-
-  // Group lessons by unit
-  const unitMap = new Map<string, StudentLessonItem[]>();
-  course.lessons.forEach(l => {
-    const list = unitMap.get(l.unitTitle) || [];
-    list.push(l);
-    unitMap.set(l.unitTitle, list);
-  });
-  const units = Array.from(unitMap.entries());
-
-  return <div className="space-y-5">
-    <Card className="flex h-13 items-end gap-2 rounded-xl px-4">
-      {tabs.map(t => (
-        <button
-          key={t}
-          onClick={() => setTab(t)}
-          className={`h-12 border-b-2 px-4 text-[13px] font-semibold transition ${tab === t ? 'border-[#0B58A6] text-[#0B58A6]' : 'border-transparent text-[#64748B]'
-            }`}
-        >
-          {t}
-        </button>
-      ))}
     </Card>
 
-    {tab === 'Bài học & Slide' ? (
-      <div className="space-y-4">
-        {units.length === 0 ? (
-          <Card className="p-10 text-center text-sm text-[#64748B]">
-            Khóa học này chưa có bài học.
-          </Card>
-        ) : (
-          units.map(([unitName, unitLessons]) => (
-            <Card key={unitName} className="overflow-hidden">
-              <div className="flex h-14 items-center justify-between border-b border-[#EDF1F5] bg-[#F8FAFC] px-5">
-                <div className="flex items-center gap-2">
-                  <Icon name="book" size={17} className="text-[#0B58A6]" />
-                  <span className="text-[14px] font-bold text-[#1E293B]">{unitName}</span>
-                </div>
-                <span className="text-[12px] font-medium text-[#64748B]">{unitLessons.length} bài học</span>
-              </div>
-              <div className="divide-y divide-[#F1F5F9] p-4">
-                {unitLessons.map(lesson => {
-                  const slides = safeParseJson<EduSlide[]>(lesson.slidesJson, []);
-                  const exercises = safeParseJson<EduExercise[]>(lesson.exercisesJson, []);
-                  return (
-                    <div key={lesson.id} className="flex flex-wrap items-center justify-between gap-4 py-3.5 first:pt-1 last:pb-1">
-                      <div className="flex items-center gap-3">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EBF4FF] text-[#0B58A6]">
-                          <Icon name="play" size={17} />
-                        </span>
-                        <div>
-                          <h4 className="text-[13px] font-bold text-[#1E293B]">{lesson.title}</h4>
-                          <p className="mt-0.5 text-[11px] text-[#64748B]">
-                            {slides.length} trang slide · {exercises.length} bộ bài tập
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {slides.length > 0 && (
-                          <Button
-                            variant="outline"
-                            onClick={() => setSlideModal({ title: lesson.title, slides })}
-                            className="h-9 text-[11px]"
-                          >
-                            <Icon name="book" size={14} />Xem Slide ({slides.length})
-                          </Button>
-                        )}
-                        {exercises.length > 0 && (
-                          <Button
-                            onClick={() => setExerciseModal({ lessonId: lesson.id, title: lesson.title, exercises })}
-                            className="h-9 text-[11px]"
-                          >
-                            <Icon name="file" size={14} />Làm bài tập ({exercises.length})
-                          </Button>
-                        )}
-                        <Button
-                          variant="outline"
-                          onClick={() => setPage('schedule')}
-                          className="h-9 text-[11px]"
-                        >
-                          <Icon name="calendar" size={14} />Đặt lịch học
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </Card>
-          ))
-        )}
-      </div>
+    {loading ? (
+      <Card className="p-8 text-center text-[13px] text-[#64748B]">Đang tải khóa học của bạn...</Card>
+    ) : filtered.length === 0 ? (
+      <Card className="p-10 text-center">
+        <p className="text-[14px] font-semibold text-[#1E293B]">
+          {enrolledCourses.length === 0
+            ? 'Bạn chưa có khóa học nào đã được Admin duyệt.'
+            : 'Không tìm thấy khóa học phù hợp.'}
+        </p>
+        <p className="mt-1.5 text-[12px] text-[#64748B]">
+          Hãy vào mục Chọn lịch học để đăng ký khóa học cố định và chờ Admin duyệt.
+        </p>
+        <div className="mt-4 flex justify-center">
+          <Button onClick={() => setPage('schedule')}>
+            <Icon name="calendar" size={15} />Chọn lịch học ngay
+          </Button>
+        </div>
+      </Card>
     ) : (
-      <div className="space-y-4">
-        {course.lessons.map(lesson => {
-          const exercises = safeParseJson<EduExercise[]>(lesson.exercisesJson, []);
-          if (exercises.length === 0) return null;
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+        {filtered.map(course => {
+          const { total, isCompleted, pct } = getCourseProgress(course);
           return (
-            <Card key={lesson.id} className="p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <span className="text-[11px] font-semibold text-[#0B58A6]">{lesson.unitTitle}</span>
-                  <h4 className="mt-1 text-[14px] font-bold text-[#1E293B]">{lesson.title}</h4>
-                  <p className="mt-0.5 text-[11px] text-[#64748B]">
-                    {exercises.reduce((acc, ex) => acc + (Array.isArray(ex.questions) ? ex.questions.length : 0), 0)} câu hỏi trắc nghiệm
-                  </p>
+            <Card key={course.id} className="overflow-hidden transition hover:shadow-md">
+              <div className="relative flex h-32 items-center overflow-hidden bg-[#267B75] p-5 text-white">
+                <img src="/images/courses/ielts-course.png" alt="" className="absolute inset-0 h-full w-full object-cover" />
+                <div className="absolute inset-0 bg-[#0F2742]/25" />
+                <h3 className="relative line-clamp-2 text-[20px] font-bold leading-snug drop-shadow-sm">
+                  {course.title} ({total} buổi)
+                </h3>
+              </div>
+              <div className="p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="truncate text-[14px] font-bold text-[#1E293B]">{course.title}</p>
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      isCompleted
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : 'bg-[#EBF4FF] text-[#0B58A6]'
+                    }`}
+                  >
+                    {isCompleted ? 'Đã hoàn thành' : 'Đang diễn ra'}
+                  </span>
                 </div>
-                <Button onClick={() => setExerciseModal({ lessonId: lesson.id, title: lesson.title, exercises })}>
-                  <Icon name="file" size={15} />Làm bài tập
-                </Button>
+
+                <div className="mt-4">
+                  <div className="mb-1.5 flex items-center justify-between text-[12px]">
+                    <span className="text-[#64748B]">Tiến độ bài học</span>
+                    <span className="font-bold text-[#0B58A6]">{pct.toFixed(2)}%</span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+                    <div
+                      className="h-full rounded-full bg-[#0B58A6] transition-all"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedCourse(course)}
+                  className="mt-5 flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#0B58A6] text-[13px] font-semibold text-white transition hover:bg-[#084681]"
+                >
+                  Xem chi tiết khoá học
+                </button>
               </div>
             </Card>
           );
         })}
       </div>
     )}
+  </div>;
+}
 
-    {slideModal && (
-      <EduConnectSlideViewer
-        courseOrLevelName={course.title}
-        lessonTitle={slideModal.title}
-        slides={slideModal.slides}
-        onClose={() => setSlideModal(null)}
-      />
-    )}
+function CourseDetail({
+  course,
+  courseSlots,
+}: {
+  course: StudentCourseItem;
+  courseSlots: StudentScheduleSlot[];
+}) {
+  const tabs = ['Bài học', 'Bài tập', 'Báo cáo học tập'] as const;
+  const [tab, setTab] = useState<(typeof tabs)[number]>('Bài học');
+  const [lessonStatusFilter, setLessonStatusFilter] = useState<'all' | 'done' | 'todo'>('all');
+  const [slideModal, setSlideModal] = useState<{ title: string; slides: EduSlide[] } | null>(null);
+  const [exerciseModal, setExerciseModal] = useState<{
+    lessonId: string;
+    title: string;
+    exercises: EduExercise[];
+  } | null>(null);
+  const [videoModal, setVideoModal] = useState<{ lessonTitle: string } | null>(null);
+  const storageKey = `educonnect_ex_results_${course.id}`;
+  const [exerciseResults, setExerciseResults] = useState<Record<string, ExerciseSubmitResult>>(() => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      return raw ? (JSON.parse(raw) as Record<string, ExerciseSubmitResult>) : {};
+    } catch {
+      return {};
+    }
+  });
 
-    {exerciseModal && (
-      <EduConnectExerciseViewer
-        courseOrLevelName={course.title}
-        lessonTitle={exerciseModal.title}
-        exercises={exerciseModal.exercises}
-        onClose={() => setExerciseModal(null)}
-        onSubmitAnswers={async (answers, file) => {
-          const uploaded = file ? await uploadFile(file) : undefined;
-          await apiRequest(`/student/lessons/${exerciseModal.lessonId}/submissions`, {
-            method: 'POST', body: JSON.stringify({ answersJson: JSON.stringify(answers), fileUrl: uploaded?.storagePath }),
-          });
-        }}
-      />
+  const handleExerciseSubmit = (lessonId: string, result: ExerciseSubmitResult) => {
+    setExerciseResults(prev => {
+      const next = { ...prev, [lessonId]: result };
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const allLessons = expandCourseLessons(course, course.lessons);
+  const stats = computeSessionStats(courseSlots, [course], new Date());
+  const totalSessions = stats.total || course.totalSessions || 36;
+  const completedLessonsCount =
+    stats.completed >= totalSessions
+      ? allLessons.length
+      : Math.min(allLessons.length, Math.max(stats.completed, 0));
+
+  // Group lessons by unit
+  const unitMap = new Map<string, { lesson: StudentLessonItem; isDone: boolean }[]>();
+  allLessons.forEach((l, idx) => {
+    const isDone = idx < completedLessonsCount;
+    if (lessonStatusFilter === 'done' && !isDone) return;
+    if (lessonStatusFilter === 'todo' && isDone) return;
+    const list = unitMap.get(l.unitTitle) || [];
+    list.push({ lesson: l, isDone });
+    unitMap.set(l.unitTitle, list);
+  });
+  const units = Array.from(unitMap.entries());
+
+  const completedExercisesTotal = allLessons.filter(l => Boolean(exerciseResults[l.id])).length;
+  const submittedScores = allLessons
+    .map(l => exerciseResults[l.id]?.score)
+    .filter((s): s is number => typeof s === 'number');
+  const averageScore =
+    submittedScores.length > 0
+      ? (submittedScores.reduce((sum, s) => sum + s, 0) / submittedScores.length).toFixed(1)
+      : '--';
+  const sessionPct = totalSessions > 0 ? Math.min(100, Math.round((stats.completed / totalSessions) * 100)) : 0;
+  const lessonPct = allLessons.length > 0 ? Math.min(100, (completedLessonsCount / allLessons.length) * 100) : 0;
+  const exercisePct = allLessons.length > 0 ? Math.min(100, (completedExercisesTotal / allLessons.length) * 100) : 0;
+
+  // Dedicated full view for Slide
+  if (slideModal) {
+    return (
+      <div className="space-y-4">
+        <EduConnectSlideViewer
+          courseOrLevelName={course.title}
+          lessonTitle={slideModal.title}
+          slides={slideModal.slides}
+          onClose={() => setSlideModal(null)}
+        />
+      </div>
+    );
+  }
+
+  // Dedicated full view for Exercise
+  if (exerciseModal) {
+    return (
+      <div className="space-y-4">
+        <EduConnectExerciseViewer
+          courseOrLevelName={course.title}
+          lessonTitle={exerciseModal.title}
+          exercises={exerciseModal.exercises}
+          initialResult={exerciseResults[exerciseModal.lessonId] ?? null}
+          onSubmit={(res) => handleExerciseSubmit(exerciseModal.lessonId, res)}
+          onSubmitAnswers={async (answers, file) => {
+            const uploaded = file ? await uploadFile(file) : null;
+            const submitted = await apiRequest<{ score: number | null }>(`/student/lessons/${exerciseModal.lessonId}/submissions`, {
+              method: 'POST',
+              body: JSON.stringify({ answersJson: JSON.stringify(answers), fileUrl: uploaded?.storagePath ?? null }),
+            });
+            if (typeof submitted.score !== 'number') return;
+            const totalCount = exerciseModal.exercises.reduce((total, exercise) => total + exercise.questions.length, 0);
+            return {
+              score: submitted.score,
+              correctCount: Math.round((submitted.score / 10) * totalCount),
+              totalCount,
+            };
+          }}
+          onClose={() => setExerciseModal(null)}
+        />
+      </div>
+    );
+  }
+
+  return <div className="space-y-5">
+    {/* Top Blue Course Banner */}
+    <div className="rounded-2xl bg-gradient-to-r from-[#2B7DE9] via-[#1C6DD0] to-[#0B58A6] px-7 py-6 text-white shadow-sm">
+      <span className="inline-block rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold">
+        {course.levelName || 'EduConnect 1:1'} · {totalSessions} buổi
+      </span>
+      <h3 className="mt-2 text-[22px] font-bold">{course.title}</h3>
+      <p className="mt-1 text-[12px] text-blue-100">
+        Giáo viên: {course.teacherName} · {allLessons.length} bài học &amp; bài tập thực hành
+      </p>
+    </div>
+
+    <div className="grid grid-cols-[minmax(0,1.65fr)_310px] gap-5 max-xl:grid-cols-1">
+      {/* Left: Nội dung khóa học */}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-[18px] font-bold text-[#0B58A6]">Nội dung khóa học</h3>
+          <select
+            value={lessonStatusFilter}
+            onChange={e => setLessonStatusFilter(e.target.value as 'all' | 'done' | 'todo')}
+            className="h-9 rounded-lg border border-[#D7E0EA] bg-white px-3 text-[12px] text-[#334155] outline-none focus:border-[#0B58A6]"
+          >
+            <option value="all">Trạng thái bài học</option>
+            <option value="done">Đã hoàn thành</option>
+            <option value="todo">Chưa học</option>
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#E2E8F0] pb-2">
+          {tabs.map(t => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTab(t)}
+              className={`rounded-lg px-4 py-2 text-[13px] font-semibold transition ${
+                tab === t
+                  ? 'bg-[#0B58A6] text-white'
+                  : 'text-[#475569] hover:bg-slate-100'
+              }`}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'Bài học' && (
+          <div className="space-y-4">
+            {units.map(([unitName, unitItems]) => (
+              <Card key={unitName} className="overflow-hidden">
+                <div className="flex h-12 items-center justify-between border-b border-[#EDF1F5] bg-[#F8FAFC] px-5">
+                  <div className="flex items-center gap-2">
+                    <Icon name="book" size={16} className="text-[#0B58A6]" />
+                    <span className="text-[14px] font-bold text-[#0B58A6]">{unitName}</span>
+                  </div>
+                  <span className="text-[12px] font-medium text-[#64748B]">{unitItems.length} bài</span>
+                </div>
+                <div className="divide-y divide-[#F1F5F9] p-4">
+                  {unitItems.map(({ lesson, isDone }) => {
+                    const slides = safeParseJson<EduSlide[]>(lesson.slidesJson, []);
+                    return (
+                      <div key={lesson.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-1">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h4 className="text-[13px] font-bold text-[#1E293B]">{lesson.title}</h4>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                isDone
+                                  ? 'bg-[#EBF4FF] text-[#0B58A6]'
+                                  : 'bg-slate-100 text-[#64748B]'
+                              }`}
+                            >
+                              {isDone ? 'Đã học' : 'Chưa học'}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-[11px] text-[#64748B]">
+                            Lớp 1:1 · {slides.length} trang slide · {isDone ? 'Đã hoàn thành' : 'Theo lịch sắp tới'}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {isDone && (
+                            <button
+                              type="button"
+                              onClick={() => setVideoModal({ lessonTitle: lesson.title })}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0B58A6] px-3 text-[11px] font-semibold text-white transition hover:bg-[#084681]"
+                            >
+                              <Icon name="video" size={13} />Xem Video
+                            </button>
+                          )}
+                          {slides.length > 0 && (
+                            <Button
+                              variant="outline"
+                              onClick={() => setSlideModal({ title: lesson.title, slides })}
+                              className="h-8 px-3 text-[11px]"
+                            >
+                              <Icon name="book" size={13} />Slide
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Card>
+            ))}
+          </div>
+        )}
+
+        {tab === 'Bài tập' && (
+          <div className="space-y-3">
+            {allLessons.map((lesson) => {
+              const exercises = safeParseJson<EduExercise[]>(lesson.exercisesJson, []);
+              if (exercises.length === 0) return null;
+              const result = exerciseResults[lesson.id];
+              const isExDone = Boolean(result);
+              if (lessonStatusFilter === 'done' && !isExDone) return null;
+              if (lessonStatusFilter === 'todo' && isExDone) return null;
+              return (
+                <Card key={lesson.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h4 className="text-[13px] font-bold text-[#1E293B]">{lesson.title}</h4>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                        isExDone ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                      }`}
+                    >
+                      {isExDone ? `Đã làm · ${result.score} điểm` : 'Chưa làm'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setExerciseModal({ lessonId: lesson.id, title: lesson.title, exercises })}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0B58A6] px-3.5 text-[12px] font-semibold text-white transition hover:bg-[#084681]"
+                    title="Làm bài tập"
+                  >
+                    <Icon name="file" size={14} />{isExDone ? 'Xem lại / Làm lại' : 'Làm bài'}
+                  </button>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+
+        {tab === 'Báo cáo học tập' && (
+          <Card className="p-5">
+            <h4 className="text-[14px] font-bold text-[#1E293B]">Tổng hợp kết quả học tập</h4>
+            <p className="mt-1 text-[12px] text-[#64748B]">
+              Khóa học {course.title} · Giáo viên: {course.teacherName}
+            </p>
+            <div className="mt-4 grid grid-cols-3 gap-3 max-sm:grid-cols-1">
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                <p className="text-[11px] text-[#64748B]">Chuyên cần</p>
+                <p className="mt-1 text-[20px] font-bold text-[#0B58A6]">{stats.completed}/{totalSessions} buổi</p>
+              </div>
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                <p className="text-[11px] text-[#64748B]">Bài học đã qua</p>
+                <p className="mt-1 text-[20px] font-bold text-[#0F2742]">{completedLessonsCount}/{allLessons.length}</p>
+              </div>
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                <p className="text-[11px] text-[#64748B]">Bài tập hoàn thành</p>
+                <p className="mt-1 text-[20px] font-bold text-emerald-700">{completedExercisesTotal}/{allLessons.length}</p>
+              </div>
+            </div>
+          </Card>
+        )}
+      </div>
+
+      {/* Right Sidebar: Điểm bài tập & Tiến độ chung */}
+      <div className="space-y-4">
+        <Card className="p-5">
+          <div className="flex items-center gap-2 text-[14px] font-bold text-[#1E293B]">
+            <span className="text-[#0B58A6]">&#9734;</span> Điểm bài tập
+          </div>
+          <div className="my-5 flex flex-col items-center justify-center">
+            <div className="flex h-24 w-24 flex-col items-center justify-center rounded-2xl bg-[#0B58A6] text-white shadow-md">
+              <span className="text-[24px] font-bold leading-none">
+                {averageScore}
+              </span>
+              <span className="mt-1 text-[11px] text-blue-100">Điểm</span>
+            </div>
+          </div>
+        </Card>
+
+        <Card className="p-5">
+          <div className="mb-4 flex items-center gap-2 text-[14px] font-bold text-[#1E293B]">
+            <Icon name="clock" size={16} className="text-[#0B58A6]" /> Tiến độ chung
+          </div>
+          <div className="space-y-4 text-[12px]">
+            <div>
+              <div className="mb-1 flex justify-between font-medium">
+                <span className="text-[#334155]">{stats.completed}/{totalSessions} Buổi học đã hoàn thành</span>
+                <span className="font-bold text-[#0B58A6]">{sessionPct}%</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+                <div className="h-full rounded-full bg-[#0B58A6]" style={{ width: `${sessionPct}%` }} />
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1 flex justify-between font-medium">
+                <span className="text-[#334155]">{completedLessonsCount}/{allLessons.length} Bài học đã hoàn thành</span>
+                <span className="font-bold text-[#0B58A6]">{lessonPct.toFixed(0)}%</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+                <div className="h-full rounded-full bg-[#0B58A6]" style={{ width: `${lessonPct}%` }} />
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1 flex justify-between font-medium">
+                <span className="text-[#334155]">{completedExercisesTotal}/{allLessons.length} Bài tập đã hoàn thành</span>
+                <span className="font-bold text-[#0B58A6]">{exercisePct.toFixed(0)}%</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+                <div className="h-full rounded-full bg-[#0B58A6]" style={{ width: `${exercisePct}%` }} />
+              </div>
+            </div>
+          </div>
+        </Card>
+      </div>
+    </div>
+
+    {/* Replay Lesson Video Modal */}
+    {videoModal && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2742]/75 p-4 backdrop-blur-sm">
+        <div className="w-full max-w-5xl">
+          <EduConnectDemoVideoPlayer
+            courseTitle={`${course.title} · ${videoModal.lessonTitle}`}
+            levelName={course.levelName}
+            teacherName={course.teacherName}
+            onClose={() => setVideoModal(null)}
+          />
+        </div>
+      </div>
     )}
   </div>;
 }
@@ -831,9 +1836,12 @@ function StudentRecords() {
 
 export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
   const { user } = useAuth();
-  const { page, navigate: navigatePage, goBack, reset: resetPage, canGoBack } = usePageNavigation<Page>('dashboard');
+  const { page, navigate: setPage, goBack, reset: resetPage, canGoBack } = usePageNavigation<Page>('dashboard');
+  const navigatePage = setPage;
   const [availableSlots, setAvailableSlots] = useState<StudentScheduleSlot[]>([]);
   const [mySlots, setMySlots] = useState<StudentScheduleSlot[]>([]);
+  const [myCourses, setMyCourses] = useState<StudentCourseItem[]>([]);
+  const [activeRoomSlot, setActiveRoomSlot] = useState<StudentScheduleSlot | null>(null);
   const [sessions, setSessions] = useState<ClassroomSession[]>([]);
   const [activeRoomSession, setActiveRoomSession] = useState<ClassroomSession | null>(null);
   const [inCall, setInCall] = useState(false);
@@ -843,15 +1851,17 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
 
   const loadSchedules = async () => {
     try {
-      const [avail, mine, classSessions, history] = await Promise.all([
+      const [avail, mine, coursesData, sessionData, history] = await Promise.all([
         apiRequest<StudentScheduleSlot[]>('/student/schedules/available'),
         apiRequest<StudentScheduleSlot[]>('/student/schedules/mine'),
+        apiRequest<StudentCourseItem[]>('/student/courses'),
         apiRequest<ClassroomSession[]>('/student/sessions'),
         apiRequest<CallHistoryEntry[]>('/classroom/call-history'),
       ]);
       setAvailableSlots(avail);
       setMySlots(mine);
-      setSessions(classSessions);
+      setMyCourses(coursesData);
+      setSessions(sessionData);
       setCallHistory(history);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Không tải được thời khóa biểu.');
@@ -862,46 +1872,74 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
     loadSchedules();
   }, []);
 
-  const handleBookSlot = async (slotId: string) => {
+  const handleBookCourse = async (
+    courseTitle: string,
+    slotIds: string[],
+    paymentRef?: string,
+    paymentAmount?: number,
+  ) => {
+    if (slotIds.length === 0) return;
     setBusy(true);
     setNotice('');
     try {
-      const booked = await apiRequest<StudentScheduleSlot>(`/student/schedules/${slotId}/book`, { method: 'POST' });
-      setAvailableSlots(prev => prev.filter(s => s.id !== booked.id));
-      setMySlots(prev => [booked, ...prev]);
-      setSessions(await apiRequest<ClassroomSession[]>('/student/sessions'));
-      setNotice(`Đã đặt lịch học "${booked.courseTitle}" (${booked.dayOfWeek}, ${booked.startTime} - ${booked.endTime}) thành công!`);
+      const bookedSlots: StudentScheduleSlot[] = [];
+      for (const slotId of slotIds) {
+        const booked = await apiRequest<StudentScheduleSlot>(`/student/schedules/${slotId}/book`, {
+          method: 'POST',
+          body: JSON.stringify({ paymentRef, paymentAmount }),
+        });
+        bookedSlots.push(booked);
+      }
+      const bookedIds = new Set(bookedSlots.map(b => b.id));
+      setAvailableSlots(prev => prev.filter(s => !bookedIds.has(s.id)));
+      setMySlots(prev => [...bookedSlots, ...prev]);
+      const daysSummary = bookedSlots.map(b => `${b.dayOfWeek} (${b.startTime} - ${b.endTime})`).join(' & ');
+      setNotice(`Đã thanh toán MoMo & gửi yêu cầu đăng ký khóa "${courseTitle}" (${daysSummary})! Vui lòng chờ Admin duyệt.`);
     } catch (err) {
+      await loadSchedules();
       setNotice(err instanceof Error ? err.message : 'Không đặt được lịch học.');
     } finally {
       setBusy(false);
     }
   };
 
-  const handleCancelBooking = async (slotId: string) => {
+  const handleCancelBooking = async (courseId: string, courseTitle: string) => {
+    const courseBookedSlots = mySlots.filter(s => s.courseId === courseId && s.status === 'BOOKED');
+    if (courseBookedSlots.length === 0) return;
     setBusy(true);
     setNotice('');
     try {
-      const released = await apiRequest<StudentScheduleSlot>(`/student/schedules/${slotId}/cancel`, { method: 'PATCH' });
-      setMySlots(prev => prev.filter(s => s.id !== released.id));
-      setAvailableSlots(prev => [released, ...prev]);
-      setSessions(await apiRequest<ClassroomSession[]>('/student/sessions'));
-      setNotice(`Đã hủy lịch "${released.courseTitle}" (${released.dayOfWeek}).`);
+      const releasedList: StudentScheduleSlot[] = [];
+      for (const slot of courseBookedSlots) {
+        const released = await apiRequest<StudentScheduleSlot>(`/student/schedules/${slot.id}/cancel`, { method: 'PATCH' });
+        releasedList.push(released);
+      }
+      const releasedIds = new Set(releasedList.map(r => r.id));
+      setMySlots(prev => prev.filter(s => !releasedIds.has(s.id)));
+      setAvailableSlots(prev => [...releasedList, ...prev]);
+      setNotice(`Đã hủy trọn bộ lịch học khóa "${courseTitle}" (${releasedList.length} buổi).`);
     } catch (err) {
+      await loadSchedules();
       setNotice(err instanceof Error ? err.message : 'Không hủy được lịch học.');
     } finally {
       setBusy(false);
     }
   };
 
+  const approvedMySlots = mySlots.filter(s => s.status !== 'BOOKED' || s.approvalStatus !== 'PENDING');
+  const pendingMySlots = mySlots.filter(s => s.status === 'BOOKED' && s.approvalStatus === 'PENDING');
   const currentRoomSession = activeRoomSession ?? sessions.filter(isUpcomingClassroomSession).sort(compareClassSessions)[0] ?? null;
-  const currentRoomSlot = currentRoomSession
-    ? mySlots.find(s => s.id === currentRoomSession.slotId) ?? null
-    : null;
+  const currentRoomSlot = approvedMySlots.find(s => s.id === currentRoomSession?.slotId)
+    ?? activeRoomSlot
+    ?? approvedMySlots.find(s => s.status === 'BOOKED')
+    ?? null;
 
   const enterClassroom = (slot: StudentScheduleSlot) => {
-    const session = sessions.filter(s => s.slotId === slot.id && isUpcomingClassroomSession(s)).sort(compareClassSessions)[0];
-    setActiveRoomSession(session ?? null);
+    const session = sessions
+      .filter(s => s.slotId === slot.id && isUpcomingClassroomSession(s))
+      .sort(compareClassSessions)[0] ?? null;
+    setActiveRoomSlot(slot);
+    setActiveRoomSession(session);
     setInCall(Boolean(session && isWithinClassroomWindow(session)));
     if (!session) setNotice('Lịch này chưa có buổi học cụ thể trong thời hạn khóa học. Vui lòng liên hệ giáo viên hoặc quản trị viên.');
     else if (!isWithinClassroomWindow(session)) setNotice(`Phòng học mở trước giờ bắt đầu 15 phút. Buổi học: ${describeClassSession(session)}.`);
@@ -921,14 +1959,16 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
         )}
         {page === 'dashboard' && (
           <Dashboard
-            setPage={navigatePage}
+            studentName={user?.fullName || 'Học viên'}
+            setPage={setPage}
             onEnterClassroom={enterClassroom}
-            mySlots={mySlots}
-            availableCount={availableSlots.length}
+            mySlots={approvedMySlots}
+            enrolledCourses={myCourses.filter(c => c.enrolled)}
+            onSendLeaveRequest={(msg) => setNotice(msg)}
           />
         )}
-        {page === 'schedule' && <Schedule availableSlots={availableSlots} mySlots={mySlots} onBook={handleBookSlot} onCancel={handleCancelBooking} busy={busy} />}
-        {page === 'courses' && <Courses setPage={navigatePage} />}
+        {page === 'schedule' && <Schedule studentName={user?.fullName || 'Học viên'} availableSlots={availableSlots} mySlots={approvedMySlots} pendingSlots={pendingMySlots} onBookCourse={handleBookCourse} onCancel={handleCancelBooking} busy={busy} />}
+        {page === 'courses' && <Courses mySlots={approvedMySlots} setPage={setPage} />}
         {page === 'classroom' && (
           inCall && currentRoomSession ? (
             <LiveClassroom
@@ -940,7 +1980,10 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
               onLeave={(summary: CallEndSummary) => {
                 void summary;
                 setInCall(false);
-                apiRequest<CallHistoryEntry[]>('/classroom/call-history').then(setCallHistory).catch(() => undefined);
+                Promise.all([
+                  apiRequest<CallHistoryEntry[]>('/classroom/call-history'),
+                  apiRequest<ClassroomSession[]>('/student/sessions'),
+                ]).then(([history, sessionData]) => { setCallHistory(history); setSessions(sessionData); }).catch(() => undefined);
                 setNotice('Đã kết thúc buổi học. Lịch sử và bản ghi được đồng bộ theo buổi học.');
               }}
             />

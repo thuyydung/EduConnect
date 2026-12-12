@@ -16,5 +16,8 @@ public record AdminScheduleSlotResponse(
     String startTime,
     String endTime,
     String note,
-    ScheduleStatus status
+    ScheduleStatus status,
+    String approvalStatus,
+    String paymentRef,
+    Long paymentAmount
 ) {}

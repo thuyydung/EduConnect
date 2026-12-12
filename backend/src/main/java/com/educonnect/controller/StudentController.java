@@ -15,6 +15,7 @@ import com.educonnect.repository.AttendanceRepository;
 import com.educonnect.repository.SubmissionRepository;
 import com.educonnect.repository.SupportMessageRepository;
 import com.educonnect.repository.ClassSessionRepository;
+import com.educonnect.repository.CourseRepository;
 import com.educonnect.repository.EnrollmentRepository;
 import com.educonnect.repository.NotificationRepository;
 import com.educonnect.repository.LessonRepository;
@@ -50,6 +51,7 @@ public class StudentController {
     private final UserRepository userRepository;
     private final LessonRepository lessonRepository;
     private final EnrollmentRepository enrollmentRepository;
+    private final CourseRepository courseRepository;
     private final ScheduleService scheduleService;
     private final AttendanceRepository attendanceRepository;
     private final NotificationRepository notificationRepository;
@@ -72,6 +74,7 @@ public class StudentController {
         UserRepository userRepository,
         LessonRepository lessonRepository,
         EnrollmentRepository enrollmentRepository,
+        CourseRepository courseRepository,
         ScheduleService scheduleService,
         AttendanceRepository attendanceRepository,
         NotificationRepository notificationRepository,
@@ -85,6 +88,7 @@ public class StudentController {
         this.userRepository = userRepository;
         this.lessonRepository = lessonRepository;
         this.enrollmentRepository = enrollmentRepository;
+        this.courseRepository = courseRepository;
         this.scheduleService = scheduleService;
         this.attendanceRepository = attendanceRepository;
         this.notificationRepository = notificationRepository;
@@ -98,15 +102,21 @@ public class StudentController {
     @GetMapping("/courses")
     @Transactional(readOnly = true)
     public List<StudentCourseResponse> listCourses(@AuthenticationPrincipal JwtClaims claims) {
-        List<Course> courses = enrollmentRepository.findActiveCoursesByStudentId(claims.userId());
+        List<Course> courses = courseRepository.findAll();
         List<UUID> courseIds = courses.stream().map(Course::getId).toList();
         if (courseIds.isEmpty()) return List.of();
         Map<UUID, List<Lesson>> lessonsByCourse = lessonRepository.findByCourseIdInOrderByCourseIdAscOrderIndexAsc(courseIds).stream().collect(java.util.stream.Collectors.groupingBy(l -> l.getCourse().getId()));
         Map<UUID, Long> slotCounts = scheduleSlotRepository.countByCourseIds(courseIds).stream().collect(java.util.stream.Collectors.toMap(com.educonnect.repository.CourseCountView::getCourseId, com.educonnect.repository.CourseCountView::getCount));
+        Map<UUID, Long> mySlotCountByCourse = scheduleSlotRepository.findByStudentIdOrderByCreatedAtDesc(claims.userId())
+            .stream()
+            .filter(s -> (s.getStatus() == ScheduleStatus.BOOKED && !"PENDING".equals(s.getApprovalStatus()))
+                || s.getStatus() == ScheduleStatus.COMPLETED)
+            .collect(java.util.stream.Collectors.groupingBy(s -> s.getCourse().getId(), java.util.stream.Collectors.counting()));
         return courses.stream()
             .map(c -> {
                 List<Lesson> lessons = lessonsByCourse.getOrDefault(c.getId(), List.of());
                 long slotCount = slotCounts.getOrDefault(c.getId(), 0L);
+                int myCount = mySlotCountByCourse.getOrDefault(c.getId(), 0L).intValue();
                 return new StudentCourseResponse(
                     c.getId(),
                     c.getTitle(),
@@ -118,6 +128,11 @@ public class StudentController {
                     c.getTeacher().getFullName(),
                     lessons.size(),
                     (int) slotCount,
+                    c.getTotalSessions(),
+                    c.getStartDate() != null ? c.getStartDate().toString() : null,
+                    c.getEndDate() != null ? c.getEndDate().toString() : null,
+                    myCount > 0,
+                    myCount,
                     lessons.stream().map(l -> new StudentCourseResponse.StudentLessonItem(
                         l.getId(),
                         l.getUnitTitle(),
@@ -134,7 +149,7 @@ public class StudentController {
     @GetMapping("/schedules/available")
     @Transactional(readOnly = true)
     public List<ScheduleSlotDto> listAvailableSchedules(@AuthenticationPrincipal JwtClaims claims) {
-        return scheduleSlotRepository.findAvailableForEnrolledStudent(claims.userId(), ScheduleStatus.AVAILABLE).stream()
+        return scheduleSlotRepository.findByStatusOrderByCreatedAtDesc(ScheduleStatus.AVAILABLE).stream()
             .map(ScheduleSlotDto::from)
             .toList();
     }
@@ -151,7 +166,8 @@ public class StudentController {
     @Transactional
     public ResponseEntity<?> bookScheduleSlot(
         @AuthenticationPrincipal JwtClaims claims,
-        @PathVariable UUID id
+        @PathVariable UUID id,
+        @RequestBody(required = false) Map<String, Object> body
     ) {
         User student = userRepository.findById(claims.userId()).orElse(null);
         if (student == null || !student.isActive()) return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", "Tài khoản không hoạt động."));
@@ -163,9 +179,6 @@ public class StudentController {
         if (slot.getStatus() != ScheduleStatus.AVAILABLE) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(Map.of("message", "Khung giờ này đã được đặt hoặc không còn khả dụng."));
-        }
-        if (!enrollmentRepository.existsByStudentIdAndCourseIdAndStatus(claims.userId(), slot.getCourse().getId(), "ACTIVE")) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", "Bạn chưa được ghi danh vào khóa học này."));
         }
         Course course = slot.getCourse();
         if (course.getStartDate() == null || course.getEndDate() == null || course.getEndDate().isBefore(course.getStartDate())) {
@@ -189,10 +202,33 @@ public class StudentController {
                 return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", "Lịch học bị trùng giờ với một lịch đã đặt."));
             }
         }
+        List<ScheduleSlot> myCurrentSlots = scheduleSlotRepository.findByStudentIdOrderByCreatedAtDesc(claims.userId());
+        boolean hasUnfinishedOtherCourse = myCurrentSlots.stream()
+            .anyMatch(s -> s.getStatus() == ScheduleStatus.BOOKED
+                && !s.getCourse().getId().equals(slot.getCourse().getId()));
+        if (hasUnfinishedOtherCourse) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("message", "Bạn cần hoàn thành và đạt (Pass) khóa học hiện tại trước khi đăng ký khóa học tiếp theo."));
+        }
+
         slot.setStudent(student);
         slot.setStatus(ScheduleStatus.BOOKED);
+        slot.setApprovalStatus("PENDING");
+        if (body != null) {
+            Object refObj = body.get("paymentRef");
+            if (refObj != null && !refObj.toString().isBlank()) {
+                slot.setPaymentRef(refObj.toString().trim());
+            }
+            Object amtObj = body.get("paymentAmount");
+            if (amtObj instanceof Number num) {
+                slot.setPaymentAmount(num.longValue());
+            } else if (amtObj != null) {
+                try {
+                    slot.setPaymentAmount(Long.parseLong(amtObj.toString().trim()));
+                } catch (NumberFormatException ignored) {}
+            }
+        }
         ScheduleSlot saved = scheduleSlotRepository.saveAndFlush(slot);
-        scheduleService.recordBooking(saved, student, false);
         return ResponseEntity.ok(ScheduleSlotDto.from(saved));
     }
 
@@ -217,6 +253,9 @@ public class StudentController {
         scheduleService.recordCancellation(slot, student);
         slot.setStudent(null);
         slot.setStatus(ScheduleStatus.AVAILABLE);
+        slot.setApprovalStatus(null);
+        slot.setPaymentRef(null);
+        slot.setPaymentAmount(null);
         ScheduleSlot saved = scheduleSlotRepository.save(slot);
         return ResponseEntity.ok(ScheduleSlotDto.from(saved));
     }
