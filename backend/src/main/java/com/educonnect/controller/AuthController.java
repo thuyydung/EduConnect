@@ -137,6 +137,7 @@ public class AuthController {
 
     private boolean safeAvatarUrl(String value, UUID userId) {
         if (value.matches(java.util.regex.Pattern.quote(userId.toString()) + "/[0-9a-fA-F-]{36}\\.(jpg|png|webp)")) return true;
+        if (value.length() <= 500_000 && value.matches("^data:image/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$")) return true;
         try {
             java.net.URI uri = java.net.URI.create(value);
             return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getUserInfo() == null;
