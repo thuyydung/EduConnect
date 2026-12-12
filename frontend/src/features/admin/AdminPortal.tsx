@@ -173,7 +173,6 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
   const [selectedApprovalKey, setSelectedApprovalKey] = useState<string | null>(null)
   const [attendanceTab, setAttendanceTab] = useState<'first' | 'active' | 'leave'>('active')
   const [attendanceSearch, setAttendanceSearch] = useState('')
-  const [techErrorIds, setTechErrorIds] = useState<string[]>([])
   const [otherIssueIds, setOtherIssueIds] = useState<string[]>([])
   const [role, setRole] = useState<RoleLabel>('Học viên')
   const [modal, setModal] = useState(false)
@@ -808,8 +807,6 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                           <th className="px-4 py-3 font-semibold">Giáo viên</th>
                           <th className="px-4 py-3 font-semibold">Môn học</th>
                           <th className="px-3 py-3 text-center font-semibold">Sĩ số</th>
-                          <th className="px-3 py-3 text-center font-semibold">Classin</th>
-                          <th className="px-3 py-3 text-center font-semibold">Lỗi KT</th>
                           <th className="px-3 py-3 text-center font-semibold">Nghỉ ĐX</th>
                           <th className="px-3 py-3 text-center font-semibold">Khác</th>
                           <th className="px-4 py-3 text-center font-semibold">Hành động</th>
@@ -818,7 +815,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                       <tbody>
                         {rows.length === 0 ? (
                           <tr>
-                            <td colSpan={11} className="px-6 py-10 text-center text-sm text-[#64748B]">
+                            <td colSpan={9} className="px-6 py-10 text-center text-sm text-[#64748B]">
                               Chưa có dữ liệu điểm danh học viên nào.
                             </td>
                           </tr>
@@ -827,7 +824,6 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                             const student = users.find(u => u.id === s.studentId)
                             const sid = (s.studentId || '').slice(0, 6).toUpperCase()
                             const code = formatClassCode(s.courseId, s.classCode)
-                            const techChecked = techErrorIds.includes(s.id)
                             const otherChecked = otherIssueIds.includes(s.id)
                             return (
                               <tr key={s.id} className="border-b border-[#E2E8F0] hover:bg-slate-50/80">
@@ -844,24 +840,6 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                                 <td className="px-4 py-3 font-medium text-[#1E293B]">{s.teacherName}</td>
                                 <td className="px-4 py-3">{s.courseTitle}</td>
                                 <td className="px-3 py-3 text-center font-semibold">1/1</td>
-                                <td className="px-3 py-3 text-center">
-                                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-emerald-100 font-bold text-emerald-700" title="Đã kết nối lớp 1:1">
-                                    ✓
-                                  </span>
-                                </td>
-                                <td className="px-3 py-3 text-center">
-                                  <input
-                                    type="checkbox"
-                                    aria-label={`Lỗi kỹ thuật ${s.studentName}`}
-                                    checked={techChecked}
-                                    onChange={() =>
-                                      setTechErrorIds(prev =>
-                                        prev.includes(s.id) ? prev.filter(id => id !== s.id) : [...prev, s.id],
-                                      )
-                                    }
-                                    className="h-4 w-4 accent-[#0B58A6]"
-                                  />
-                                </td>
                                 <td className="px-3 py-3 text-center">
                                   <div className="flex flex-col items-center">
                                     <input
