@@ -407,6 +407,7 @@ function computeSessionStats(
   mySlots: StudentScheduleSlot[],
   enrolledCourses: StudentCourseItem[],
   now: Date,
+  classSessions: ClassroomSession[] = [],
 ) {
   const bookedSlots = mySlots.filter(s => s.status === 'BOOKED');
   const completedSlots = mySlots.filter(s => s.status === 'COMPLETED');
@@ -451,6 +452,12 @@ function computeSessionStats(
     }
   }
 
+  const actualAttendedCount = classSessions.filter(
+    s =>
+      (!activeCourse || s.courseId === activeCourse.id) &&
+      (s.status === 'COMPLETED' || Boolean(s.callEndedAt) || Boolean(s.callStartedAt)),
+  ).length;
+  completed = Math.min(total, Math.max(completed, actualAttendedCount));
   const scheduled = Math.max(0, total - completed);
   return { total, completed, scheduled, unscheduled: 0 };
 }
@@ -462,6 +469,7 @@ function Dashboard({
   onEnterSession,
   mySlots,
   upcomingSessions = [],
+  allSessions = [],
   enrolledCourses,
   onSendLeaveRequest,
 }: {
@@ -471,6 +479,7 @@ function Dashboard({
   onEnterSession: (session: ClassroomSession) => void;
   mySlots: StudentScheduleSlot[];
   upcomingSessions?: ClassroomSession[];
+  allSessions?: ClassroomSession[];
   enrolledCourses: StudentCourseItem[];
   onSendLeaveRequest: (slotIds: string[], reason: string, summary: string) => void;
 }) {
@@ -512,7 +521,7 @@ function Dashboard({
     : nextClass
       ? `${nextClass.startTime.slice(0, 5)} – ${nextClass.endTime.slice(0, 5)}`
       : 'Chưa có khung giờ';
-  const sessionStats = computeSessionStats(mySlots, enrolledCourses, now);
+  const sessionStats = computeSessionStats(mySlots, enrolledCourses, now, allSessions);
 
   // Exercises from enrolled courses only
   const enrolledExercises = enrolledCourses.flatMap(course =>
@@ -772,13 +781,37 @@ function Dashboard({
             </div>
           ) : (
             <div className="space-y-2">
-              {daySlots.map(s => (
-                <div key={s.id} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
-                  <p className="text-[12px] font-bold text-[#267B75]">{s.startTime} - {s.endTime}</p>
-                  <p className="mt-0.5 text-[13px] font-semibold text-[#1E293B]">{s.courseTitle}</p>
-                  <p className="text-[11px] text-[#64748B]">GV: {s.teacherName}</p>
-                </div>
-              ))}
+              {daySlots.map(s => {
+                const yyyy = selectedDateObj.getFullYear();
+                const mm = String(selectedDateObj.getMonth() + 1).padStart(2, '0');
+                const dd = String(selectedDateObj.getDate()).padStart(2, '0');
+                const selectedIso = `${yyyy}-${mm}-${dd}`;
+                const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                const [eh, em] = s.endTime.split(':').map(Number);
+                const endMin = (eh || 0) * 60 + (em || 0);
+                const nowMin = now.getHours() * 60 + now.getMinutes();
+                const matchedSess = allSessions.find(sess => sess.slotId === s.id && sess.sessionDate === selectedIso);
+                const isDoneDay =
+                  s.status === 'COMPLETED' ||
+                  Boolean(matchedSess?.callEndedAt || matchedSess?.callStartedAt || matchedSess?.status === 'COMPLETED') ||
+                  selectedDateObj < todayMidnight ||
+                  (selectedDateObj.getTime() === todayMidnight.getTime() && nowMin >= endMin);
+
+                return (
+                  <div key={s.id} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[12px] font-bold text-[#267B75]">{s.startTime} - {s.endTime}</p>
+                      {isDoneDay && (
+                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                          Đã học
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-[13px] font-semibold text-[#1E293B]">{s.courseTitle}</p>
+                    <p className="text-[11px] text-[#64748B]">GV: {s.teacherName}</p>
+                  </div>
+                );
+              })}
             </div>
           )}
           <div className="mt-4">
@@ -3475,6 +3508,7 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
             }}
             mySlots={approvedMySlots}
             upcomingSessions={upcomingRoomSessions}
+            allSessions={sessions}
             enrolledCourses={myCourses.filter(c => c.enrolled)}
             onSendLeaveRequest={handleSendLeaveRequest}
           />
