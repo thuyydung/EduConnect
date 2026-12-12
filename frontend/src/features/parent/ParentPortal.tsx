@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { EduConnectLogo } from '../../components/common/EduConnectLogo';
 import { BackButton } from '../../components/common/BackButton';
+import { SupportChatbot } from '../../components/common/SupportChatbot';
 import { apiRequest } from '../../services/apiClient';
 import { usePageNavigation } from '../../hooks/usePageNavigation';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
@@ -188,5 +189,13 @@ export default function ParentPortal({ onLogout }: { onLogout?: () => void }) {
     </div>
     <dialog ref={detail} aria-labelledby="detail-title" className="fixed inset-0 m-auto w-[calc(100%-32px)] max-w-lg rounded-2xl border border-slate-200 bg-white p-6 text-slate-800 shadow-xl backdrop:bg-slate-900/30"><div className="mb-6 flex items-center justify-between"><h2 id="detail-title" className="text-lg font-semibold">Chi tiết bài tập</h2><button autoFocus aria-label="Đóng chi tiết" onClick={() => detail.current?.close()} className={button}><Icon name="close" /></button></div><p className="mb-5 text-sm text-slate-500">Biểu mẫu trống · Chưa chọn bài tập</p><div className="space-y-4">{[['Buổi học', '[Tên buổi học]'], ['Bài tập', '[Tên bài tập]'], ['Điểm số', '--'], ['Nhận xét của giáo viên', '--']].map(([label, value]) => <label key={label} className="flex flex-col gap-2 text-sm font-medium">{label}<input readOnly className={`${control} bg-slate-50`} value={value} /></label>)}</div></dialog>
     <dialog ref={logout} aria-labelledby="logout-title" className="fixed inset-0 m-auto w-[calc(100%-32px)] max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl backdrop:bg-slate-900/30"><h2 id="logout-title" className="text-lg font-semibold">Rời giao diện phụ huynh?</h2><p className="my-4 text-sm leading-6 text-slate-600">Bản xem trước chưa kết nối hệ thống đăng nhập. Cài đặt cục bộ của bạn vẫn được giữ lại.</p><div className="flex justify-end gap-3"><button autoFocus onClick={() => logout.current?.close()} className={`${button} border border-slate-200`}>Hủy</button><button onClick={() => { logout.current?.close(); if (onLogout) onLogout(); else setSignedOut(true); }} className={`${button} bg-red-600 text-white`}>Đăng xuất</button></div></dialog>
+    <SupportChatbot
+      variant="PARENT"
+      onNavigate={(target) => {
+        if (target === 'overview') navigatePage(0);
+        else if (target === 'submissions') navigatePage(1);
+        else if (target === 'settings') navigatePage(2);
+      }}
+    />
   </div>;
 }

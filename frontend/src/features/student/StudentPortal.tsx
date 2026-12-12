@@ -349,16 +349,31 @@ function Header({
 }
 
 function normalizeDayKey(day: string): string {
+  const key = day.trim().toLowerCase();
   const map: Record<string, string> = {
-    'Thứ 2': 'Thứ Hai',
-    'Thứ 3': 'Thứ Ba',
-    'Thứ 4': 'Thứ Tư',
-    'Thứ 5': 'Thứ Năm',
-    'Thứ 6': 'Thứ Sáu',
-    'Thứ 7': 'Thứ Bảy',
-    'Chủ Nhật': 'Chủ nhật',
+    'thứ 2': 'Thứ Hai',
+    'thứ hai': 'Thứ Hai',
+    monday: 'Thứ Hai',
+    'thứ 3': 'Thứ Ba',
+    'thứ ba': 'Thứ Ba',
+    tuesday: 'Thứ Ba',
+    'thứ 4': 'Thứ Tư',
+    'thứ tư': 'Thứ Tư',
+    wednesday: 'Thứ Tư',
+    'thứ 5': 'Thứ Năm',
+    'thứ năm': 'Thứ Năm',
+    thursday: 'Thứ Năm',
+    'thứ 6': 'Thứ Sáu',
+    'thứ sáu': 'Thứ Sáu',
+    friday: 'Thứ Sáu',
+    'thứ 7': 'Thứ Bảy',
+    'thứ bảy': 'Thứ Bảy',
+    saturday: 'Thứ Bảy',
+    'chủ nhật': 'Chủ nhật',
+    cn: 'Chủ nhật',
+    sunday: 'Chủ nhật',
   };
-  return map[day] || day;
+  return map[key] || day;
 }
 
 function formatDateVi(d: Date): string {
@@ -443,14 +458,18 @@ function Dashboard({
   studentName,
   setPage,
   onEnterClassroom,
+  onEnterSession,
   mySlots,
+  upcomingSessions = [],
   enrolledCourses,
   onSendLeaveRequest,
 }: {
   studentName: string;
   setPage: (page: Page) => void;
   onEnterClassroom: (slot: StudentScheduleSlot) => void;
+  onEnterSession: (session: ClassroomSession) => void;
   mySlots: StudentScheduleSlot[];
+  upcomingSessions?: ClassroomSession[];
   enrolledCourses: StudentCourseItem[];
   onSendLeaveRequest: (slotIds: string[], reason: string, summary: string) => void;
 }) {
@@ -478,6 +497,20 @@ function Dashboard({
 
   const nextSession = getNextSessionDate(bookedSlots, now);
   const nextClass = nextSession?.slot;
+  const nextRoomSession = upcomingSessions[0] ?? null;
+  const canJoinNow = Boolean(nextRoomSession && isWithinClassroomWindow(nextRoomSession));
+  const heroTitle = nextRoomSession?.courseTitle || nextClass?.courseTitle || 'Bạn chưa có lịch học được duyệt';
+  const heroTeacher = nextRoomSession?.teacherName || nextClass?.teacherName || 'Chưa có';
+  const heroDateText = nextRoomSession
+    ? `${JS_DAY_TO_VN[new Date(`${nextRoomSession.sessionDate}T00:00:00+07:00`).getDay()]} (${nextRoomSession.sessionDate.split('-').reverse().join('/')})`
+    : nextSession
+      ? `${normalizeDayKey(nextClass?.dayOfWeek || '')} (${formatDateVi(nextSession.date)})`
+      : 'Chưa có ngày học';
+  const heroTimeText = nextRoomSession
+    ? `${nextRoomSession.startTime.slice(0, 5)} – ${nextRoomSession.endTime.slice(0, 5)}`
+    : nextClass
+      ? `${nextClass.startTime.slice(0, 5)} – ${nextClass.endTime.slice(0, 5)}`
+      : 'Chưa có khung giờ';
   const sessionStats = computeSessionStats(mySlots, enrolledCourses, now);
 
   // Exercises from enrolled courses only
@@ -545,18 +578,38 @@ function Dashboard({
           <div className="absolute -bottom-20 right-32 h-40 w-40 rounded-full bg-white/[0.04]" />
           <div className="relative flex flex-wrap items-center justify-between gap-4">
             <div>
-              <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#75C2BB]" />Lớp học sắp diễn ra
+              <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider">
+                <span className={`h-2 w-2 rounded-full ${canJoinNow ? 'animate-ping bg-emerald-300' : 'bg-[#75C2BB]'}`} />
+                {canJoinNow ? 'Đang đến giờ vào lớp 1:1' : 'Lớp học sắp diễn ra'}
               </div>
-              <h2 className="text-[22px] font-bold">{nextClass ? nextClass.courseTitle : 'Bạn chưa có lịch học được duyệt'}</h2>
+              <h2 className="text-[22px] font-bold">{heroTitle}</h2>
               <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-[12px] text-teal-100">
-                <span className="flex items-center gap-2"><Icon name="user" size={16} />Giáo viên: {nextClass ? nextClass.teacherName : 'Chưa có'}</span>
-                <span className="flex items-center gap-2"><Icon name="calendar" size={16} />{nextSession ? `${nextClass?.dayOfWeek} (${formatDateVi(nextSession.date)})` : 'Chưa có ngày học'}</span>
-                <span className="flex items-center gap-2"><Icon name="clock" size={16} />{nextClass ? `${nextClass.startTime} - ${nextClass.endTime}` : 'Chưa có khung giờ'}</span>
+                <span className="flex items-center gap-2"><Icon name="user" size={16} />Giáo viên: {heroTeacher}</span>
+                <span className="flex items-center gap-2"><Icon name="calendar" size={16} />{heroDateText}</span>
+                <span className="flex items-center gap-2"><Icon name="clock" size={16} />{heroTimeText}</span>
               </div>
             </div>
-            {nextClass ? (
-              <Button variant="outline" onClick={() => onEnterClassroom(nextClass)} className="relative border-white/30 bg-white !text-[#267B75] hover:bg-teal-50">Vào lớp học <Icon name="arrow" size={16} /></Button>
+            {nextRoomSession ? (
+              canJoinNow ? (
+                <button
+                  type="button"
+                  onClick={() => onEnterSession(nextRoomSession)}
+                  className="relative inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-400 px-5 text-[13px] font-extrabold text-[#093229] shadow-[0_0_24px_rgba(52,211,153,0.75)] ring-4 ring-emerald-300/40 transition hover:bg-emerald-300"
+                >
+                  🎥 Vào học ngay <Icon name="arrow" size={16} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setPage('classroom')}
+                  title={`Phòng học mở trước giờ bắt đầu 15 phút (${heroTimeText})`}
+                  className="relative inline-flex h-10 items-center gap-2 rounded-xl border border-white/30 bg-white/90 px-4 text-[12.5px] font-bold text-[#475569] transition hover:bg-white"
+                >
+                  🔒 Chưa đến giờ vào lớp
+                </button>
+              )
+            ) : nextClass ? (
+              <Button variant="outline" onClick={() => onEnterClassroom(nextClass)} className="relative border-white/30 bg-white !text-[#267B75] hover:bg-teal-50">Xem phòng học <Icon name="arrow" size={16} /></Button>
             ) : (
               <Button variant="outline" onClick={() => setPage('schedule')} className="relative border-white/30 bg-white !text-[#267B75] hover:bg-teal-50">Chọn lịch học ngay <Icon name="arrow" size={16} /></Button>
             )}
@@ -1044,8 +1097,8 @@ function Schedule({
                   <label
                     key={group.courseId}
                     className={`flex cursor-pointer flex-col justify-between rounded-2xl border p-4 transition ${selected
-                        ? 'border-[#267B75] bg-[#E7F2F0]/45 ring-2 ring-[#267B75]/20'
-                        : 'border-[#E2E8F0] bg-white hover:border-[#267B75]/50 hover:shadow-xs'
+                      ? 'border-[#267B75] bg-[#E7F2F0]/45 ring-2 ring-[#267B75]/20'
+                      : 'border-[#E2E8F0] bg-white hover:border-[#267B75]/50 hover:shadow-xs'
                       }`}
                   >
                     <div>
@@ -1316,11 +1369,10 @@ function BuyCourses({
                   <article
                     key={group.courseId}
                     onClick={() => setSelectedCourseId(group.courseId)}
-                    className={`group flex cursor-pointer flex-col overflow-hidden rounded-2xl border bg-white transition duration-200 ${
-                      selected
+                    className={`group flex cursor-pointer flex-col overflow-hidden rounded-2xl border bg-white transition duration-200 ${selected
                         ? 'border-[#267B75] ring-2 ring-[#267B75]/25 shadow-[0_10px_24px_rgba(23,107,99,0.12)]'
                         : 'border-[#DCE9E7] hover:-translate-y-0.5 hover:border-[#267B75]/50 hover:shadow-[0_10px_22px_rgba(28,80,75,0.08)]'
-                    }`}
+                      }`}
                   >
                     <div className={`h-1.5 w-full bg-gradient-to-r ${badge.bar}`} />
 
@@ -1383,11 +1435,10 @@ function BuyCourses({
                               setSelectedCourseId(group.courseId);
                               void handleStripePayment(group.courseTitle, group.slots.map(s => s.id), group.courseId);
                             }}
-                            className={`shrink-0 rounded-xl px-3.5 py-2 text-[12px] font-bold transition disabled:opacity-50 ${
-                              selected
+                            className={`shrink-0 rounded-xl px-3.5 py-2 text-[12px] font-bold transition disabled:opacity-50 ${selected
                                 ? 'bg-[#635BFF] text-white shadow-xs hover:bg-[#5249EB]'
                                 : 'bg-[#E7F2F0] text-[#176B63] hover:bg-[#176B63] hover:text-white'
-                            }`}
+                              }`}
                           >
                             {selected ? 'Thanh toán →' : 'Đăng ký ngay'}
                           </button>
@@ -3280,7 +3331,7 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
       onMarkAllRead={handleMarkAllNotificationsRead}
     />
     <main className={`ml-[252px] ${page === 'classroom' && inCall ? 'h-screen overflow-hidden pt-[92px]' : 'h-screen overflow-hidden px-4 pb-4 pt-[100px]'}`}>
-      <div className={page === 'classroom' && inCall ? 'h-full p-3' : 'h-full overflow-y-auto rounded-3xl border border-[#DCE9E7] bg-white p-6 shadow-[0_8px_24px_rgba(28,80,75,0.04)]'}>
+      <div className={page === 'classroom' && inCall ? 'h-full overflow-y-auto p-3' : 'h-full overflow-y-auto rounded-3xl border border-[#DCE9E7] bg-white p-6 shadow-[0_8px_24px_rgba(28,80,75,0.04)]'}>
         {notice && (
           <div role="status" className="mb-5 flex items-center justify-between gap-4 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-[13px] text-[#267B75]">
             <span>{notice}</span>
@@ -3292,7 +3343,14 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
             studentName={user?.fullName || 'Học viên'}
             setPage={setPage}
             onEnterClassroom={enterClassroom}
+            onEnterSession={(session) => {
+              setActiveRoomSession(session);
+              setNotice('');
+              setInCall(isWithinClassroomWindow(session));
+              navigatePage('classroom');
+            }}
             mySlots={approvedMySlots}
+            upcomingSessions={upcomingRoomSessions}
             enrolledCourses={myCourses.filter(c => c.enrolled)}
             onSendLeaveRequest={handleSendLeaveRequest}
           />
@@ -3364,9 +3422,17 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
               upcomingSessions={upcomingRoomSessions}
               onJoinSession={(session) => {
                 setActiveRoomSession(session);
-                if (isWithinClassroomWindow(session)) setInCall(true);
+                if (isWithinClassroomWindow(session)) {
+                  setNotice('');
+                  setInCall(true);
+                }
               }}
-              onStartCall={() => { if (currentRoomSession && isWithinClassroomWindow(currentRoomSession)) setInCall(true); }}
+              onStartCall={() => {
+                if (currentRoomSession && isWithinClassroomWindow(currentRoomSession)) {
+                  setNotice('');
+                  setInCall(true);
+                }
+              }}
               onGoToSchedule={() => navigatePage('schedule')}
               onBackDashboard={() => resetPage('dashboard')}
             />

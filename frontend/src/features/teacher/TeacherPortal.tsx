@@ -6,7 +6,9 @@ import { EduConnectSlideViewer } from '../../components/common/EduConnectSlideVi
 import { EduConnectExerciseViewer } from '../../components/common/EduConnectExerciseViewer'
 import { LiveClassroom, type CallEndSummary } from '../../components/classroom/LiveClassroom'
 import { CallHistoryPanel, type CallHistoryEntry } from '../../components/classroom/CallHistoryPanel'
+import { compareClassSessions, describeClassSession, isUpcomingClassroomSession, isWithinClassroomWindow, type ClassroomSession } from '../../components/classroom/classSession'
 import { WeeklyCalendarGrid } from '../../components/schedule/WeeklyCalendarGrid'
+import { SupportChatbot } from '../../components/common/SupportChatbot'
 import { useAuth } from '../../contexts/AuthContext'
 import { apiRequest } from '../../services/apiClient'
 import { safeParseJson, type EduSlide, type EduExercise } from '../../types/curriculum'
@@ -165,7 +167,9 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
   const [selected, setSelected] = useState(new Date().getDate())
   const [attendance, setAttendance] = useState('')
   const [activeRoomSlot, setActiveRoomSlot] = useState<TeacherScheduleSlot | null>(null)
-  const [inCall, setInCall] = useState(true)
+  const [sessions, setSessions] = useState<ClassroomSession[]>([])
+  const [activeRoomSession, setActiveRoomSession] = useState<ClassroomSession | null>(null)
+  const [inCall, setInCall] = useState(false)
   const [showCreateSlot, setShowCreateSlot] = useState(false)
   const [teacherSessions, setTeacherSessions] = useState<TeacherSessionItem[]>([])
   const [callHistory, setCallHistory] = useState<CallHistoryEntry[]>([])
@@ -182,13 +186,16 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
         apiRequest<TeacherCourse[]>('/teacher/courses'),
         apiRequest<TeacherScheduleSlot[]>('/teacher/schedules'),
         apiRequest<TeacherStudentItem[]>('/teacher/students'),
-        apiRequest<TeacherSessionItem[]>('/teacher/sessions'),
+        apiRequest<ClassroomSession[]>('/teacher/sessions'),
         apiRequest<CallHistoryEntry[]>('/classroom/call-history'),
       ])
       if (courseRes.status === 'fulfilled') setCourses(courseRes.value)
       if (scheduleRes.status === 'fulfilled') setSchedules(scheduleRes.value)
       if (studentRes.status === 'fulfilled') setTeacherStudents(studentRes.value)
-      if (sessionRes.status === 'fulfilled') setTeacherSessions(sessionRes.value)
+      if (sessionRes.status === 'fulfilled') {
+        setSessions(sessionRes.value)
+        setTeacherSessions(sessionRes.value as unknown as TeacherSessionItem[])
+      }
       if (historyRes.status === 'fulfilled') setCallHistory(historyRes.value)
       if (!silent) {
         const firstFailed = [courseRes, scheduleRes, studentRes].find(r => r.status === 'rejected')
@@ -479,13 +486,13 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
                                     type="button"
                                     onClick={() => {
                                       const matched = schedules.find(s => s.courseId === st.courseId && s.studentId === st.studentId)
-                                      if (matched) {
-                                        setActiveRoomSlot(matched)
-                                        setInCall(true)
-                                        navigate(5)
-                                      } else {
-                                        navigate(5)
-                                      }
+                                      const matchedSession = sessions
+                                        .filter(cs => (matched ? cs.slotId === matched.id : cs.courseId === st.courseId && cs.studentId === st.studentId) && isUpcomingClassroomSession(cs))
+                                        .sort(compareClassSessions)[0] ?? null
+                                      if (matched) setActiveRoomSlot(matched)
+                                      setActiveRoomSession(matchedSession)
+                                      setInCall(Boolean(matchedSession && isWithinClassroomWindow(matchedSession)))
+                                      navigate(5)
                                     }}
                                     className="rounded-lg bg-[#EBF4FF] px-3 py-1.5 text-xs font-semibold text-[#0B58A6] hover:bg-blue-100"
                                   >
@@ -617,27 +624,38 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
             </>
           })()}
           {page === 5 && (() => {
+            const upcomingTeacherSessions = sessions
+              .filter(isUpcomingClassroomSession)
+              .sort(compareClassSessions)
+            const currentSession = activeRoomSession ?? upcomingTeacherSessions[0] ?? null
             const roomSlot = activeRoomSlot ?? nextBookedSlot ?? null
-            return inCall && roomSlot ? (
+            const canEnterRoom = Boolean(currentSession && isWithinClassroomWindow(currentSession))
+            return inCall && currentSession ? (
               <LiveClassroom
-                roomId={roomSlot.id}
+                roomId={currentSession.id}
                 role="TEACHER"
                 selfName={currentUser?.fullName || 'Giáo viên'}
-                peerName={roomSlot.studentName || 'Học viên'}
-                courseTitle={roomSlot.courseTitle || 'Phòng dạy 1:1'}
+                peerName={currentSession.studentName || roomSlot?.studentName || 'Học viên'}
+                courseTitle={currentSession.courseTitle || roomSlot?.courseTitle || 'Phòng dạy 1:1'}
                 onLeave={(summary: CallEndSummary) => {
                   const entry: CallHistoryEntry = {
                     id: `${Date.now()}`,
-                    roomId: roomSlot.id,
-                    courseTitle: roomSlot.courseTitle || 'Phòng dạy 1:1',
-                    lessonTitle: `${roomSlot.dayOfWeek} (${roomSlot.startTime} - ${roomSlot.endTime})`,
-                    peerName: roomSlot.studentName || 'Học viên',
+                    roomId: currentSession.id,
+                    courseTitle: currentSession.courseTitle || roomSlot?.courseTitle || 'Phòng dạy 1:1',
+                    lessonTitle: describeClassSession(currentSession),
+                    peerName: currentSession.studentName || roomSlot?.studentName || 'Học viên',
                     durationSeconds: summary.durationSeconds,
                     endedAt: new Date().toLocaleString('vi-VN'),
                     recordUrl: summary.recordUrl,
                   };
                   setCallHistory(prev => [entry, ...prev]);
-                  apiRequest<CallHistoryEntry[]>('/classroom/call-history').then(setCallHistory).catch(() => { });
+                  Promise.all([
+                    apiRequest<CallHistoryEntry[]>('/classroom/call-history'),
+                    apiRequest<ClassroomSession[]>('/teacher/sessions'),
+                  ]).then(([hist, sess]) => {
+                    setCallHistory(hist);
+                    setSessions(sess);
+                  }).catch(() => { });
                   setInCall(false);
                 }}
               />
@@ -645,11 +663,28 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
               <CallHistoryPanel
                 role="TEACHER"
                 history={callHistory}
-                hasActiveSchedule={Boolean(roomSlot)}
-                activeCourseTitle={roomSlot?.courseTitle || 'Phòng dạy 1:1'}
-                activePeerName={roomSlot?.studentName || 'Học viên'}
-                activeScheduleText={roomSlot ? `${roomSlot.dayOfWeek} (${roomSlot.startTime} - ${roomSlot.endTime})` : undefined}
-                onStartCall={() => { if (roomSlot) setInCall(true) }}
+                hasActiveSchedule={Boolean(currentSession || roomSlot)}
+                activeCourseTitle={currentSession?.courseTitle || roomSlot?.courseTitle || 'Phòng dạy 1:1'}
+                activePeerName={currentSession?.studentName || roomSlot?.studentName || 'Học viên'}
+                activeScheduleText={
+                  currentSession
+                    ? describeClassSession(currentSession)
+                    : roomSlot
+                      ? `${roomSlot.dayOfWeek} · ${roomSlot.startTime} - ${roomSlot.endTime}`
+                      : undefined
+                }
+                canStartCall={canEnterRoom}
+                callWindowMessage={
+                  currentSession
+                    ? `Phòng dạy mở trước giờ bắt đầu 15 phút (${describeClassSession(currentSession)}).`
+                    : 'Chưa có buổi dạy nào trong khung giờ mở phòng.'
+                }
+                upcomingSessions={upcomingTeacherSessions}
+                onJoinSession={(session) => {
+                  setActiveRoomSession(session)
+                  if (isWithinClassroomWindow(session)) setInCall(true)
+                }}
+                onStartCall={() => { if (canEnterRoom) setInCall(true) }}
                 onGoToSchedule={() => navigate(1)}
                 onBackDashboard={() => navigate(0)}
               />
@@ -666,6 +701,17 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
       />
     )
     }
+    {!(page === 2 && inCall) && (
+      <SupportChatbot
+        variant="TEACHER"
+        userName={currentUser?.fullName}
+        onNavigate={(target) => {
+          if (target === 'schedule') navigate(1)
+          else if (target === 'classroom') navigate(2)
+          else if (target === 'reviews') navigate(3)
+        }}
+      />
+    )}
   </div >
 }
 

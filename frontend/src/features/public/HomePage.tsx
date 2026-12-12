@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { EduConnectDemoVideoPlayer } from '../../components/common/EduConnectDemoVideoPlayer';
 import { EduConnectLogo } from '../../components/common/EduConnectLogo';
+import { SupportChatbot } from '../../components/common/SupportChatbot';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiRequest } from '../../services/apiClient';
 import { formatVnd, getCourseFee } from '../../types/curriculum';
@@ -1060,89 +1061,23 @@ export default function HomePage() {
         </div>
       </main>
 
-      {/* Floating Support Chat Button */}
-      {!chatOpen && (
-        <button
-          type="button"
-          onClick={() => setChatOpen(true)}
-          aria-label="Mở chat tư vấn với trung tâm"
-          className="fixed bottom-6 right-6 z-40 flex items-center gap-2 rounded-full bg-[#267B75] px-4 py-3 text-xs font-semibold text-white shadow-lg transition hover:bg-[#1D625D]"
-        >
-          <span>Chat tư vấn</span>
-        </button>
-      )}
-
-      {/* Consultation Chat Drawer */}
-      {chatOpen && (
-        <div className="fixed bottom-6 right-6 z-50 flex h-[540px] w-[380px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-2xl">
-          <div className="flex items-center justify-between bg-[#267B75] px-5 py-4 text-white">
-            <div>
-              <h3 className="text-sm font-bold">Tư vấn tuyển sinh EduConnect</h3>
-              <p className="text-[11px] text-teal-100">
-                Trao đổi để được xếp lớp &amp; cấp quyền vào học
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setChatOpen(false)}
-              className="rounded-lg bg-white/15 px-2.5 py-1 text-xs font-semibold hover:bg-white/25"
-            >
-              Đóng
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 border-b border-[#E2E8F0] bg-[#F8FAFC] p-3">
-            <input
-              value={chatName}
-              onChange={(e) => setChatName(e.target.value)}
-              placeholder="Họ và tên của bạn"
-              className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[#267B75]"
-            />
-            <input
-              value={chatContact}
-              onChange={(e) => setChatContact(e.target.value)}
-              placeholder="SĐT hoặc Email"
-              className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[#267B75]"
-            />
-          </div>
-
-          <div className="flex-1 space-y-3 overflow-y-auto bg-[#FAFCFE] p-4">
-            {messages.map((m) => (
-              <div
-                key={m.id}
-                className={`flex flex-col ${m.sender === 'visitor' ? 'items-end' : 'items-start'}`}
-              >
-                <div
-                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-5 ${
-                    m.sender === 'visitor'
-                      ? 'rounded-br-sm bg-[#267B75] text-white'
-                      : 'rounded-bl-sm border border-[#E2E8F0] bg-white text-[#1E293B]'
-                  }`}
-                >
-                  {m.text}
-                </div>
-                <span className="mt-1 text-[10px] text-[#94A3B8]">{m.time}</span>
-              </div>
-            ))}
-          </div>
-
-          <form onSubmit={handleSendChat} className="flex gap-2 border-t border-[#E2E8F0] p-3">
-            <input
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-              placeholder="Nhập câu hỏi tư vấn khóa học..."
-              className="min-w-0 flex-1 rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs outline-none focus:border-[#267B75]"
-            />
-            <button
-              type="submit"
-              disabled={sendingChat}
-              className="rounded-xl bg-[#267B75] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D625D] disabled:opacity-60"
-            >
-              Gửi
-            </button>
-          </form>
-        </div>
-      )}
+      <SupportChatbot
+        variant="PUBLIC"
+        externalOpen={chatOpen}
+        initialPrompt={chatInput}
+        publicCourses={displayCourses.map(c => ({
+          id: c.id,
+          title: c.title,
+          teacherName: c.teacherName || 'EduConnect',
+          fee: getCourseFee(c.title),
+        }))}
+        onOpenChange={setChatOpen}
+        onNavigate={(target) => {
+          if (target.startsWith('#')) {
+            document.querySelector(target)?.scrollIntoView({ behavior: 'smooth' });
+          }
+        }}
+      />
 
       {/* Demo Video Modal */}
       {demoVideoModal && (
