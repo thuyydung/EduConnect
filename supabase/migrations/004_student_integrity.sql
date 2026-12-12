@@ -136,6 +136,7 @@ ALTER TABLE class_sessions ALTER COLUMN status SET DEFAULT 'SCHEDULED';
 ALTER TABLE class_sessions ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 ALTER TABLE class_sessions ALTER COLUMN created_at SET DEFAULT NOW();
 ALTER TABLE class_sessions ADD COLUMN IF NOT EXISTS reminded_15m BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE class_sessions ALTER COLUMN reminded_15m SET DEFAULT FALSE;
 CREATE INDEX IF NOT EXISTS ix_class_sessions_student_date ON class_sessions(student_id, session_date);
 
 -- Materialize upcoming dates for bookings that already existed before this migration.
@@ -151,8 +152,8 @@ WITH candidates AS (
           WHEN 'MONDAY' THEN 1 WHEN 'TUESDAY' THEN 2 WHEN 'WEDNESDAY' THEN 3 WHEN 'THURSDAY' THEN 4
           WHEN 'FRIDAY' THEN 5 WHEN 'SATURDAY' THEN 6 WHEN 'SUNDAY' THEN 7 ELSE 0 END)
 )
-INSERT INTO class_sessions(id, schedule_slot_id, course_id, lesson_id, student_id, session_date, start_time, end_time, status, created_at)
-SELECT gen_random_uuid(), c.slot_id, c.course_id, COALESCE(c.lesson_id, l.id), c.student_id, c.session_date, c.start_time, c.end_time, 'SCHEDULED', NOW()
+INSERT INTO class_sessions(id, schedule_slot_id, course_id, lesson_id, student_id, session_date, start_time, end_time, status, reminded_15m, created_at)
+SELECT gen_random_uuid(), c.slot_id, c.course_id, COALESCE(c.lesson_id, l.id), c.student_id, c.session_date, c.start_time, c.end_time, 'SCHEDULED', FALSE, NOW()
 FROM candidates c LEFT JOIN LATERAL (
     SELECT lesson.id FROM lessons lesson WHERE lesson.course_id = c.course_id ORDER BY lesson.order_index, lesson.id
     OFFSET (c.session_no - 1) LIMIT 1
