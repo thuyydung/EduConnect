@@ -34,7 +34,7 @@ public class User {
     @Column(nullable = false, columnDefinition = "user_role")
     private UserRole role;
 
-    @Column(name = "avatar_url")
+    @Column(name = "avatar_url", columnDefinition = "TEXT")
     private String avatarUrl;
 
     @Column(name = "telegram_chat_id", length = 64)

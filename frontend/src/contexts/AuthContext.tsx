@@ -6,6 +6,7 @@ interface AuthContextValue extends AuthState {
   login: (credentials: LoginCredentials) => Promise<AuthUser>;
   register: (credentials: RegisterCredentials) => Promise<AuthUser>;
   logout: () => void;
+  updateUser: (user: AuthUser) => void;
 }
 
 const STORAGE_USER_KEY = 'educonnect_user';
@@ -72,8 +73,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuth({ user: null, token: null, isAuthenticated: false });
   };
 
+  const updateUser = (user: AuthUser) => {
+    localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(user));
+    setAuth(prev => ({ ...prev, user }));
+  };
+
   return (
-    <AuthContext.Provider value={{ ...auth, login, register, logout }}>
+    <AuthContext.Provider value={{ ...auth, login, register, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

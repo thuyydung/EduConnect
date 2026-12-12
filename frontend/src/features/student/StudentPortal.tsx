@@ -9,6 +9,7 @@ import { LiveClassroom, type CallEndSummary } from '../../components/classroom/L
 import { CallHistoryPanel, type CallHistoryEntry } from '../../components/classroom/CallHistoryPanel';
 import { compareClassSessions, describeClassSession, isUpcomingClassroomSession, isWithinClassroomWindow, type ClassroomSession } from '../../components/classroom/classSession';
 import { WeeklyCalendarGrid } from '../../components/schedule/WeeklyCalendarGrid';
+import { SupportChatbot } from '../../components/common/SupportChatbot';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiRequest, uploadFile } from '../../services/apiClient';
 import { expandCourseLessons, formatClassCode, formatVnd, getCourseFee, safeParseJson, type EduSlide, type EduExercise } from '../../types/curriculum';
@@ -168,12 +169,13 @@ function Icon({ name, size = 20, className = '' }: { name: IconName; size?: numb
   return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
 
-type Page = 'dashboard' | 'schedule' | 'courses' | 'classroom' | 'settings' | 'support' | 'records';
+type Page = 'dashboard' | 'schedule' | 'buy_courses' | 'courses' | 'classroom' | 'settings' | 'support' | 'records';
 
 const navItems: { id: Page; label: string; icon: IconName }[] = [
   { id: 'dashboard', label: 'Trang tổng quan', icon: 'grid' },
   { id: 'courses', label: 'Khóa học của tôi', icon: 'book' },
   { id: 'schedule', label: 'Chọn lịch học', icon: 'calendar' },
+  { id: 'buy_courses', label: 'Mua thêm khóa học', icon: 'plus' },
   { id: 'classroom', label: 'Phòng học 1:1', icon: 'video' },
   { id: 'settings', label: 'Cài đặt tài khoản', icon: 'settings' },
   { id: 'support', label: 'Yêu cầu hỗ trợ', icon: 'support' },
@@ -183,6 +185,7 @@ const navItems: { id: Page; label: string; icon: IconName }[] = [
 const pageTitles: Record<Page, string> = {
   dashboard: 'Trang tổng quan',
   schedule: 'Chọn lịch học',
+  buy_courses: 'Mua thêm khóa học',
   courses: 'Khóa học của tôi',
   classroom: 'Phòng học 1:1',
   settings: 'Cài đặt tài khoản',
@@ -217,11 +220,12 @@ function Sidebar({ page, setPage, onLogout }: { page: Page; setPage: (page: Page
       <SidebarNavGroup
         icon={<Icon name="book" size={18} />}
         label="Học tập & Lớp học"
-        active={page === 'courses' || page === 'schedule' || page === 'classroom'}
+        active={page === 'courses' || page === 'schedule' || page === 'buy_courses' || page === 'classroom'}
         defaultOpen
       >
         <SidebarSubItem label="Khóa học của tôi" active={page === 'courses'} onClick={() => setPage('courses')} />
         <SidebarSubItem label="Chọn lịch học" active={page === 'schedule'} onClick={() => setPage('schedule')} />
+        <SidebarSubItem label="Mua thêm khóa học" active={page === 'buy_courses'} onClick={() => setPage('buy_courses')} />
         <SidebarSubItem label="Phòng học 1:1" active={page === 'classroom'} onClick={() => setPage('classroom')} />
       </SidebarNavGroup>
 
@@ -329,7 +333,13 @@ function Header({
       )}
       <div className="h-8 w-px bg-[#E2E8F0]" />
       <button className="flex items-center gap-3">
-        <span className="flex h-10 w-10 items-center justify-center rounded-full border border-[#DCE5EE] bg-[#E7F2F0] text-[13px] font-bold text-[#267B75]">{(user?.fullName || 'H').charAt(0).toUpperCase()}</span>
+        <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-[#DCE5EE] bg-[#E7F2F0] text-[13px] font-bold text-[#267B75]">
+          {user?.avatarUrl ? (
+            <img src={user.avatarUrl} alt={user.fullName || 'Avatar'} className="h-full w-full object-cover" />
+          ) : (
+            (user?.fullName || 'H').charAt(0).toUpperCase()
+          )}
+        </span>
         <span className="text-left"><span className="block text-[13px] font-semibold text-[#1E293B]">{user?.fullName || 'Học viên'}</span><span className="block text-[11px] text-[#94A3B8]">{user?.email || 'Học viên'}</span></span>
         <Icon name="chevron" size={15} className="rotate-90 text-[#94A3B8]" />
       </button>
@@ -862,23 +872,278 @@ function Dashboard({
   </div>;
 }
 
+function formatDayVi(day: string) {
+  const map: Record<string, string> = {
+    MONDAY: 'Thứ 2',
+    TUESDAY: 'Thứ 3',
+    WEDNESDAY: 'Thứ 4',
+    THURSDAY: 'Thứ 5',
+    FRIDAY: 'Thứ 6',
+    SATURDAY: 'Thứ 7',
+    SUNDAY: 'Chủ nhật',
+  };
+  return map[day.toUpperCase()] || day;
+}
+
+function groupSlotsByCourse(slots: StudentScheduleSlot[]) {
+  return Array.from(
+    slots.reduce((map, slot) => {
+      const existing = map.get(slot.courseId);
+      if (existing) existing.slots.push(slot);
+      else {
+        map.set(slot.courseId, {
+          courseId: slot.courseId,
+          courseTitle: slot.courseTitle,
+          teacherName: slot.teacherName,
+          slots: [slot],
+        });
+      }
+      return map;
+    }, new Map<string, { courseId: string; courseTitle: string; teacherName: string; slots: StudentScheduleSlot[] }>()),
+  ).map(([, group]) => group);
+}
+
+function hasScheduleConflict(slotsToCheck: StudentScheduleSlot[], mySlots: StudentScheduleSlot[]) {
+  return slotsToCheck.some(s =>
+    mySlots.some(m => {
+      if (formatDayVi(m.dayOfWeek) !== formatDayVi(s.dayOfWeek)) return false;
+      const mStart = m.startTime.slice(0, 5);
+      const mEnd = m.endTime.slice(0, 5);
+      const sStart = s.startTime.slice(0, 5);
+      const sEnd = s.endTime.slice(0, 5);
+      return sStart < mEnd && mStart < sEnd;
+    }),
+  );
+}
+
 function Schedule({
-  studentName,
   availableSlots,
   mySlots,
   pendingSlots,
-  initialCourseFilter = '',
+  enrolledCourseIds,
   onBookCourse,
   onCancel,
+  onGoToBuyCourses,
+  busy,
+}: {
+  availableSlots: StudentScheduleSlot[];
+  mySlots: StudentScheduleSlot[];
+  pendingSlots: StudentScheduleSlot[];
+  enrolledCourseIds: string[];
+  onBookCourse: (courseTitle: string, slotIds: string[], paymentRef?: string, paymentAmount?: number) => Promise<void>;
+  onCancel: (courseId: string, courseTitle: string) => Promise<void>;
+  onGoToBuyCourses: () => void;
+  busy: boolean;
+}) {
+  const [selectedCourseId, setSelectedCourseId] = useState('');
+  const ownedSet = new Set(enrolledCourseIds);
+  const ownedAvailableSlots = availableSlots.filter(s => ownedSet.has(s.courseId));
+  const groupedOwnedCourses = groupSlotsByCourse(ownedAvailableSlots);
+  const selectedGroup = groupedOwnedCourses.find(g => g.courseId === selectedCourseId) || null;
+
+  return (
+    <div className="w-full space-y-5">
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] px-5 py-3.5">
+          <div className="flex items-center gap-2 text-[14px] font-bold text-[#1E293B]">
+            <Icon name="calendar" size={18} className="text-[#267B75]" />
+            <span>Thời khóa biểu tuần của bạn</span>
+            <span className="rounded-full bg-[#E7F2F0] px-2.5 py-0.5 text-[11.5px] font-bold text-[#267B75]">{mySlots.length}</span>
+          </div>
+          <span className="text-[11.5px] text-[#64748B]">Các buổi học cố định đã được duyệt sẽ hiển thị tại đây</span>
+        </div>
+        <WeeklyCalendarGrid
+          slots={mySlots}
+          renderFooter={(s) => (
+            s.status === 'BOOKED' ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onCancel(s.courseId, s.courseTitle)}
+                className="w-full rounded-full border border-red-200 bg-white py-1 text-[11px] font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+              >
+                Hủy khóa học
+              </button>
+            ) : null
+          )}
+        />
+      </Card>
+
+      {pendingSlots.length > 0 && (
+        <Card className="border-amber-200 bg-amber-50/70 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
+                <h3 className="text-[14px] font-bold text-amber-900">
+                  Đang chờ Admin duyệt ({pendingSlots[0].courseTitle})
+                </h3>
+              </div>
+              <p className="mt-1 text-[12px] text-amber-800">
+                Lịch đã đăng ký: {pendingSlots.map(p => `${formatDayVi(p.dayOfWeek)} (${p.startTime} - ${p.endTime})`).join(' & ')}. Khi Admin duyệt xong, lịch sẽ hiển thị trên thời khóa biểu tuần của bạn.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onCancel(pendingSlots[0].courseId, pendingSlots[0].courseTitle)}
+              className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+            >
+              Hủy yêu cầu
+            </button>
+          </div>
+        </Card>
+      )}
+
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] px-6 py-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="text-[15px] font-bold text-[#1E293B]">Chọn khung giờ cho khóa học của bạn</h3>
+              <span className="rounded-full bg-[#E7F2F0] px-2.5 py-0.5 text-xs font-bold text-[#267B75]">
+                {groupedOwnedCourses.length} khóa khả dụng
+              </span>
+            </div>
+            <p className="mt-0.5 text-[11.5px] text-[#64748B]">
+              Chỉ hiển thị các khóa học bạn đã sở hữu còn khung giờ trống để xếp lịch (không phát sinh thanh toán).
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onGoToBuyCourses}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#267B75]/35 bg-[#E7F2F0]/60 px-4 py-1.5 text-[12px] font-bold text-[#176B63] transition hover:bg-[#E7F2F0]"
+          >
+            <Icon name="plus" size={14} /> Mua thêm khóa học mới
+          </button>
+        </div>
+
+        <div className="p-5">
+          {groupedOwnedCourses.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-6 py-8 text-center">
+              <p className="text-[13.5px] font-semibold text-[#334155]">
+                Các khóa học bạn đã mua đều đã được xếp lịch cố định.
+              </p>
+              <p className="mt-1 text-[12px] text-[#64748B]">
+                Bạn có thể vào Phòng học 1:1 khi đến giờ, hoặc khám phá thêm khóa học mới ở mục Mua thêm khóa học.
+              </p>
+              <button
+                type="button"
+                onClick={onGoToBuyCourses}
+                className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#267B75] px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#1D625D]"
+              >
+                Đi tới Mua thêm khóa học <Icon name="arrow" size={14} />
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+              {groupedOwnedCourses.map(group => {
+                const selected = selectedCourseId === group.courseId;
+                const conflict = hasScheduleConflict(group.slots, mySlots);
+                return (
+                  <label
+                    key={group.courseId}
+                    className={`flex cursor-pointer flex-col justify-between rounded-2xl border p-4 transition ${selected
+                        ? 'border-[#267B75] bg-[#E7F2F0]/45 ring-2 ring-[#267B75]/20'
+                        : 'border-[#E2E8F0] bg-white hover:border-[#267B75]/50 hover:shadow-xs'
+                      }`}
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-start gap-2.5">
+                          <input
+                            type="radio"
+                            name="owned-course-schedule"
+                            checked={selected}
+                            onChange={() => setSelectedCourseId(group.courseId)}
+                            className="mt-1 h-4 w-4 shrink-0 accent-[#267B75]"
+                          />
+                          <div className="min-w-0">
+                            <p className="line-clamp-2 text-[14px] font-bold leading-snug text-[#1E293B]">
+                              {group.courseTitle}
+                            </p>
+                            <p className="mt-0.5 text-[12px] text-[#64748B]">GV: {group.teacherName}</p>
+                          </div>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#334155]">
+                          {formatClassCode(group.courseId, group.slots[0]?.classCode)}
+                        </span>
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-2 pl-6">
+                        {group.slots.map(slot => (
+                          <span
+                            key={slot.id}
+                            className="inline-flex items-center gap-1.5 rounded-full bg-[#FDF3E7] px-3 py-1 text-[11.5px] font-semibold text-[#8A4B08]"
+                          >
+                            <Icon name="clock" size={12} className="shrink-0 text-[#C26D1F]" />
+                            <span>{formatDayVi(slot.dayOfWeek)}</span>
+                            <span>· {slot.startTime.slice(0, 5)}–{slot.endTime.slice(0, 5)}</span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-[#EDF1F5] pt-2.5 pl-6">
+                      <span className="rounded-full bg-[#E7F2F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#267B75]">
+                        {group.slots.length} buổi / tuần
+                      </span>
+                      {conflict ? (
+                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10.5px] font-semibold text-amber-800">
+                          Trùng lịch hiện tại
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-semibold text-emerald-700">Đã sở hữu</span>
+                      )}
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {groupedOwnedCourses.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] bg-[#FAFDFC] px-6 py-3.5">
+            <div className="text-[12.5px] text-[#475569]">
+              {selectedGroup ? (
+                <span>
+                  Đã chọn lịch cho: <strong className="text-[#1E293B]">{selectedGroup.courseTitle}</strong>
+                </span>
+              ) : (
+                <span>Chọn 1 khung giờ ở trên để xác nhận lịch học cố định.</span>
+              )}
+            </div>
+            <button
+              type="button"
+              disabled={!selectedCourseId || busy}
+              onClick={() => {
+                if (!selectedGroup) return;
+                void onBookCourse(selectedGroup.courseTitle, selectedGroup.slots.map(s => s.id));
+              }}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#267B75] px-5 text-[13px] font-semibold text-white transition hover:bg-[#1D625D] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {busy ? 'Đang lưu lịch...' : 'Xác nhận chọn lịch học'} <Icon name="arrow" size={15} />
+            </button>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+function BuyCourses({
+  studentName,
+  availableSlots,
+  mySlots,
+  enrolledCourseIds,
+  initialCourseFilter = '',
+  onBookCourse,
   busy,
 }: {
   studentName: string;
   availableSlots: StudentScheduleSlot[];
   mySlots: StudentScheduleSlot[];
-  pendingSlots: StudentScheduleSlot[];
+  enrolledCourseIds: string[];
   initialCourseFilter?: string;
   onBookCourse: (courseTitle: string, slotIds: string[], paymentRef?: string, paymentAmount?: number) => Promise<void>;
-  onCancel: (courseId: string, courseTitle: string) => Promise<void>;
   busy: boolean;
 }) {
   const { user } = useAuth();
@@ -890,8 +1155,8 @@ function Schedule({
   const [selectedCourseId, setSelectedCourseId] = useState('');
   const [creatingStripe, setCreatingStripe] = useState(false);
   const [stripeError, setStripeError] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
 
-  // Complete booking when returning from Stripe Checkout (?stripe_session_id=...)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const sessionId = params.get('stripe_session_id');
@@ -953,173 +1218,221 @@ function Schedule({
     }
   };
 
-  const courseOptions = Array.from(new Map(availableSlots.map(s => [s.courseId, s.courseTitle])).entries());
-  const teacherOptions = Array.from(new Map(availableSlots.map(s => [s.teacherId, s.teacherName])).entries());
+  const ownedSet = new Set(enrolledCourseIds);
+  const purchasableSlots = availableSlots.filter(s => !ownedSet.has(s.courseId));
+  const courseOptions = Array.from(new Map(purchasableSlots.map(s => [s.courseId, s.courseTitle])).entries());
+  const teacherOptions = Array.from(new Map(purchasableSlots.map(s => [s.teacherId, s.teacherName])).entries());
 
-  const filteredAvailable = availableSlots.filter(
+  const filteredAvailable = purchasableSlots.filter(
     s =>
       (!courseFilter || s.courseId === courseFilter) &&
-      (!teacherFilter || s.teacherId === teacherFilter),
+      (!teacherFilter || s.teacherId === teacherFilter) &&
+      (!searchQuery.trim() ||
+        s.courseTitle.toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
+        s.teacherName.toLowerCase().includes(searchQuery.trim().toLowerCase())),
   );
 
-  const groupedCourses = Array.from(
-    filteredAvailable.reduce((map, slot) => {
-      const existing = map.get(slot.courseId);
-      if (existing) {
-        existing.slots.push(slot);
-      } else {
-        map.set(slot.courseId, {
-          courseId: slot.courseId,
-          courseTitle: slot.courseTitle,
-          teacherName: slot.teacherName,
-          slots: [slot],
-        });
-      }
-      return map;
-    }, new Map<string, { courseId: string; courseTitle: string; teacherName: string; slots: StudentScheduleSlot[] }>()),
-  ).map(([, group]) => group);
+  const groupedCourses = groupSlotsByCourse(filteredAvailable);
+  const selectedGroup = groupedCourses.find(g => g.courseId === selectedCourseId) || null;
 
-  return <div className="w-full space-y-5">
-    <Card className="overflow-hidden">
-      <div className="flex items-center gap-2 border-b border-[#E2E8F0] px-5 py-4 text-[14px] font-bold text-[#1E293B]"><Icon name="calendar" size={18} className="text-[#267B75]" />Thời khóa biểu tuần của bạn ({mySlots.length})</div>
-      <WeeklyCalendarGrid
-        slots={mySlots}
-        renderFooter={(s) => (
-          s.status === 'BOOKED' ? (
-            <div className="flex justify-end">
-              <button type="button" disabled={busy} onClick={() => onCancel(s.courseId, s.courseTitle)} className="rounded-md border border-red-200 bg-white px-2.5 py-1 text-[11px] font-medium text-red-600 hover:bg-red-50 disabled:opacity-50">
-                Hủy khóa học
-              </button>
-            </div>
-          ) : null
-        )}
-      />
-    </Card>
-    {pendingSlots.length > 0 && (
-      <Card className="mb-5 border-amber-200 bg-amber-50/70 p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+  return (
+    <div className="w-full space-y-5">
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E2E8F0] px-6 py-4">
           <div>
             <div className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
-              <h3 className="text-[14px] font-bold text-amber-900">
-                Đang chờ Admin duyệt ({pendingSlots[0].courseTitle})
-              </h3>
+              <h3 className="text-[15px] font-bold text-[#1E293B]">Mua thêm khóa học mới</h3>
+              <span className="rounded-full bg-[#E7F2F0] px-2.5 py-0.5 text-xs font-bold text-[#267B75]">
+                {groupedCourses.length} khóa
+              </span>
             </div>
-            <p className="mt-1 text-[12px] text-amber-800">
-              Lịch đã đăng ký: {pendingSlots.map(p => `${p.dayOfWeek} (${p.startTime} - ${p.endTime})`).join(' & ')}. Khi Admin duyệt xong, lịch sẽ hiển thị trên thời khóa biểu tuần của bạn.
+            <p className="mt-0.5 text-[11.5px] text-[#64748B]">
+              Chọn 1 khóa học mới kèm lịch học cố định hàng tuần và thanh toán qua Stripe.
             </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={e => { setSearchQuery(e.target.value); setSelectedCourseId(''); }}
+              placeholder="Tìm khóa học / giáo viên..."
+              className="h-9.5 w-48 rounded-full border border-[#D7E0EA] bg-white px-3.5 text-[12.5px] text-[#334155] outline-none placeholder:text-[#94A3B8] focus:border-[#267B75]"
+            />
+            <select
+              aria-label="Lọc theo khóa học"
+              value={courseFilter}
+              onChange={e => { setCourseFilter(e.target.value); setSelectedCourseId(''); }}
+              className="h-9.5 min-w-[170px] rounded-full border border-[#D7E0EA] bg-white px-3.5 text-[12.5px] font-medium text-[#334155] outline-none focus:border-[#267B75]"
+            >
+              <option value="">Tất cả khóa học</option>
+              {courseOptions.map(([id, title]) => <option key={id} value={id}>{title}</option>)}
+            </select>
+            <select
+              aria-label="Lọc theo giáo viên"
+              value={teacherFilter}
+              onChange={e => { setTeacherFilter(e.target.value); setSelectedCourseId(''); }}
+              className="h-9.5 min-w-[155px] rounded-full border border-[#D7E0EA] bg-white px-3.5 text-[12.5px] font-medium text-[#334155] outline-none focus:border-[#267B75]"
+            >
+              <option value="">Tất cả giáo viên</option>
+              {teacherOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </div>
+        </div>
+
+        <div className="p-5">
+          {groupedCourses.length === 0 ? (
+            <div className="flex min-h-28 items-center justify-center rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-5 text-[13px] text-[#64748B]">
+              Hiện chưa có khóa học mới nào phù hợp với bộ lọc.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {groupedCourses.map(group => {
+                const selected = selectedCourseId === group.courseId;
+                const fee = getCourseFee(group.courseTitle);
+                const conflict = hasScheduleConflict(group.slots, mySlots);
+                const lower = group.courseTitle.toLowerCase();
+                const badge = lower.includes('master')
+                  ? { label: 'MASTER', bar: 'from-indigo-500 to-violet-500', pill: 'bg-indigo-50 text-indigo-700' }
+                  : lower.includes('intensive')
+                    ? { label: 'INTENSIVE', bar: 'from-teal-600 to-emerald-500', pill: 'bg-teal-50 text-[#0F6352]' }
+                    : lower.includes('preparation')
+                      ? { label: 'PREPARATION', bar: 'from-amber-500 to-orange-500', pill: 'bg-amber-50 text-amber-700' }
+                      : lower.includes('foundation')
+                        ? { label: 'FOUNDATION', bar: 'from-sky-500 to-cyan-500', pill: 'bg-sky-50 text-sky-700' }
+                        : { label: '1:1 ONLINE', bar: 'from-[#0F6352] to-emerald-500', pill: 'bg-[#E7F2F0] text-[#176B63]' };
+                const teacherInitials = (group.teacherName || 'G')
+                  .trim()
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map(w => w[0])
+                  .join('')
+                  .toUpperCase();
+
+                return (
+                  <article
+                    key={group.courseId}
+                    onClick={() => setSelectedCourseId(group.courseId)}
+                    className={`group flex cursor-pointer flex-col overflow-hidden rounded-2xl border bg-white transition duration-200 ${
+                      selected
+                        ? 'border-[#267B75] ring-2 ring-[#267B75]/25 shadow-[0_10px_24px_rgba(23,107,99,0.12)]'
+                        : 'border-[#DCE9E7] hover:-translate-y-0.5 hover:border-[#267B75]/50 hover:shadow-[0_10px_22px_rgba(28,80,75,0.08)]'
+                    }`}
+                  >
+                    <div className={`h-1.5 w-full bg-gradient-to-r ${badge.bar}`} />
+
+                    <div className="flex flex-1 flex-col p-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider ${badge.pill}`}>
+                          {badge.label}
+                        </span>
+                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#475569]">
+                          {formatClassCode(group.courseId, group.slots[0]?.classCode)}
+                        </span>
+                      </div>
+
+                      <h4 className="mt-2.5 line-clamp-2 min-h-[42px] text-[15px] font-bold leading-snug text-[#1E293B] transition group-hover:text-[#0F6352]">
+                        {group.courseTitle}
+                      </h4>
+
+                      <div className="mt-2.5 flex items-center gap-2">
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#E7F2F0] text-[10.5px] font-bold text-[#176B63]">
+                          {teacherInitials}
+                        </span>
+                        <span className="truncate text-[12px] font-medium text-[#475569]">
+                          GV: <strong className="font-semibold text-[#1E293B]">{group.teacherName}</strong>
+                        </span>
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {group.slots.map(slot => (
+                          <span
+                            key={slot.id}
+                            className="inline-flex items-center gap-1 rounded-full bg-[#FDF3E7] px-2.5 py-1 text-[11px] font-semibold text-[#8A4B08]"
+                          >
+                            <Icon name="clock" size={11} className="shrink-0 text-[#C26D1F]" />
+                            <span>{formatDayVi(slot.dayOfWeek)}</span>
+                            <span>· {slot.startTime.slice(0, 5)}–{slot.endTime.slice(0, 5)}</span>
+                          </span>
+                        ))}
+                        {conflict && (
+                          <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-[10.5px] font-semibold text-amber-800">
+                            Trùng lịch hiện tại
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="mt-auto pt-4">
+                        <div className="flex items-center justify-between gap-2 border-t border-[#EDF1F5] pt-3">
+                          <div>
+                            <span className="block text-[15.5px] font-extrabold leading-none text-[#0F6352]">
+                              {formatVnd(fee)}
+                            </span>
+                            <span className="mt-1 block text-[11px] font-medium text-[#64748B]">
+                              {group.slots.length} buổi / tuần · Học 1:1
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={busy || creatingStripe}
+                            onClick={e => {
+                              e.stopPropagation();
+                              setSelectedCourseId(group.courseId);
+                              void handleStripePayment(group.courseTitle, group.slots.map(s => s.id));
+                            }}
+                            className={`shrink-0 rounded-xl px-3.5 py-2 text-[12px] font-bold transition disabled:opacity-50 ${
+                              selected
+                                ? 'bg-[#635BFF] text-white shadow-xs hover:bg-[#5249EB]'
+                                : 'bg-[#E7F2F0] text-[#176B63] hover:bg-[#176B63] hover:text-white'
+                            }`}
+                          >
+                            {selected ? 'Thanh toán →' : 'Đăng ký ngay'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+
+          {stripeError && (
+            <div className="mt-4 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
+              <span>{stripeError}</span>
+              <button type="button" onClick={() => setStripeError('')} className="font-bold">×</button>
+            </div>
+          )}
+        </div>
+
+        <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] bg-white/95 px-6 py-3.5 backdrop-blur-xs">
+          <div className="text-[12.5px] text-[#475569]">
+            {selectedGroup ? (
+              <span>
+                Đã chọn: <strong className="text-[#1E293B]">{selectedGroup.courseTitle}</strong> ·{' '}
+                <strong className="text-emerald-700">{formatVnd(getCourseFee(selectedGroup.courseTitle))}</strong>
+              </span>
+            ) : (
+              <span>Chọn 1 khóa học ở trên để thanh toán Stripe &amp; đăng ký lịch học cố định.</span>
+            )}
           </div>
           <button
             type="button"
-            disabled={busy}
-            onClick={() => onCancel(pendingSlots[0].courseId, pendingSlots[0].courseTitle)}
-            className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+            disabled={!selectedCourseId || busy || creatingStripe}
+            onClick={() => {
+              const target = groupedCourses.find(g => g.courseId === selectedCourseId);
+              if (!target) return;
+              void handleStripePayment(target.courseTitle, target.slots.map(s => s.id));
+            }}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#635BFF] px-5 text-[13px] font-semibold text-white shadow-xs transition-colors hover:bg-[#5249EB] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Hủy yêu cầu
+            {creatingStripe || busy ? 'Đang chuyển Stripe...' : 'Thanh toán Stripe & Mua khóa học'} <Icon name="arrow" size={15} />
           </button>
         </div>
       </Card>
-    )}
-    <Card className="p-6">
-      <div className="grid grid-cols-2 gap-5 max-sm:grid-cols-1">
-        <label className="block"><span className="mb-2 block text-[12px] font-semibold text-[#334155]">Lọc theo khóa học</span><select value={courseFilter} onChange={e => { setCourseFilter(e.target.value); setSelectedCourseId(''); }} className="h-11 w-full rounded-lg border border-[#D7E0EA] bg-white px-3.5 text-[13px] text-[#334155] outline-none focus:border-[#267B75]"><option value="">Tất cả khóa học</option>{courseOptions.map(([id, title]) => <option key={id} value={id}>{title}</option>)}</select></label>
-        <label className="block"><span className="mb-2 block text-[12px] font-semibold text-[#334155]">Lọc theo giáo viên</span><select value={teacherFilter} onChange={e => { setTeacherFilter(e.target.value); setSelectedCourseId(''); }} className="h-11 w-full rounded-lg border border-[#D7E0EA] bg-white px-3.5 text-[13px] text-[#334155] outline-none focus:border-[#267B75]"><option value="">Tất cả giáo viên</option>{teacherOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
-      </div>
-      <div className="my-6 h-px bg-[#EDF1F5]" />
-      <div>
-        <div className="mb-2 text-[12px] font-semibold text-[#334155]">
-          Khóa học &amp; lịch học cố định ({groupedCourses.length} khóa)
-        </div>
-        <p className="mb-4 text-[11px] text-[#94A3B8]">Chọn 1 khóa học bên dưới để đăng ký trọn bộ lịch học cố định hàng tuần của khóa đó (gồm tất cả các buổi trong tuần như bên Admin).</p>
-        {groupedCourses.length === 0 ? (
-          <div className="flex min-h-24 items-center justify-center rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-5 text-[13px] text-[#64748B]">
-            Hiện chưa có khóa học nào còn lịch trống phù hợp.
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {groupedCourses.map(group => {
-              const selected = selectedCourseId === group.courseId;
-              return (
-                <label
-                  key={group.courseId}
-                  className={`block cursor-pointer rounded-xl border p-4 transition ${selected
-                    ? 'border-[#267B75] bg-[#E7F2F0]/60 shadow-sm'
-                    : 'border-[#E2E8F0] bg-[#F8FAFC] hover:border-[#267B75]/50'
-                    }`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="radio"
-                        name="course-schedule"
-                        checked={selected}
-                        onChange={() => setSelectedCourseId(group.courseId)}
-                        className="h-4 w-4 accent-[#267B75] disabled:cursor-not-allowed"
-                      />
-                      <div>
-                        <p className="text-[14px] font-bold text-[#1E293B]">{group.courseTitle}</p>
-                        <p className="mt-0.5 text-[12px] text-[#64748B]">GV: {group.teacherName}</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#334155]">
-                        {formatClassCode(group.courseId, group.slots[0]?.classCode)}
-                      </span>
-                      <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
-                        {formatVnd(getCourseFee(group.courseTitle))}
-                      </span>
-                      <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-700">
-                        {group.slots.length} buổi / tuần
-                      </span>
-                    </div>
-                  </div>
-                  <div className="mt-3 grid grid-cols-1 gap-2.5 pl-7 sm:grid-cols-2">
-                    {group.slots.map(slot => (
-                      <div
-                        key={slot.id}
-                        className={`flex items-center gap-2.5 rounded-lg border px-3.5 py-2 ${selected
-                          ? 'border-[#267B75]/40 bg-white'
-                          : 'border-[#E2E8F0] bg-white'
-                          }`}
-                      >
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#F1F5F9] text-[#267B75]">
-                          <Icon name="clock" size={14} />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[12px] font-semibold text-[#1E293B]">{slot.dayOfWeek}</p>
-                          <p className="text-[11px] text-[#64748B]">{slot.startTime} - {slot.endTime}</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </label>
-              );
-            })}
-          </div>
-        )}
-      </div>
-      {stripeError && (
-        <div className="mt-4 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
-          <span>{stripeError}</span>
-          <button type="button" onClick={() => setStripeError('')} className="font-bold">×</button>
-        </div>
-      )}
-      <div className="mt-6 flex justify-end">
-        <button
-          type="button"
-          disabled={!selectedCourseId || busy || creatingStripe}
-          onClick={() => {
-            const target = groupedCourses.find(g => g.courseId === selectedCourseId);
-            if (!target) return;
-            void handleStripePayment(target.courseTitle, target.slots.map(s => s.id));
-          }}
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#635BFF] px-6 text-[13px] font-semibold text-white transition-colors hover:bg-[#5249EB] disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {creatingStripe || busy ? 'Đang chuyển Stripe...' : 'Thanh toán Stripe & Đăng ký khóa học'} <Icon name="arrow" size={16} />
-        </button>
-      </div>
-    </Card>
-  </div>;
+    </div>
+  );
 }
 
 function buildExpandedCourseLessons(course: StudentCourseItem): StudentLessonItem[] {
@@ -1428,26 +1741,19 @@ function Courses({
 
   return <div>
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#EDF1F5] pb-4">
-      <div className="inline-flex rounded-xl border border-[#DCE9E7] bg-[#F8FAFC] p-1">
-        <button
-          type="button"
-          onClick={() => setActiveTab('mine')}
-          className={`rounded-lg px-4 py-2 text-[13px] font-semibold transition ${activeTab === 'mine' ? 'bg-[#267B75] text-white shadow-xs' : 'text-[#64748B] hover:text-[#1E293B]'}`}
-        >
-          Khóa học của tôi ({enrolledCourses.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => { setActiveTab('catalog'); if (catalog.length === 0) loadCourseData(); }}
-          className={`rounded-lg px-4 py-2 text-[13px] font-semibold transition ${activeTab === 'catalog' ? 'bg-[#267B75] text-white shadow-xs' : 'text-[#64748B] hover:text-[#1E293B]'}`}
-        >
-          Khám phá &amp; Mua khóa học ({catalog.length})
-        </button>
+      <div className="flex items-center gap-2.5">
+        <h2 className="text-[16px] font-bold text-[#1E293B]">Khóa học của bạn</h2>
+        <span className="rounded-full bg-[#E7F2F0] px-2.5 py-0.5 text-[12px] font-bold text-[#267B75]">
+          {filtered.length} khóa học
+        </span>
       </div>
-      <span className="inline-flex items-center gap-2 rounded-full border border-[#DCE9E7] bg-white px-3.5 py-2 text-[12px] font-medium text-[#475569] shadow-xs">
-        <span className="h-2 w-2 rounded-full bg-[#267B75]" />
-        {activeTab === 'mine' ? `${filtered.length} khóa học của bạn` : `${filteredCatalog.length} khóa học mở bán`}
-      </span>
+      <button
+        type="button"
+        onClick={() => setPage('buy_courses')}
+        className="inline-flex items-center gap-1.5 rounded-xl bg-[#267B75] px-4 py-2 text-[12.5px] font-bold text-white shadow-xs transition hover:bg-[#1D625D]"
+      >
+        <Icon name="plus" size={15} /> Mua thêm khóa học
+      </button>
     </div>
 
     <div className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-[#DCE9E7] bg-[#F8FAFC] p-3">
@@ -1460,32 +1766,20 @@ function Courses({
           className="h-10 w-full rounded-xl border border-[#E2E8F0] bg-white pl-10 pr-4 text-[13px] outline-none transition placeholder:text-[#94A3B8] focus:border-[#267B75]"
         />
       </label>
-      {activeTab === 'mine' ? (
-        <select
-          value={statusFilter}
-          onChange={e => setStatusFilter(e.target.value as 'all' | 'active' | 'completed')}
-          aria-label="Trạng thái khóa học"
-          className="h-10 min-w-[180px] rounded-xl border border-[#E2E8F0] bg-white px-3.5 text-[13px] font-medium text-[#334155] outline-none transition focus:border-[#267B75]"
-        >
-          <option value="all">Tất cả trạng thái</option>
-          <option value="active">Đang diễn ra</option>
-          <option value="completed">Đã hoàn thành</option>
-        </select>
-      ) : (
-        <select
-          value={levelFilter}
-          onChange={e => setLevelFilter(e.target.value)}
-          aria-label="Lọc theo trình độ"
-          className="h-10 min-w-[180px] rounded-xl border border-[#E2E8F0] bg-white px-3.5 text-[13px] font-medium text-[#334155] outline-none transition focus:border-[#267B75]"
-        >
-          <option value="">Tất cả trình độ</option>
-          {catalogLevels.map(lv => <option key={lv} value={lv}>{lv}</option>)}
-        </select>
-      )}
-      {(search || statusFilter !== 'all' || levelFilter) ? (
+      <select
+        value={statusFilter}
+        onChange={e => setStatusFilter(e.target.value as 'all' | 'active' | 'completed')}
+        aria-label="Trạng thái khóa học"
+        className="h-10 min-w-[180px] rounded-xl border border-[#E2E8F0] bg-white px-3.5 text-[13px] font-medium text-[#334155] outline-none transition focus:border-[#267B75]"
+      >
+        <option value="all">Tất cả trạng thái</option>
+        <option value="active">Đang diễn ra</option>
+        <option value="completed">Đã hoàn thành</option>
+      </select>
+      {(search || statusFilter !== 'all') ? (
         <button
           type="button"
-          onClick={() => { setSearch(''); setStatusFilter('all'); setLevelFilter(''); }}
+          onClick={() => { setSearch(''); setStatusFilter('all'); }}
           className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#267B75] px-4 text-[13px] font-semibold text-white transition hover:bg-[#1D625D]"
         >
           Đặt lại lọc
@@ -1497,98 +1791,7 @@ function Courses({
       )}
     </div>
 
-    {activeTab === 'catalog' ? (
-      loading ? (
-        <Card className="p-8 text-center text-[13px] text-[#64748B]">Đang tải danh mục khóa học...</Card>
-      ) : filteredCatalog.length === 0 ? (
-        <Card className="p-10 text-center text-[13px] text-[#64748B]">
-          <p>{catalogError ? `Không kết nối được nguồn khóa học (${catalogError}).` : 'Không tìm thấy khóa học phù hợp.'}</p>
-          <button
-            type="button"
-            onClick={loadCourseData}
-            className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[#267B75] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1D625D]"
-          >
-            Tải lại danh sách khóa học
-          </button>
-        </Card>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {filteredCatalog.map(c => (
-            <article
-              key={c.id}
-              onClick={() => { setPreviewTab('demo'); setActiveDemoIndex(0); setPreviewCourse(c); }}
-              className="group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-[#DCE9E7] bg-white transition duration-200 hover:-translate-y-0.5 hover:border-[#267B75]/40 hover:shadow-[0_10px_22px_rgba(38,123,117,0.1)]"
-            >
-              <div className="relative h-36 overflow-hidden bg-[#E7F2F0]">
-                <img
-                  src={c.thumbnailUrl || '/images/courses/ielts-course.png'}
-                  alt={c.title}
-                  loading="lazy"
-                  className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0F2742]/25 via-transparent to-transparent" />
-                <span className="absolute left-3 top-3 inline-flex items-center rounded-full bg-[#267B75]/95 px-2.5 py-0.5 text-[10.5px] font-bold tracking-wide text-white shadow-sm">
-                  {c.levelName || 'EDUCONNECT'}
-                </span>
-                {c.enrolled ? (
-                  <span className="absolute right-3 top-3 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm">
-                    Đã sở hữu
-                  </span>
-                ) : (
-                  <span className={`absolute right-3 top-3 rounded-full px-2 py-0.5 text-[10px] font-semibold shadow-sm ${c.availableSlotCount > 0 ? 'bg-white/95 text-[#267B75]' : 'bg-slate-100/95 text-slate-600'}`}>
-                    {c.availableSlotCount > 0 ? `${c.availableSlotCount} ca trống` : 'Hết ca trống'}
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-1 flex-col p-4">
-                <h3 className="line-clamp-1 text-[14.5px] font-bold text-[#1E293B] transition group-hover:text-[#267B75]">{c.title}</h3>
-                <p className="mt-1 line-clamp-2 min-h-[30px] text-[11.5px] leading-4 text-[#64748B]">
-                  {c.description || 'Chương trình đào tạo 1:1 chuẩn EduConnect.'}
-                </p>
-                <p className="mt-2 text-[11.5px] text-[#475569]">
-                  GV: <strong className="font-semibold text-[#1E293B]">{c.teacherName}</strong>
-                </p>
-                {(c.startDate || c.endDate) && (
-                  <p className="mt-1 text-[11px] text-[#64748B]">
-                    Thời gian: {c.startDate || '--'} → {c.endDate || '--'}
-                  </p>
-                )}
-                <div className="mt-2.5 flex flex-wrap gap-1.5 text-[10.5px] text-[#475569]">
-                  <span className="rounded-md bg-[#E7F2F0] px-2 py-0.5 font-semibold text-[#267B75]">{c.totalSessions} buổi</span>
-                  <span className="rounded-md bg-[#F8FAFC] px-2 py-0.5 font-medium">{c.totalSlotCount ?? c.availableSlotCount} khung giờ</span>
-                  <span className="rounded-md bg-[#F8FAFC] px-2 py-0.5 font-medium">{Math.max(c.lessonCount, 12)} bài học</span>
-                  <span className="rounded-md bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">{c.enrolledCount ?? 0} học viên</span>
-                </div>
-                <div className="mt-auto flex items-center justify-between gap-2 border-t border-[#EDF1F5] pt-3">
-                  <div>
-                    <span className="block text-[9.5px] font-semibold uppercase tracking-wide text-[#94A3B8]">Học phí tham khảo</span>
-                    <span className="text-[13.5px] font-bold text-[#1E293B]">{formatVnd(getCourseFee(c.title))}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={e => { e.stopPropagation(); setPreviewTab('demo'); setActiveDemoIndex(0); setPreviewCourse(c); }}
-                      className="rounded-xl border border-[#CFE3E0] bg-[#F5FAFA] px-2.5 py-1.5 text-[11px] font-semibold text-[#267B75] transition hover:bg-[#E7F2F0]"
-                    >
-                      Học thử Demo
-                    </button>
-                    <button
-                      type="button"
-                      onClick={e => { e.stopPropagation(); setPreviewTab('info'); setActiveDemoIndex(0); setPreviewCourse(c); }}
-                      className="rounded-xl bg-[#267B75] px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#1D625D]"
-                    >
-                      {c.enrolled ? 'Chi tiết' : 'Mua khóa'}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </article>
-          ))}
-        </div>
-      )
-    ) : null}
-
-    {activeTab === 'mine' && (loading ? (
+    {loading ? (
       <Card className="p-8 text-center text-[13px] text-[#64748B]">Đang tải khóa học của bạn...</Card>
     ) : filtered.length === 0 ? (
       <Card className="p-10 text-center">
@@ -1598,11 +1801,11 @@ function Courses({
             : 'Không tìm thấy khóa học phù hợp.'}
         </p>
         <p className="mt-1.5 text-[12px] text-[#64748B]">
-          Hãy vào mục Chọn lịch học để đăng ký khóa học cố định và chờ Admin duyệt.
+          Hãy vào mục Mua thêm khóa học để đăng ký khóa học mới và chờ Admin duyệt.
         </p>
         <div className="mt-4 flex justify-center">
-          <Button onClick={() => setPage('schedule')}>
-            <Icon name="calendar" size={15} />Chọn lịch học ngay
+          <Button onClick={() => setPage('buy_courses')}>
+            <Icon name="plus" size={15} />Mua thêm khóa học
           </Button>
         </div>
       </Card>
@@ -1667,7 +1870,7 @@ function Courses({
           );
         })}
       </div>
-    ))}
+    )}
 
     {previewCourse && (() => {
       const demoList = previewCourse.demoLessons && previewCourse.demoLessons.length > 0 ? previewCourse.demoLessons : [];
@@ -1817,7 +2020,7 @@ function Courses({
                     onSelectCourseToBuy(id);
                   }}
                 >
-                  <Icon name="calendar" size={15} />Chọn lịch học &amp; Mua khóa học
+                  <Icon name="plus" size={15} />Mua khóa học &amp; Chọn lịch
                 </Button>
               )}
             </div>
@@ -2181,11 +2384,42 @@ function InputField({ label, placeholder, type = 'text', icon }: { label: string
   return <label className="block"><span className="mb-2 block text-[12px] font-semibold text-[#334155]">{label}</span><span className="relative block">{icon && <Icon name={icon} size={16} className="absolute left-3.5 top-3.5 text-[#94A3B8]" />}<input type={type} placeholder={placeholder} className={`h-11 w-full rounded-lg border border-[#D7E0EA] bg-white px-3.5 text-[13px] outline-none placeholder:text-[#94A3B8] focus:border-[#267B75] focus:ring-2 focus:ring-teal-100 ${icon ? 'pl-10' : ''}`} /></span></label>;
 }
 
+async function compressAvatarToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Không thể đọc tệp ảnh.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Tệp ảnh không hợp lệ.'));
+      img.onload = () => {
+        const maxSide = 256;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Không thể xử lý ảnh.'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 function Settings({ onNotice }: { onNotice?: (msg: string) => void }) {
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [phone, setPhone] = useState((user as { phone?: string } | null)?.phone || '');
-  const [avatarPreview, setAvatarPreview] = useState('');
+  const [avatarPreview, setAvatarPreview] = useState(user?.avatarUrl || '');
+  const [savingAvatar, setSavingAvatar] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -2196,13 +2430,17 @@ function Settings({ onNotice }: { onNotice?: (msg: string) => void }) {
   const [syncingTg, setSyncingTg] = useState(false);
 
   useEffect(() => {
+    setAvatarPreview(user?.avatarUrl || '');
+  }, [user?.avatarUrl]);
+
+  useEffect(() => {
     apiRequest<{ connected: boolean; botUsername: string; userId: string }>('/student/telegram')
       .then(data => {
         setConnected(Boolean(data.connected));
         if (data.botUsername) setBotUsername(data.botUsername);
         if (data.userId) setStudentUserId(data.userId);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const handleConnectTelegram = () => {
@@ -2228,24 +2466,55 @@ function Settings({ onNotice }: { onNotice?: (msg: string) => void }) {
     }
   };
 
-  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     if (file.size > 2 * 1024 * 1024) {
       setStatusMsg({ type: 'err', text: 'Ảnh đại diện không được vượt quá 2 MB.' });
       return;
     }
-    setAvatarPreview(URL.createObjectURL(file));
-    setStatusMsg({ type: 'ok', text: 'Đã cập nhật ảnh xem trước.' });
+    setSavingAvatar(true);
+    try {
+      const dataUrl = await compressAvatarToDataUrl(file);
+      setAvatarPreview(dataUrl);
+      const updated = await apiRequest<NonNullable<typeof user>>('/auth/profile', {
+        method: 'PATCH',
+        body: JSON.stringify({ avatarUrl: dataUrl }),
+      });
+      updateUser({ ...user, ...updated, avatarUrl: updated.avatarUrl || dataUrl });
+      setStatusMsg({ type: 'ok', text: 'Đã lưu ảnh đại diện.' });
+      onNotice?.('Đã lưu ảnh đại diện.');
+    } catch (err) {
+      setAvatarPreview(user?.avatarUrl || '');
+      const msg = err instanceof Error ? err.message : 'Không thể lưu ảnh đại diện.';
+      setStatusMsg({ type: 'err', text: msg });
+    } finally {
+      setSavingAvatar(false);
+    }
   };
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!fullName.trim()) {
       setStatusMsg({ type: 'err', text: 'Họ và tên không được để trống.' });
       return;
     }
-    setStatusMsg({ type: 'ok', text: 'Đã lưu thông tin cá nhân.' });
+    setSavingProfile(true);
+    try {
+      const updated = await apiRequest<NonNullable<typeof user>>('/auth/profile', {
+        method: 'PATCH',
+        body: JSON.stringify({ fullName: fullName.trim(), phone: phone.trim() }),
+      });
+      updateUser({ ...user, ...updated });
+      setStatusMsg({ type: 'ok', text: 'Đã lưu thông tin cá nhân.' });
+      onNotice?.('Đã lưu thông tin cá nhân.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Không thể lưu thông tin cá nhân.';
+      setStatusMsg({ type: 'err', text: msg });
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
   const handleChangePassword = (e: React.FormEvent) => {
@@ -2279,41 +2548,75 @@ function Settings({ onNotice }: { onNotice?: (msg: string) => void }) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <Card className="overflow-hidden lg:col-span-4">
-          <div className="h-24 bg-gradient-to-r from-[#267B75] to-[#1D625D]" />
-          <div className="px-6 pb-6 text-center">
-            <label className="group relative -mt-12 inline-flex cursor-pointer">
-              <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-4 border-white bg-[#E7F2F0] text-2xl font-bold text-[#267B75] shadow-md">
-                {avatarPreview ? (
-                  <img src={avatarPreview} alt="Avatar" className="h-full w-full object-cover" />
-                ) : (
-                  (user?.fullName || 'H').charAt(0).toUpperCase()
-                )}
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
+        <div className="space-y-4 lg:col-span-4">
+          <Card className="overflow-hidden">
+            <div className="h-20 bg-gradient-to-r from-[#267B75] to-[#1D625D]" />
+            <div className="px-5 pb-5 text-center">
+              <label className="group relative -mt-10 inline-flex cursor-pointer">
+                <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border-4 border-white bg-[#E7F2F0] text-2xl font-bold text-[#267B75] shadow-md">
+                  {avatarPreview ? (
+                    <img src={avatarPreview} alt="Avatar" className="h-full w-full object-cover" />
+                  ) : (
+                    (user?.fullName || 'H').charAt(0).toUpperCase()
+                  )}
+                </div>
+                <span className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#267B75] text-white shadow-sm transition group-hover:scale-105">
+                  <Icon name="camera" size={13} />
+                </span>
+                <input type="file" accept="image/png,image/jpeg,image/webp" disabled={savingAvatar} className="hidden" onChange={handleAvatarChange} />
+              </label>
+
+              <h3 className="mt-2.5 text-[16px] font-bold text-[#1E293B]">{fullName || user?.fullName || 'Học viên'}</h3>
+              <p className="mt-0.5 text-[12px] text-[#64748B]">{user?.email || 'student@educonnect.vn'}</p>
+
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                <span className="rounded-full bg-[#E7F2F0] px-3 py-1 text-[11px] font-semibold text-[#267B75]">
+                  Học viên EduConnect
+                </span>
+                <span className="rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700">
+                  Đang hoạt động
+                </span>
               </div>
-              <span className="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-[#267B75] text-white shadow-sm transition group-hover:scale-105">
-                <Icon name="camera" size={14} />
-              </span>
-              <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleAvatarChange} />
-            </label>
+            </div>
+          </Card>
 
-            <h3 className="mt-3 text-[17px] font-bold text-[#1E293B]">{fullName || user?.fullName || 'Học viên'}</h3>
-            <p className="mt-0.5 text-[12.5px] text-[#64748B]">{user?.email || 'student@educonnect.vn'}</p>
-
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              <span className="rounded-full bg-[#E7F2F0] px-3 py-1 text-[11px] font-semibold text-[#267B75]">
-                Học viên EduConnect
-              </span>
-              <span className="rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700">
-                Đang hoạt động
+          <Card className="p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[14px] font-bold text-[#1E293B]">Nhắc lịch học qua Telegram</h3>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${connected ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-[#64748B]'
+                  }`}
+              >
+                {connected ? 'Đã bật' : 'Chưa kết nối'}
               </span>
             </div>
-          </div>
-        </Card>
+            <p className="mt-1.5 text-[11.5px] leading-5 text-[#64748B]">
+              Kết nối 1 lần để nhận nhắc lịch tự động trước 15 phút trên Telegram.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleConnectTelegram}
+                className="h-9 flex-1 rounded-xl bg-[#267B75] px-3 text-[12px] font-semibold text-white transition hover:bg-[#1D625D]"
+              >
+                {connected ? 'Mở Telegram Bot' : 'Kết nối Telegram'}
+              </button>
+              <button
+                type="button"
+                onClick={handleSyncTelegram}
+                disabled={syncingTg}
+                className="h-9 flex-1 rounded-xl border border-[#D7E0EA] bg-white px-3 text-[12px] font-semibold text-[#1E293B] transition hover:bg-slate-50 disabled:opacity-50"
+              >
+                {syncingTg ? 'Đang kiểm tra...' : 'Xác nhận đã kết nối'}
+              </button>
+            </div>
+          </Card>
+        </div>
 
-        <div className="space-y-5 lg:col-span-8">
-          <Card className="p-6">
-            <div className="mb-5 flex items-center gap-2.5 border-b border-[#EDF1F5] pb-3.5">
+        <div className="space-y-4 lg:col-span-8">
+          <Card className="p-5">
+            <div className="mb-4 flex items-center gap-2.5 border-b border-[#EDF1F5] pb-3">
               <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#E7F2F0] text-[#267B75]">
                 <Icon name="user" size={16} />
               </span>
@@ -2322,15 +2625,15 @@ function Settings({ onNotice }: { onNotice?: (msg: string) => void }) {
                 <p className="text-[11.5px] text-[#64748B]">Cập nhật họ tên và số điện thoại liên hệ.</p>
               </div>
             </div>
-            <form onSubmit={handleSaveProfile} className="space-y-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <form onSubmit={handleSaveProfile} className="space-y-3.5">
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
                 <label className="block">
                   <span className="mb-1.5 block text-[12px] font-semibold text-[#334155]">Họ và tên</span>
                   <input
                     value={fullName}
                     onChange={e => setFullName(e.target.value)}
                     placeholder="Nhập họ và tên"
-                    className="h-11 w-full rounded-xl border border-[#D7E0EA] bg-white px-3.5 text-[13px] outline-none focus:border-[#267B75] focus:ring-2 focus:ring-teal-100"
+                    className="h-10 w-full rounded-xl border border-[#D7E0EA] bg-white px-3.5 text-[13px] outline-none focus:border-[#267B75] focus:ring-2 focus:ring-teal-100"
                   />
                 </label>
                 <label className="block">
@@ -2338,29 +2641,29 @@ function Settings({ onNotice }: { onNotice?: (msg: string) => void }) {
                   <input
                     value={user?.email || ''}
                     readOnly
-                    className="h-11 w-full cursor-not-allowed rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-[13px] text-[#64748B] outline-none"
+                    className="h-10 w-full cursor-not-allowed rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-[13px] text-[#64748B] outline-none"
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1.5 block text-[12px] font-semibold text-[#334155]">Số điện thoại</span>
+                  <input
+                    value={phone}
+                    onChange={e => setPhone(e.target.value)}
+                    placeholder="Nhập số điện thoại"
+                    className="h-10 w-full rounded-xl border border-[#D7E0EA] bg-white px-3.5 text-[13px] outline-none focus:border-[#267B75] focus:ring-2 focus:ring-teal-100"
                   />
                 </label>
               </div>
-              <label className="block sm:max-w-xs">
-                <span className="mb-1.5 block text-[12px] font-semibold text-[#334155]">Số điện thoại</span>
-                <input
-                  value={phone}
-                  onChange={e => setPhone(e.target.value)}
-                  placeholder="Nhập số điện thoại"
-                  className="h-11 w-full rounded-xl border border-[#D7E0EA] bg-white px-3.5 text-[13px] outline-none focus:border-[#267B75] focus:ring-2 focus:ring-teal-100"
-                />
-              </label>
-              <div className="flex justify-end pt-2">
-                <button type="submit" className="inline-flex h-10 items-center justify-center rounded-xl bg-[#267B75] px-5 text-[13px] font-semibold text-white transition hover:bg-[#1D625D]">
+              <div className="flex justify-end">
+                <button type="submit" className="inline-flex h-9 items-center justify-center rounded-xl bg-[#267B75] px-5 text-[12.5px] font-semibold text-white transition hover:bg-[#1D625D]">
                   Lưu thông tin
                 </button>
               </div>
             </form>
           </Card>
 
-          <Card className="p-6">
-            <div className="mb-5 flex items-center gap-2.5 border-b border-[#EDF1F5] pb-3.5">
+          <Card className="p-5">
+            <div className="mb-4 flex items-center gap-2.5 border-b border-[#EDF1F5] pb-3">
               <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#E7F2F0] text-[#267B75]">
                 <Icon name="lock" size={16} />
               </span>
@@ -2369,8 +2672,8 @@ function Settings({ onNotice }: { onNotice?: (msg: string) => void }) {
                 <p className="text-[11.5px] text-[#64748B]">Thay đổi mật khẩu định kỳ để bảo vệ tài khoản.</p>
               </div>
             </div>
-            <form onSubmit={handleChangePassword} className="space-y-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <form onSubmit={handleChangePassword} className="space-y-3.5">
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
                 <label className="block">
                   <span className="mb-1.5 block text-[12px] font-semibold text-[#334155]">Mật khẩu hiện tại</span>
                   <input
@@ -2378,7 +2681,7 @@ function Settings({ onNotice }: { onNotice?: (msg: string) => void }) {
                     value={currentPassword}
                     onChange={e => setCurrentPassword(e.target.value)}
                     placeholder="••••••"
-                    className="h-11 w-full rounded-xl border border-[#D7E0EA] bg-white px-3.5 text-[13px] outline-none focus:border-[#267B75] focus:ring-2 focus:ring-teal-100"
+                    className="h-10 w-full rounded-xl border border-[#D7E0EA] bg-white px-3.5 text-[13px] outline-none focus:border-[#267B75] focus:ring-2 focus:ring-teal-100"
                   />
                 </label>
                 <label className="block">
@@ -2388,7 +2691,7 @@ function Settings({ onNotice }: { onNotice?: (msg: string) => void }) {
                     value={newPassword}
                     onChange={e => setNewPassword(e.target.value)}
                     placeholder="Tối thiểu 6 ký tự"
-                    className="h-11 w-full rounded-xl border border-[#D7E0EA] bg-white px-3.5 text-[13px] outline-none focus:border-[#267B75] focus:ring-2 focus:ring-teal-100"
+                    className="h-10 w-full rounded-xl border border-[#D7E0EA] bg-white px-3.5 text-[13px] outline-none focus:border-[#267B75] focus:ring-2 focus:ring-teal-100"
                   />
                 </label>
                 <label className="block">
@@ -2398,53 +2701,16 @@ function Settings({ onNotice }: { onNotice?: (msg: string) => void }) {
                     value={confirmPassword}
                     onChange={e => setConfirmPassword(e.target.value)}
                     placeholder="Nhập lại mật khẩu mới"
-                    className="h-11 w-full rounded-xl border border-[#D7E0EA] bg-white px-3.5 text-[13px] outline-none focus:border-[#267B75] focus:ring-2 focus:ring-teal-100"
+                    className="h-10 w-full rounded-xl border border-[#D7E0EA] bg-white px-3.5 text-[13px] outline-none focus:border-[#267B75] focus:ring-2 focus:ring-teal-100"
                   />
                 </label>
               </div>
-              <div className="flex justify-end pt-2">
-                <button type="submit" className="inline-flex h-10 items-center justify-center rounded-xl border border-[#267B75] bg-white px-5 text-[13px] font-semibold text-[#267B75] transition hover:bg-[#E7F2F0]">
+              <div className="flex justify-end">
+                <button type="submit" className="inline-flex h-9 items-center justify-center rounded-xl border border-[#267B75] bg-white px-5 text-[12.5px] font-semibold text-[#267B75] transition hover:bg-[#E7F2F0]">
                   Đổi mật khẩu
                 </button>
               </div>
             </form>
-          </Card>
-
-          <Card className="p-6">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2.5">
-                  <h3 className="text-[15px] font-bold text-[#1E293B]">Nhắc lịch học qua Telegram</h3>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                      connected ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-[#64748B]'
-                    }`}
-                  >
-                    {connected ? 'Đã bật thông báo' : 'Chưa kết nối'}
-                  </span>
-                </div>
-                <p className="mt-1 text-[12px] text-[#64748B]">
-                  Bấm kết nối 1 lần để nhận tin nhắn nhắc lịch học tự động trên Telegram trước 15 phút (không cần nhập mã).
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleConnectTelegram}
-                  className="h-10 rounded-xl bg-[#267B75] px-4 text-[12px] font-semibold text-white transition hover:bg-[#1D625D]"
-                >
-                  {connected ? 'Mở Telegram Bot' : 'Kết nối Telegram'}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSyncTelegram}
-                  disabled={syncingTg}
-                  className="h-10 rounded-xl border border-[#D7E0EA] bg-white px-4 text-[12px] font-semibold text-[#1E293B] transition hover:bg-slate-50 disabled:opacity-50"
-                >
-                  {syncingTg ? 'Đang kiểm tra...' : 'Xác nhận đã kết nối'}
-                </button>
-              </div>
-            </div>
           </Card>
         </div>
       </div>
@@ -2782,7 +3048,12 @@ function StudentRecords() {
 
 export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
   const { user } = useAuth();
-  const { page, navigate: setPage, goBack, reset: resetPage, canGoBack } = usePageNavigation<Page>('dashboard');
+  const { page, navigate: setPage, goBack, reset: resetPage, canGoBack } = usePageNavigation<Page>(
+    () => {
+      const params = new URLSearchParams(window.location.search);
+      return params.has('stripe_session_id') || params.has('stripe_cancel') ? 'buy_courses' : 'dashboard';
+    },
+  );
   const navigatePage = setPage;
   const [availableSlots, setAvailableSlots] = useState<StudentScheduleSlot[]>([]);
   const [mySlots, setMySlots] = useState<StudentScheduleSlot[]>([]);
@@ -2823,7 +3094,7 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
     const timer = window.setInterval(() => {
       apiRequest<StudentNotificationItem[]>('/student/notifications')
         .then(setNotifications)
-        .catch(() => {});
+        .catch(() => { });
     }, 30_000);
     return () => window.clearInterval(timer);
   }, []);
@@ -2872,7 +3143,11 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
       setAvailableSlots(prev => prev.filter(s => !bookedIds.has(s.id)));
       setMySlots(prev => [...bookedSlots, ...prev]);
       const daysSummary = bookedSlots.map(b => `${b.dayOfWeek} (${b.startTime} - ${b.endTime})`).join(' & ');
-      setNotice(`Đã thanh toán MoMo & gửi yêu cầu đăng ký khóa "${courseTitle}" (${daysSummary})! Vui lòng chờ Admin duyệt.`);
+      setNotice(
+        paymentRef
+          ? `Đã thanh toán Stripe & gửi yêu cầu đăng ký khóa "${courseTitle}" (${daysSummary})! Vui lòng chờ Admin duyệt.`
+          : `Đã đăng ký lịch học cho khóa "${courseTitle}" (${daysSummary})!`,
+      );
     } catch (err) {
       await loadSchedules();
       setNotice(err instanceof Error ? err.message : 'Không đặt được lịch học.');
@@ -2906,7 +3181,55 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
 
   const approvedMySlots = mySlots.filter(s => s.status !== 'BOOKED' || s.approvalStatus !== 'PENDING');
   const pendingMySlots = mySlots.filter(s => s.status === 'BOOKED' && s.approvalStatus === 'PENDING');
-  const currentRoomSession = activeRoomSession ?? sessions.filter(isUpcomingClassroomSession).sort(compareClassSessions)[0] ?? null;
+
+  const upcomingRoomSessions: ClassroomSession[] = (() => {
+    const real = sessions.filter(isUpcomingClassroomSession).sort(compareClassSessions);
+    if (real.length > 0) return real;
+    const booked = approvedMySlots.filter(s => s.status === 'BOOKED');
+    if (booked.length === 0) return [];
+    const dayIndexMap: Record<string, number> = {
+      SUNDAY: 0, 'CHỦ NHẬT': 0,
+      MONDAY: 1, 'THỨ HAI': 1, 'THỨ 2': 1,
+      TUESDAY: 2, 'THỨ BA': 2, 'THỨ 3': 2,
+      WEDNESDAY: 3, 'THỨ TƯ': 3, 'THỨ 4': 3,
+      THURSDAY: 4, 'THỨ NĂM': 4, 'THỨ 5': 4,
+      FRIDAY: 5, 'THỨ SÁU': 5, 'THỨ 6': 5,
+      SATURDAY: 6, 'THỨ BẢY': 6, 'THỨ 7': 6,
+    };
+    const generated: ClassroomSession[] = [];
+    const today = new Date();
+    for (let offset = 0; offset < 28 && generated.length < 6; offset++) {
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
+      const dow = d.getDay();
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const dateStr = `${yyyy}-${mm}-${dd}`;
+      for (const slot of booked) {
+        const targetDow = dayIndexMap[(slot.dayOfWeek || '').trim().toUpperCase()];
+        if (targetDow !== dow) continue;
+        const candidate: ClassroomSession = {
+          id: `${slot.id}-${dateStr}`,
+          slotId: slot.id,
+          courseId: slot.courseId,
+          courseTitle: slot.courseTitle,
+          teacherName: slot.teacherName,
+          studentId: slot.studentId ?? undefined,
+          studentName: slot.studentName ?? undefined,
+          sessionDate: dateStr,
+          startTime: slot.startTime.length === 5 ? `${slot.startTime}:00` : slot.startTime,
+          endTime: slot.endTime.length === 5 ? `${slot.endTime}:00` : slot.endTime,
+          status: 'SCHEDULED',
+        };
+        if (isUpcomingClassroomSession(candidate)) {
+          generated.push(candidate);
+        }
+      }
+    }
+    return generated.sort(compareClassSessions).slice(0, 6);
+  })();
+
+  const currentRoomSession = activeRoomSession ?? upcomingRoomSessions[0] ?? null;
   const currentRoomSlot = approvedMySlots.find(s => s.id === currentRoomSession?.slotId)
     ?? activeRoomSlot
     ?? approvedMySlots.find(s => s.status === 'BOOKED')
@@ -2951,8 +3274,30 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
             onSendLeaveRequest={handleSendLeaveRequest}
           />
         )}
-        {page === 'schedule' && <Schedule studentName={user?.fullName || 'Học viên'} availableSlots={availableSlots} mySlots={approvedMySlots} pendingSlots={pendingMySlots} initialCourseFilter={scheduleCourseFilter} onBookCourse={handleBookCourse} onCancel={handleCancelBooking} busy={busy} />}
-        {page === 'courses' && <Courses mySlots={approvedMySlots} availableSlots={availableSlots} initialCourses={myCourses} setPage={setPage} onSelectCourseToBuy={(courseId) => { setScheduleCourseFilter(courseId); navigatePage('schedule'); }} />}
+        {page === 'schedule' && (
+          <Schedule
+            availableSlots={availableSlots}
+            mySlots={approvedMySlots}
+            pendingSlots={pendingMySlots}
+            enrolledCourseIds={myCourses.filter(c => c.enrolled).map(c => c.id)}
+            onBookCourse={handleBookCourse}
+            onCancel={handleCancelBooking}
+            onGoToBuyCourses={() => navigatePage('buy_courses')}
+            busy={busy}
+          />
+        )}
+        {page === 'buy_courses' && (
+          <BuyCourses
+            studentName={user?.fullName || 'Học viên'}
+            availableSlots={availableSlots}
+            mySlots={approvedMySlots}
+            enrolledCourseIds={myCourses.filter(c => c.enrolled).map(c => c.id)}
+            initialCourseFilter={scheduleCourseFilter}
+            onBookCourse={handleBookCourse}
+            busy={busy}
+          />
+        )}
+        {page === 'courses' && <Courses mySlots={approvedMySlots} availableSlots={availableSlots} initialCourses={myCourses} setPage={setPage} onSelectCourseToBuy={(courseId) => { setScheduleCourseFilter(courseId); navigatePage('buy_courses'); }} />}
         {page === 'classroom' && (
           inCall && currentRoomSession ? (
             <LiveClassroom
@@ -2975,12 +3320,29 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
             <CallHistoryPanel
               role="STUDENT"
               history={callHistory}
-              hasActiveSchedule={Boolean(currentRoomSession)}
+              hasActiveSchedule={Boolean(currentRoomSession || currentRoomSlot)}
               canStartCall={Boolean(currentRoomSession && isWithinClassroomWindow(currentRoomSession))}
-              callWindowMessage={currentRoomSession ? `Phòng học mở trước giờ bắt đầu 15 phút · ${describeClassSession(currentRoomSession)}` : undefined}
+              callWindowMessage={
+                currentRoomSession
+                  ? `Phòng học mở trước giờ bắt đầu 15 phút · ${describeClassSession(currentRoomSession)}`
+                  : currentRoomSlot
+                    ? 'Lịch cố định đã được ghi nhận. Nút sẽ sáng lên khi đến giờ buổi học.'
+                    : undefined
+              }
               activeCourseTitle={currentRoomSession?.courseTitle || currentRoomSlot?.courseTitle || 'Phòng học 1:1'}
               activePeerName={currentRoomSession?.teacherName || currentRoomSlot?.teacherName || 'Giáo viên'}
-              activeScheduleText={currentRoomSession ? describeClassSession(currentRoomSession) : undefined}
+              activeScheduleText={
+                currentRoomSession
+                  ? describeClassSession(currentRoomSession)
+                  : currentRoomSlot
+                    ? `${currentRoomSlot.dayOfWeek} · ${currentRoomSlot.startTime} - ${currentRoomSlot.endTime}`
+                    : undefined
+              }
+              upcomingSessions={upcomingRoomSessions}
+              onJoinSession={(session) => {
+                setActiveRoomSession(session);
+                if (isWithinClassroomWindow(session)) setInCall(true);
+              }}
               onStartCall={() => { if (currentRoomSession && isWithinClassroomWindow(currentRoomSession)) setInCall(true); }}
               onGoToSchedule={() => navigatePage('schedule')}
               onBackDashboard={() => resetPage('dashboard')}
@@ -2992,6 +3354,16 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
         {page === 'records' && <StudentRecords />}
       </div>
     </main>
-    {page !== 'support' && page !== 'classroom' && <button onClick={() => navigatePage('support')} className="fixed bottom-6 right-6 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-[#267B75] text-white shadow-[0_10px_30px_rgba(38,123,117,0.35)] transition-transform hover:-translate-y-0.5" aria-label="Mở chat hỗ trợ"><Icon name="message" size={23} /></button>}
+    {!(page === 'classroom' && inCall) && (
+      <SupportChatbot
+        userName={user?.fullName}
+        mySlots={approvedMySlots}
+        pendingSlots={pendingMySlots}
+        upcomingSessions={upcomingRoomSessions}
+        enrolledCourses={myCourses.filter(c => c.enrolled)}
+        availableCourseCount={new Set(availableSlots.map(s => s.courseId)).size}
+        onNavigate={(target) => navigatePage(target as Page)}
+      />
+    )}
   </div>;
 }

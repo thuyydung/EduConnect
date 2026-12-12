@@ -915,7 +915,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
             </div>
           )}
           {view === 'attendance' ? (
-            <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {(() => {
               const bookedWithStudents = schedules.filter(
                 s => (s.status === 'BOOKED' || s.status === 'COMPLETED') && s.studentId && s.approvalStatus !== 'PENDING',
@@ -952,8 +952,8 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
               })
 
               return (
-                <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4">
+                <div className="flex min-h-0 flex-1 flex-col space-y-4 overflow-hidden">
+                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4">
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
@@ -994,10 +994,10 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                     </label>
                   </div>
 
-                  <section className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
-                    <div className="overflow-x-auto">
+                  <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
+                    <div className="min-h-0 flex-1 overflow-auto">
                       <table className="w-full min-w-[980px] border-collapse text-left text-xs">
-                        <thead className="bg-[#0F172A] text-white">
+                        <thead className="sticky top-0 z-10 bg-[#0F172A] text-white">
                           <tr>
                             <th className="px-4 py-3 font-semibold">Học viên</th>
                             <th className="px-4 py-3 font-semibold">Classcode</th>
@@ -2054,7 +2054,6 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
             </section>
             )}
           </div>}
-          <footer className="mt-4 flex shrink-0 justify-between border-t border-[#E2E8F0] pt-4 text-[12px] text-[#64748B]"><span>EduConnect · Hệ thống quản lý học tập</span></footer>
         </div>
       </main>
     </div>
