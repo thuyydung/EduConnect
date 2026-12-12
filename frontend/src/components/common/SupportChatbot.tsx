@@ -37,6 +37,9 @@ interface ChatItem {
 
 interface BotContextData {
   variant: ChatbotVariant;
+  childName?: string;
+  averageScore?: string;
+  attendanceRate?: string;
   mySlots: ChatbotScheduleSlot[];
   pendingSlots: ChatbotScheduleSlot[];
   upcomingSessions: ClassroomSession[];
@@ -68,9 +71,9 @@ const QUICK_TOPICS_BY_VARIANT: Record<ChatbotVariant, string[]> = {
     'Duyệt đơn xin nghỉ của học viên',
   ],
   PARENT: [
-    'Xem tiến độ học tập của con',
-    'Xem điểm bài tập & nhận xét',
-    'Nhận thông báo điểm tự động',
+    'Hôm nay con tôi có lịch học không?',
+    'Xem tiến độ & chuyên cần của con',
+    'Điểm bài tập của con thế nào?',
     'Liên hệ tư vấn trung tâm',
   ],
 };
@@ -195,27 +198,59 @@ function resolveTeacherReply(q: string): { text: string; action?: BotAction } {
   };
 }
 
-function resolveParentReply(q: string): { text: string; action?: BotAction } {
-  if (q.includes('tien do') || q.includes('ket qua') || q.includes('tong quan')) {
+function resolveParentReply(q: string, ctx: BotContextData): { text: string; action?: BotAction } {
+  const childLabel = ctx.childName ? `bé **${ctx.childName}**` : 'con bạn';
+  const now = new Date();
+  const todayIso = toIsoDateLocal(now);
+  const tomorrow = new Date(now);
+  tomorrow.setDate(now.getDate() + 1);
+  const tomorrowIso = toIsoDateLocal(tomorrow);
+
+  if (q.includes('hom nay') || q.includes('ngay mai') || q.includes('lich') || q.includes('sap toi') || q.includes('hoc khong')) {
+    const isTomorrow = q.includes('ngay mai');
+    const targetIso = isTomorrow ? tomorrowIso : todayIso;
+    const labelDay = isTomorrow ? `Ngày mai (${targetIso})` : `Hôm nay (${todayIso})`;
+    const matches = ctx.upcomingSessions.filter(s => s.sessionDate === targetIso);
+    if (matches.length > 0) {
+      const lines = matches
+        .map(s => `• **${s.startTime.slice(0, 5)} – ${s.endTime.slice(0, 5)}**: ${s.courseTitle}`)
+        .join('\n');
+      return {
+        text: `${labelDay} ${childLabel} có **${matches.length} buổi học**:\n${lines}`,
+        action: { label: 'Xem lịch học & thống kê →', target: 'overview' },
+      };
+    }
+    const next = ctx.upcomingSessions[0];
     return {
-      text: 'Phụ huynh có thể xem tổng quan chuyên cần, biểu đồ tiến độ và nhận xét mới nhất từ giáo viên ngay tại mục **Tổng quan học tập**.',
+      text: `${labelDay} ${childLabel} **không có lịch học nào**.${
+        next ? `\nBuổi học sắp tới gần nhất: **${next.sessionDate} · ${next.startTime.slice(0, 5)} – ${next.endTime.slice(0, 5)}** — ${next.courseTitle}.` : ''
+      }`,
+      action: { label: 'Xem Tổng quan →', target: 'overview' },
+    };
+  }
+  if (q.includes('tien do') || q.includes('ket qua') || q.includes('tong quan') || q.includes('chuyen can') || q.includes('khoa')) {
+    const coursesLine = ctx.enrolledCourses.length > 0
+      ? `\nCác khóa đang học: ${ctx.enrolledCourses.map(c => `**${c.title}** (${c.completedLessons ?? 0}/${c.totalSessions ?? 0} buổi)`).join(', ')}.`
+      : '';
+    return {
+      text: `Tình hình học tập của ${childLabel}: Chuyên cần **${ctx.attendanceRate || '--%'}**, Điểm TB **${ctx.averageScore || '--'}**.${coursesLine}`,
       action: { label: 'Xem Tổng quan →', target: 'overview' },
     };
   }
   if (q.includes('diem') || q.includes('bai tap') || q.includes('nhan xet')) {
     return {
-      text: 'Toàn bộ điểm số bài tập, số lần nộp và nhận xét chi tiết của giáo viên được cập nhật tại mục **Điểm & Bài tập**.',
-      action: { label: 'Xem Điểm & Bài tập →', target: 'submissions' },
+      text: `Điểm bài tập trung bình hiện tại của ${childLabel} là **${ctx.averageScore || '--'}**. Quý phụ huynh có thể xem chi tiết từng bài nộp và nhận xét của giáo viên tại mục **Bảng điểm bài tập**.`,
+      action: { label: 'Xem Bảng điểm bài tập →', target: 'submissions' },
     };
   }
   if (q.includes('thong bao') || q.includes('email') || q.includes('tai khoan')) {
     return {
-      text: 'Phụ huynh có thể bật nhận thông báo tự động khi con có điểm mới và cập nhật thông tin liên hệ trong mục **Cài đặt tài khoản**.',
+      text: 'Phụ huynh có thể cập nhật thông tin liên hệ và đổi mật khẩu trong mục **Cài đặt tài khoản**.',
       action: { label: 'Mở Cài đặt tài khoản →', target: 'settings' },
     };
   }
   return {
-    text: 'Xin chào Quý phụ huynh! Mình hỗ trợ hướng dẫn xem **Tiến độ học tập**, **Điểm bài tập & Nhận xét giáo viên** và **Thông báo tự động** của con.',
+    text: `Xin chào Quý phụ huynh! Mình có thể tra cứu ngay **lịch học hôm nay/sắp tới**, **chuyên cần** và **điểm bài tập** của ${childLabel}. Hãy chọn nhanh câu hỏi bên dưới nhé!`,
   };
 }
 
@@ -224,7 +259,7 @@ function resolveBotReply(raw: string, ctx: BotContextData): { text: string; acti
 
   if (ctx.variant === 'PUBLIC') return resolvePublicReply(q, ctx.publicCourses);
   if (ctx.variant === 'TEACHER') return resolveTeacherReply(q);
-  if (ctx.variant === 'PARENT') return resolveParentReply(q);
+  if (ctx.variant === 'PARENT') return resolveParentReply(q, ctx);
 
   const now = new Date();
   const todayIdx = now.getDay();
@@ -387,6 +422,9 @@ function resolveBotReply(raw: string, ctx: BotContextData): { text: string; acti
 export function SupportChatbot({
   variant = 'STUDENT',
   userName,
+  childName,
+  averageScore,
+  attendanceRate,
   mySlots = [],
   pendingSlots = [],
   upcomingSessions = [],
@@ -400,6 +438,9 @@ export function SupportChatbot({
 }: {
   variant?: ChatbotVariant;
   userName?: string;
+  childName?: string;
+  averageScore?: string;
+  attendanceRate?: string;
   mySlots?: ChatbotScheduleSlot[];
   pendingSlots?: ChatbotScheduleSlot[];
   upcomingSessions?: ClassroomSession[];
@@ -468,6 +509,9 @@ export function SupportChatbot({
 
     const reply = resolveBotReply(trimmed, {
       variant,
+      childName,
+      averageScore,
+      attendanceRate,
       mySlots,
       pendingSlots,
       upcomingSessions,

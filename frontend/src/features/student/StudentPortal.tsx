@@ -1383,8 +1383,8 @@ function BuyCourses({
                     key={group.courseId}
                     onClick={() => setSelectedCourseId(group.courseId)}
                     className={`group flex cursor-pointer flex-col overflow-hidden rounded-2xl border bg-white transition duration-200 ${selected
-                        ? 'border-[#267B75] ring-2 ring-[#267B75]/25 shadow-[0_10px_24px_rgba(23,107,99,0.12)]'
-                        : 'border-[#DCE9E7] hover:-translate-y-0.5 hover:border-[#267B75]/50 hover:shadow-[0_10px_22px_rgba(28,80,75,0.08)]'
+                      ? 'border-[#267B75] ring-2 ring-[#267B75]/25 shadow-[0_10px_24px_rgba(23,107,99,0.12)]'
+                      : 'border-[#DCE9E7] hover:-translate-y-0.5 hover:border-[#267B75]/50 hover:shadow-[0_10px_22px_rgba(28,80,75,0.08)]'
                       }`}
                   >
                     <div className={`h-1.5 w-full bg-gradient-to-r ${badge.bar}`} />
@@ -1449,8 +1449,8 @@ function BuyCourses({
                               void handleStripePayment(group.courseTitle, group.slots.map(s => s.id), group.courseId);
                             }}
                             className={`shrink-0 rounded-xl px-3.5 py-2 text-[12px] font-bold transition disabled:opacity-50 ${selected
-                                ? 'bg-[#635BFF] text-white shadow-xs hover:bg-[#5249EB]'
-                                : 'bg-[#E7F2F0] text-[#176B63] hover:bg-[#176B63] hover:text-white'
+                              ? 'bg-[#635BFF] text-white shadow-xs hover:bg-[#5249EB]'
+                              : 'bg-[#E7F2F0] text-[#176B63] hover:bg-[#176B63] hover:text-white'
                               }`}
                           >
                             {selected ? 'Thanh toán →' : 'Đăng ký ngay'}
@@ -1589,12 +1589,18 @@ function Courses({
   setPage,
   initialCourses = [],
   onSelectCourseToBuy,
+  openCourseRequest,
+  onClearOpenRequest,
+  onExerciseNotice,
 }: {
   mySlots: StudentScheduleSlot[];
   availableSlots: StudentScheduleSlot[];
   setPage: (page: Page) => void;
   initialCourses?: StudentCourseItem[];
   onSelectCourseToBuy: (courseId: string) => void;
+  openCourseRequest?: { courseId?: string; courseTitle?: string; tab: 'Bài học' | 'Bài tập' } | null;
+  onClearOpenRequest?: () => void;
+  onExerciseNotice?: (msg: string) => void;
 }) {
   const [activeTab, setActiveTab] = useState<'mine' | 'catalog'>('mine');
   const [courses, setCourses] = useState<StudentCourseItem[]>(initialCourses);
@@ -1605,6 +1611,7 @@ function Courses({
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'completed'>('all');
   const [levelFilter, setLevelFilter] = useState('');
   const [selectedCourse, setSelectedCourse] = useState<StudentCourseItem | null>(null);
+  const [detailInitialTab, setDetailInitialTab] = useState<'Bài học' | 'Bài tập' | 'Báo cáo học tập'>('Bài học');
   const [previewCourse, setPreviewCourse] = useState<CatalogCourseItem | null>(null);
   const [previewTab, setPreviewTab] = useState<'demo' | 'info'>('demo');
   const [activeDemoIndex, setActiveDemoIndex] = useState(0);
@@ -1763,8 +1770,8 @@ function Courses({
 
   const filtered = enrolledCourses.filter(c => {
     const matchesSearch =
-      c.title.toLowerCase().includes(search.toLowerCase()) ||
-      c.teacherName.toLowerCase().includes(search.toLowerCase()) ||
+      (c.title || '').toLowerCase().includes(search.toLowerCase()) ||
+      (c.teacherName || '').toLowerCase().includes(search.toLowerCase()) ||
       (c.levelName && c.levelName.toLowerCase().includes(search.toLowerCase()));
     if (!matchesSearch) return false;
     const { isCompleted } = getCourseProgress(c);
@@ -1772,6 +1779,20 @@ function Courses({
     if (statusFilter === 'active') return !isCompleted;
     return true;
   });
+
+  useEffect(() => {
+    if (!openCourseRequest) return;
+    const pool = enrolledCourses.length > 0 ? enrolledCourses : mergedCourses;
+    const matched =
+      pool.find(c => openCourseRequest.courseId && c.id === openCourseRequest.courseId) ||
+      pool.find(c => openCourseRequest.courseTitle && c.title.toLowerCase() === openCourseRequest.courseTitle.toLowerCase()) ||
+      pool[0];
+    if (matched) {
+      setDetailInitialTab(openCourseRequest.tab);
+      setSelectedCourse(matched);
+      onClearOpenRequest?.();
+    }
+  }, [openCourseRequest, courses, mySlots]);
 
   if (selectedCourse) {
     return (
@@ -1792,6 +1813,8 @@ function Courses({
         <CourseDetail
           course={selectedCourse}
           courseSlots={mySlots.filter(s => s.courseId === selectedCourse.id)}
+          initialTab={detailInitialTab}
+          onExerciseNotice={onExerciseNotice}
         />
       </div>
     );
@@ -2125,12 +2148,19 @@ function Courses({
 function CourseDetail({
   course,
   courseSlots,
+  initialTab = 'Bài học',
+  onExerciseNotice,
 }: {
   course: StudentCourseItem;
   courseSlots: StudentScheduleSlot[];
+  initialTab?: 'Bài học' | 'Bài tập' | 'Báo cáo học tập';
+  onExerciseNotice?: (msg: string) => void;
 }) {
   const tabs = ['Bài học', 'Bài tập', 'Báo cáo học tập'] as const;
-  const [tab, setTab] = useState<(typeof tabs)[number]>('Bài học');
+  const [tab, setTab] = useState<(typeof tabs)[number]>(initialTab);
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
   const [lessonStatusFilter, setLessonStatusFilter] = useState<'all' | 'done' | 'todo'>('all');
   const [slideModal, setSlideModal] = useState<{ title: string; slides: EduSlide[] } | null>(null);
   const [exerciseModal, setExerciseModal] = useState<{
@@ -2161,7 +2191,7 @@ function CourseDetail({
     });
   };
 
-  const allLessons = expandCourseLessons(course, course.lessons);
+  const allLessons = expandCourseLessons(course, Array.isArray(course.lessons) ? course.lessons : []);
   const stats = computeSessionStats(courseSlots, [course], new Date());
   const totalSessions = stats.total || course.totalSessions || 36;
   const completedLessonsCount =
@@ -2223,7 +2253,11 @@ function CourseDetail({
               method: 'POST',
               body: JSON.stringify({ answersJson: JSON.stringify(answers), fileUrl: uploaded?.storagePath ?? null }),
             });
-            if (typeof submitted.score !== 'number') return;
+            if (typeof submitted.score !== 'number') {
+              onExerciseNotice?.('Đã nộp bài tập! Giáo viên sẽ chấm điểm và gửi kết quả về cho Phụ huynh.');
+              return;
+            }
+            onExerciseNotice?.(`Đã chấm điểm tự động: ${submitted.score}/10. Kết quả đã được gửi về cho Phụ huynh!`);
             const totalCount = exerciseModal.exercises.reduce((total, exercise) => total + exercise.questions.length, 0);
             return {
               score: submitted.score,
@@ -2345,7 +2379,10 @@ function CourseDetail({
         {tab === 'Bài tập' && (
           <div className="space-y-3">
             {allLessons.map((lesson) => {
-              const exercises = safeParseJson<EduExercise[]>(lesson.exercisesJson, []);
+              const rawExercises = safeParseJson<EduExercise[]>(lesson.exercisesJson, []);
+              const exercises = (Array.isArray(rawExercises) ? rawExercises : []).filter(
+                (ex): ex is EduExercise => Boolean(ex && Array.isArray(ex.questions) && ex.questions.length > 0),
+              );
               if (exercises.length === 0) return null;
               const result = exerciseResults[lesson.id];
               const isExDone = Boolean(result);
@@ -3157,6 +3194,24 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [scheduleCourseFilter, setScheduleCourseFilter] = useState('');
+  const [justEndedCall, setJustEndedCall] = useState<{ courseId?: string; courseTitle: string; durationSeconds: number } | null>(() => {
+    try {
+      const raw = localStorage.getItem('educonnect_last_completed_call');
+      return raw ? (JSON.parse(raw) as { courseId?: string; courseTitle: string; durationSeconds: number }) : null;
+    } catch {
+      return null;
+    }
+  });
+  const saveLastCompletedCall = (val: { courseId?: string; courseTitle: string; durationSeconds: number } | null) => {
+    setJustEndedCall(val);
+    try {
+      if (val) localStorage.setItem('educonnect_last_completed_call', JSON.stringify(val));
+      else localStorage.removeItem('educonnect_last_completed_call');
+    } catch {
+      // ignore storage errors
+    }
+  };
+  const [openCourseRequest, setOpenCourseRequest] = useState<{ courseId?: string; courseTitle?: string; tab: 'Bài học' | 'Bài tập' } | null>(null);
 
   const loadSchedules = async (silent = false) => {
     try {
@@ -3391,7 +3446,18 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
             busy={busy}
           />
         )}
-        {page === 'courses' && <Courses mySlots={approvedMySlots} availableSlots={availableSlots} initialCourses={myCourses} setPage={setPage} onSelectCourseToBuy={(courseId) => { setScheduleCourseFilter(courseId); navigatePage('buy_courses'); }} />}
+        {page === 'courses' && (
+          <Courses
+            mySlots={approvedMySlots}
+            availableSlots={availableSlots}
+            initialCourses={myCourses}
+            setPage={setPage}
+            onSelectCourseToBuy={(courseId) => { setScheduleCourseFilter(courseId); navigatePage('buy_courses'); }}
+            openCourseRequest={openCourseRequest}
+            onClearOpenRequest={() => setOpenCourseRequest(null)}
+            onExerciseNotice={setNotice}
+          />
+        )}
         {page === 'classroom' && (
           inCall && (currentRoomSession || currentRoomSlot) ? (
             <LiveClassroom
@@ -3401,54 +3467,102 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
               peerName={currentRoomSession?.teacherName || currentRoomSlot?.teacherName || 'Giáo viên'}
               courseTitle={currentRoomSession?.courseTitle || currentRoomSlot?.courseTitle || 'Phòng học 1:1'}
               onLeave={(summary: CallEndSummary) => {
-                void summary;
                 setInCall(false);
+                saveLastCompletedCall({
+                  courseId: currentRoomSession?.courseId || currentRoomSlot?.courseId,
+                  courseTitle: currentRoomSession?.courseTitle || currentRoomSlot?.courseTitle || 'Buổi học 1:1',
+                  durationSeconds: summary.durationSeconds,
+                });
                 Promise.all([
                   apiRequest<CallHistoryEntry[]>('/classroom/call-history'),
                   apiRequest<ClassroomSession[]>('/student/sessions'),
                 ]).then(([history, sessionData]) => { setCallHistory(history); setSessions(sessionData); }).catch(() => undefined);
-                setNotice('Đã kết thúc buổi học. Lịch sử và bản ghi được đồng bộ theo buổi học.');
+                setNotice('Đã kết thúc buổi học. Hãy chuyển sang làm bài tập để hệ thống chấm điểm & gửi về cho Phụ huynh!');
               }}
             />
           ) : (
-            <CallHistoryPanel
-              role="STUDENT"
-              history={callHistory}
-              hasActiveSchedule={Boolean(currentRoomSession || currentRoomSlot)}
-              canStartCall={Boolean(currentRoomSession && isWithinClassroomWindow(currentRoomSession))}
-              callWindowMessage={
-                currentRoomSession
-                  ? `Phòng học mở trước giờ bắt đầu 15 phút · ${describeClassSession(currentRoomSession)}`
-                  : currentRoomSlot
-                    ? 'Lịch cố định đã được ghi nhận. Nút sẽ sáng lên khi đến giờ buổi học.'
-                    : undefined
-              }
-              activeCourseTitle={currentRoomSession?.courseTitle || currentRoomSlot?.courseTitle || 'Phòng học 1:1'}
-              activePeerName={currentRoomSession?.teacherName || currentRoomSlot?.teacherName || 'Giáo viên'}
-              activeScheduleText={
-                currentRoomSession
-                  ? describeClassSession(currentRoomSession)
-                  : currentRoomSlot
-                    ? `${currentRoomSlot.dayOfWeek} · ${currentRoomSlot.startTime} - ${currentRoomSlot.endTime}`
-                    : undefined
-              }
-              upcomingSessions={upcomingRoomSessions}
-              onJoinSession={(session) => {
-                setActiveRoomSession(session);
-                if (isWithinClassroomWindow(session)) {
-                  setNotice('');
-                  setInCall(true);
+            <div className="space-y-5">
+              {justEndedCall && (
+                <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-gradient-to-r from-[#E7F2F0] to-[#F3FAF8] p-5 shadow-xs">
+                  <div>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#176B63] px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-white">
+                      Hoàn thành buổi học 1:1
+                    </span>
+                    <h3 className="mt-2 text-[16px] font-bold text-[#0F2742]">
+                      {justEndedCall.courseTitle} ({String(Math.floor(justEndedCall.durationSeconds / 60)).padStart(2, '0')}:{String(justEndedCall.durationSeconds % 60).padStart(2, '0')})
+                    </h3>
+                    <p className="mt-1 text-[12.5px] text-[#475569]">
+                      Bước tiếp theo: Làm bài tập thực hành của khóa học để chấm điểm &amp; tự động gửi kết quả về cho Phụ huynh.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => saveLastCompletedCall(null)}
+                      className="rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2 text-xs font-semibold text-[#475569] hover:bg-slate-50"
+                    >
+                      Ẩn
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenCourseRequest({
+                          courseId: justEndedCall.courseId,
+                          courseTitle: justEndedCall.courseTitle,
+                          tab: 'Bài tập',
+                        });
+                        navigatePage('courses');
+                      }}
+                      className="inline-flex items-center gap-2 rounded-xl bg-[#176B63] px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#0F6352]"
+                    >
+                      📝 Làm bài tập ngay <Icon name="arrow" size={14} />
+                    </button>
+                  </div>
+                </div>
+              )}
+              <CallHistoryPanel
+                role="STUDENT"
+                history={callHistory}
+                hasActiveSchedule={Boolean(currentRoomSession || currentRoomSlot)}
+                canStartCall={Boolean(currentRoomSession && isWithinClassroomWindow(currentRoomSession))}
+                callWindowMessage={
+                  currentRoomSession
+                    ? `Phòng học mở trước giờ bắt đầu 15 phút · ${describeClassSession(currentRoomSession)}`
+                    : currentRoomSlot
+                      ? 'Lịch cố định đã được ghi nhận. Nút sẽ sáng lên khi đến giờ buổi học.'
+                      : undefined
                 }
-              }}
-              onStartCall={() => {
-                if (currentRoomSession && isWithinClassroomWindow(currentRoomSession)) {
-                  setNotice('');
-                  setInCall(true);
+                activeCourseTitle={currentRoomSession?.courseTitle || currentRoomSlot?.courseTitle || 'Phòng học 1:1'}
+                activePeerName={currentRoomSession?.teacherName || currentRoomSlot?.teacherName || 'Giáo viên'}
+                activeScheduleText={
+                  currentRoomSession
+                    ? describeClassSession(currentRoomSession)
+                    : currentRoomSlot
+                      ? `${currentRoomSlot.dayOfWeek} · ${currentRoomSlot.startTime} - ${currentRoomSlot.endTime}`
+                      : undefined
                 }
-              }}
-              onGoToSchedule={() => navigatePage('schedule')}
-              onBackDashboard={() => resetPage('dashboard')}
-            />
+                upcomingSessions={upcomingRoomSessions}
+                onJoinSession={(session) => {
+                  setActiveRoomSession(session);
+                  if (isWithinClassroomWindow(session)) {
+                    setNotice('');
+                    setInCall(true);
+                  }
+                }}
+                onStartCall={() => {
+                  if (currentRoomSession && isWithinClassroomWindow(currentRoomSession)) {
+                    setNotice('');
+                    setInCall(true);
+                  }
+                }}
+                onGoToSchedule={() => navigatePage('schedule')}
+                onOpenExercise={(entry) => {
+                  setOpenCourseRequest({ courseTitle: entry.courseTitle, tab: 'Bài tập' });
+                  navigatePage('courses');
+                }}
+                onBackDashboard={() => resetPage('dashboard')}
+              />
+            </div>
           )
         )}
         {page === 'settings' && <Settings onNotice={setNotice} />}

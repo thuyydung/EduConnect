@@ -37,6 +37,7 @@ export function CallHistoryPanel({
   callWindowMessage,
   upcomingSessions = [],
   onJoinSession,
+  onOpenExercise,
   onGoToSchedule,
   onBackDashboard,
 }: {
@@ -51,6 +52,7 @@ export function CallHistoryPanel({
   callWindowMessage?: string;
   upcomingSessions?: ClassroomSession[];
   onJoinSession?: (session: ClassroomSession) => void;
+  onOpenExercise?: (entry: CallHistoryEntry) => void;
   onGoToSchedule?: () => void;
   onBackDashboard?: () => void;
 }) {
@@ -359,17 +361,28 @@ function formatTimeShort(t: string) {
                     <td className="px-4 py-3.5 font-mono text-xs">{formatDuration(item.durationSeconds)}</td>
                     <td className="px-4 py-3.5 text-xs text-[#64748B]">{item.endedAt}</td>
                     <td className="px-4 py-3.5">
-                      {item.recordUrl ? (
-                        <button
-                          type="button"
-                          onClick={() => setPlayingEntry(item)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#E7F2F0] px-3 py-1.5 text-xs font-semibold text-[#267B75] hover:bg-teal-100"
-                        >
-                          ▶ Xem lại Record
-                        </button>
-                      ) : (
-                        <span className="text-xs text-[#94A3B8]">Không có bản ghi</span>
-                      )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {item.recordUrl ? (
+                          <button
+                            type="button"
+                            onClick={() => setPlayingEntry(item)}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#E7F2F0] px-3 py-1.5 text-xs font-semibold text-[#267B75] hover:bg-teal-100"
+                          >
+                            ▶ Xem lại Record
+                          </button>
+                        ) : (
+                          <span className="text-xs text-[#94A3B8]">Không có bản ghi</span>
+                        )}
+                        {onOpenExercise && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenExercise(item)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#176B63] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0F6352]"
+                          >
+                            📝 Làm bài tập
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
