@@ -1,5 +1,6 @@
 package com.educonnect.service;
 
+import com.educonnect.entity.ScheduleSlot;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -118,6 +119,47 @@ public class TelegramNotificationService {
             log.warn("Failed to sync Telegram getUpdates for user {}: {}", userId, ex.getMessage());
             return null;
         }
+    }
+
+    /**
+     * Builds the standardized class reminder message for both Telegram (HTML) and in-app notifications.
+     */
+    public String buildClassReminderMessage(ScheduleSlot slot, boolean html) {
+        String studentName = slot.getStudent() != null && slot.getStudent().getFullName() != null
+            ? slot.getStudent().getFullName()
+            : "Học viên";
+        String courseTitle = slot.getCourse() != null && slot.getCourse().getTitle() != null
+            ? slot.getCourse().getTitle()
+            : "Khóa học EduConnect";
+        String startTime = slot.getStartTime() != null ? slot.getStartTime().toString().substring(0, 5) : "--:--";
+        String endTime = slot.getEndTime() != null ? slot.getEndTime().toString().substring(0, 5) : "--:--";
+
+        if (html) {
+            studentName = escapeHtml(studentName);
+            courseTitle = escapeHtml(courseTitle);
+        }
+
+        String bOpen = html ? "<b>" : "";
+        String bClose = html ? "</b>" : "";
+
+        return "⏰ ⏰ ⏰ " + bOpen + "[THÔNG BÁO NHẮC LỊCH HỌC]" + bClose + " ⏰ ⏰ ⏰\n"
+            + "EduConnect xin phép được nhắc lịch học của học viên có buổi học " + bOpen + "ngày hôm nay" + bClose + " như sau\n"
+            + "✅ " + bOpen + "Thông tin học của bạn:" + bClose + "\n"
+            + "Hôm nay bạn " + bOpen + studentName + bClose + " có buổi học môn " + bOpen + courseTitle + bClose
+            + " vào lúc " + bOpen + startTime + " - " + endTime + bClose + ".\n"
+            + "💻 Học viên chuẩn bị thiết bị, tài khoản đăng nhập EduConnect và " + bOpen + "vào lớp sớm 5 phút" + bClose + " nhé ạ!\n\n"
+            + "📌 " + bOpen + "LƯU Ý:" + bClose + " Trong quá trình vào lớp nếu gặp vấn đề về kĩ thuật vui lòng nhắn tin cho thầy cô quản lý lớp để được hỗ trợ kịp thời ạ.\n\n"
+            + "📞 Nếu có bất cứ vấn đề gì cần hỗ trợ, vui lòng liên hệ với " + bOpen + "Quản lý lớp" + bClose + " hoặc "
+            + bOpen + "hotline 0862 663 466" + bClose + " để được hỗ trợ kịp thời.\n"
+            + "❤️ EduConnect xin cảm ơn!";
+    }
+
+    private String escapeHtml(String input) {
+        if (input == null) return "";
+        return input
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;");
     }
 
     private String escapeJson(String input) {

@@ -623,20 +623,10 @@ public class AdminController {
         Notification notification = new Notification();
         notification.setUser(slot.getStudent());
         notification.setType(NotificationType.CLASS_REMINDER_15M);
-        notification.setTitle("Nhắc lịch học sắp tới (15 phút)");
-        notification.setMessage(
-            "Lớp [" + slot.getCourse().getClassCode() + "] "
-                + slot.getCourse().getTitle()
-                + " với GV " + slot.getTeacher().getFullName()
-                + " (" + slot.getDayOfWeek() + ", " + slot.getStartTime().toString().substring(0, 5)
-                + " - " + slot.getEndTime().toString().substring(0, 5) + ") sắp bắt đầu."
-        );
+        notification.setTitle("[THÔNG BÁO NHẮC LỊCH HỌC]");
+        notification.setMessage(telegramNotificationService.buildClassReminderMessage(slot, false));
         notificationRepository.save(notification);
-        String tgText = "<b>[EduConnect] Nhắc lịch học (15 phút)</b>\n"
-            + "Lớp: <b>" + slot.getCourse().getClassCode() + "</b> - " + slot.getCourse().getTitle() + "\n"
-            + "Giáo viên: " + slot.getTeacher().getFullName() + "\n"
-            + "Thời gian: " + slot.getDayOfWeek() + ", " + slot.getStartTime().toString().substring(0, 5)
-            + " - " + slot.getEndTime().toString().substring(0, 5);
+        String tgText = telegramNotificationService.buildClassReminderMessage(slot, true);
         telegramNotificationService.sendMessage(slot.getStudent().getTelegramChatId(), tgText);
         slot.setReminded15m(true);
         return ResponseEntity.ok(toScheduleResponse(scheduleSlotRepository.save(slot)));
