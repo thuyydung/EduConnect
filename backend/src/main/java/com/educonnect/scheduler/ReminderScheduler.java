@@ -6,6 +6,7 @@ import com.educonnect.entity.ScheduleSlot;
 import com.educonnect.entity.ScheduleStatus;
 import com.educonnect.repository.NotificationRepository;
 import com.educonnect.repository.ScheduleSlotRepository;
+import com.educonnect.service.TelegramNotificationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -27,13 +28,16 @@ public class ReminderScheduler {
 
     private final ScheduleSlotRepository scheduleSlotRepository;
     private final NotificationRepository notificationRepository;
+    private final TelegramNotificationService telegramNotificationService;
 
     public ReminderScheduler(
         ScheduleSlotRepository scheduleSlotRepository,
-        NotificationRepository notificationRepository
+        NotificationRepository notificationRepository,
+        TelegramNotificationService telegramNotificationService
     ) {
         this.scheduleSlotRepository = scheduleSlotRepository;
         this.notificationRepository = notificationRepository;
+        this.telegramNotificationService = telegramNotificationService;
     }
 
     /**
@@ -66,6 +70,11 @@ public class ReminderScheduler {
                         + " sẽ bắt đầu lúc " + slot.getStartTime().toString().substring(0, 5) + "."
                 );
                 notificationRepository.save(notification);
+                String tgText = "<b>[EduConnect] Nhắc lịch học (còn 15 phút)</b>\n"
+                    + "Lớp: <b>" + slot.getCourse().getClassCode() + "</b> - " + slot.getCourse().getTitle() + "\n"
+                    + "Giáo viên: " + slot.getTeacher().getFullName() + "\n"
+                    + "Giờ học: " + slot.getStartTime().toString().substring(0, 5) + " - " + slot.getEndTime().toString().substring(0, 5);
+                telegramNotificationService.sendMessage(slot.getStudent().getTelegramChatId(), tgText);
                 slot.setReminded15m(true);
                 scheduleSlotRepository.save(slot);
                 log.info("Sent 15-minute reminder for slot {} to student {}", slot.getId(), slot.getStudent().getEmail());

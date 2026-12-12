@@ -17,6 +17,7 @@ import com.educonnect.repository.LevelLessonRepository;
 import com.educonnect.repository.NotificationRepository;
 import com.educonnect.repository.ScheduleSlotRepository;
 import com.educonnect.repository.UserRepository;
+import com.educonnect.service.TelegramNotificationService;
 import jakarta.validation.Valid;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -50,6 +51,7 @@ public class AdminController {
     private final CourseLevelRepository courseLevelRepository;
     private final LevelLessonRepository levelLessonRepository;
     private final NotificationRepository notificationRepository;
+    private final TelegramNotificationService telegramNotificationService;
     private final PasswordEncoder passwordEncoder;
 
     public AdminController(
@@ -60,6 +62,7 @@ public class AdminController {
         CourseLevelRepository courseLevelRepository,
         LevelLessonRepository levelLessonRepository,
         NotificationRepository notificationRepository,
+        TelegramNotificationService telegramNotificationService,
         PasswordEncoder passwordEncoder
     ) {
         this.userRepository = userRepository;
@@ -69,6 +72,7 @@ public class AdminController {
         this.courseLevelRepository = courseLevelRepository;
         this.levelLessonRepository = levelLessonRepository;
         this.notificationRepository = notificationRepository;
+        this.telegramNotificationService = telegramNotificationService;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -625,6 +629,12 @@ public class AdminController {
                 + " - " + slot.getEndTime().toString().substring(0, 5) + ") sắp bắt đầu."
         );
         notificationRepository.save(notification);
+        String tgText = "<b>[EduConnect] Nhắc lịch học (15 phút)</b>\n"
+            + "Lớp: <b>" + slot.getCourse().getClassCode() + "</b> - " + slot.getCourse().getTitle() + "\n"
+            + "Giáo viên: " + slot.getTeacher().getFullName() + "\n"
+            + "Thời gian: " + slot.getDayOfWeek() + ", " + slot.getStartTime().toString().substring(0, 5)
+            + " - " + slot.getEndTime().toString().substring(0, 5);
+        telegramNotificationService.sendMessage(slot.getStudent().getTelegramChatId(), tgText);
         slot.setReminded15m(true);
         return ResponseEntity.ok(toScheduleResponse(scheduleSlotRepository.save(slot)));
     }

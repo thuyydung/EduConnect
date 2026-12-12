@@ -1753,13 +1753,114 @@ function InputField({ label, placeholder, type = 'text', icon }: { label: string
   return <label className="block"><span className="mb-2 block text-[12px] font-semibold text-[#334155]">{label}</span><span className="relative block">{icon && <Icon name={icon} size={16} className="absolute left-3.5 top-3.5 text-[#94A3B8]" />}<input type={type} placeholder={placeholder} className={`h-11 w-full rounded-lg border border-[#D7E0EA] bg-white px-3.5 text-[13px] outline-none placeholder:text-[#94A3B8] focus:border-[#0B58A6] focus:ring-2 focus:ring-blue-100 ${icon ? 'pl-10' : ''}`} /></span></label>;
 }
 
-function Settings() {
-  return <div className="mx-auto max-w-[870px]">
-    <div className="mb-5"><h2 className="text-[18px] font-bold text-[#1E293B]">Thông tin tài khoản</h2><p className="mt-1 text-[12px] text-[#64748B]">Cập nhật thông tin cá nhân và bảo mật tài khoản.</p></div>
+function Settings({ onNotice }: { onNotice: (msg: string) => void }) {
+  const [telegramChatId, setTelegramChatId] = useState('');
+  const [botConfigured, setBotConfigured] = useState(false);
+  const [savingTg, setSavingTg] = useState(false);
+  const [testingTg, setTestingTg] = useState(false);
+
+  useEffect(() => {
+    apiRequest<{ telegramChatId: string; botConfigured: boolean }>('/student/telegram')
+      .then(data => {
+        setTelegramChatId(data.telegramChatId || '');
+        setBotConfigured(Boolean(data.botConfigured));
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleSaveTelegram = async () => {
+    setSavingTg(true);
+    try {
+      await apiRequest('/student/telegram', {
+        method: 'PUT',
+        body: JSON.stringify({ telegramChatId }),
+      });
+      onNotice('Đã lưu Telegram Chat ID! Hệ thống sẽ tự động nhắc lịch học trước 15 phút.');
+    } catch (err) {
+      onNotice(err instanceof Error ? err.message : 'Không lưu được Telegram Chat ID.');
+    } finally {
+      setSavingTg(false);
+    }
+  };
+
+  const handleTestTelegram = async () => {
+    setTestingTg(true);
+    try {
+      const res = await apiRequest<{ sent: boolean; message: string }>('/student/telegram/test', {
+        method: 'POST',
+      });
+      onNotice(res.message);
+    } catch (err) {
+      onNotice(err instanceof Error ? err.message : 'Không gửi được tin nhắn test Telegram.');
+    } finally {
+      setTestingTg(false);
+    }
+  };
+
+  return <div className="mx-auto max-w-[870px] space-y-6">
+    <div>
+      <div className="mb-4"><h2 className="text-[18px] font-bold text-[#1E293B]">Thông tin tài khoản</h2><p className="mt-1 text-[12px] text-[#64748B]">Cập nhật thông tin cá nhân và bảo mật tài khoản.</p></div>
+      <Card className="p-6">
+        <div className="mb-6 flex items-center gap-5 border-b border-[#EDF1F5] pb-6"><button className="group relative flex h-20 w-20 items-center justify-center rounded-full border-2 border-dashed border-[#BCD0E4] bg-[#F4F7FA] text-[#94A3B8]"><Icon name="user" size={28} /><span className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full bg-[#0B58A6] text-white shadow-sm"><Icon name="camera" size={13} /></span></button><div><h3 className="text-[13px] font-semibold text-[#1E293B]">Ảnh đại diện</h3><p className="mt-1 text-[11px] text-[#94A3B8]">Tải lên ảnh đại diện của bạn</p><button className="mt-2 text-[11px] font-semibold text-[#0B58A6]">Chọn ảnh</button></div></div>
+        <div className="grid grid-cols-2 gap-5"><InputField label="Họ và tên" placeholder="Họ và tên" icon="user" /><InputField label="Email" placeholder="Email" type="email" /><InputField label="Số điện thoại" placeholder="Số điện thoại" /><div /><InputField label="Mật khẩu mới" placeholder="Mật khẩu mới" type="password" icon="lock" /><InputField label="Xác nhận mật khẩu" placeholder="Xác nhận mật khẩu" type="password" icon="lock" /></div>
+        <div className="mt-6 flex justify-end"><Button className="h-11 px-6">Lưu thay đổi</Button></div>
+      </Card>
+    </div>
+
     <Card className="p-6">
-      <div className="mb-6 flex items-center gap-5 border-b border-[#EDF1F5] pb-6"><button className="group relative flex h-20 w-20 items-center justify-center rounded-full border-2 border-dashed border-[#BCD0E4] bg-[#F4F7FA] text-[#94A3B8]"><Icon name="user" size={28} /><span className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full bg-[#0B58A6] text-white shadow-sm"><Icon name="camera" size={13} /></span></button><div><h3 className="text-[13px] font-semibold text-[#1E293B]">Ảnh đại diện</h3><p className="mt-1 text-[11px] text-[#94A3B8]">Tải lên ảnh đại diện của bạn</p><button className="mt-2 text-[11px] font-semibold text-[#0B58A6]">Chọn ảnh</button></div></div>
-      <div className="grid grid-cols-2 gap-5"><InputField label="Họ và tên" placeholder="Họ và tên" icon="user" /><InputField label="Email" placeholder="Email" type="email" /><InputField label="Số điện thoại" placeholder="Số điện thoại" /><div /><InputField label="Mật khẩu mới" placeholder="Mật khẩu mới" type="password" icon="lock" /><InputField label="Xác nhận mật khẩu" placeholder="Xác nhận mật khẩu" type="password" icon="lock" /></div>
-      <div className="mt-6 flex justify-end"><Button className="h-11 px-6">Lưu thay đổi</Button></div>
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EDF1F5] pb-4">
+        <div>
+          <h3 className="text-[15px] font-bold text-[#1E293B]">
+            Nhắc lịch học tự động qua Telegram (Miễn phí)
+          </h3>
+          <p className="mt-1 text-[12px] text-[#64748B]">
+            Nhận tin nhắn tự động về điện thoại 15 phút trước khi lớp 1:1 bắt đầu.
+          </p>
+        </div>
+        <span
+          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+            botConfigured ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+          }`}
+        >
+          {botConfigured ? 'Bot đã sẵn sàng' : 'Chưa cấu hình Bot Token'}
+        </span>
+      </div>
+
+      <div className="mt-4 space-y-3 text-[12px] text-[#475569]">
+        <div className="rounded-xl border border-blue-100 bg-[#EBF4FF]/60 p-3.5 leading-6">
+          <p><strong>Cách lấy Telegram Chat ID của bạn:</strong></p>
+          <p>1. Mở Telegram trên điện thoại, tìm <strong>@userinfobot</strong> rồi bấm <strong>Start</strong> để xem số <strong>Id</strong> của bạn.</p>
+          <p>2. Nhắn <strong>/start</strong> với Bot nhắc lịch của trung tâm, rồi dán Chat ID vào ô bên dưới và bấm <strong>Lưu Chat ID</strong>.</p>
+        </div>
+
+        <div className="flex flex-wrap items-end gap-3 pt-1">
+          <label className="min-w-[240px] flex-1 block">
+            <span className="mb-1.5 block text-[12px] font-semibold text-[#334155]">Telegram Chat ID</span>
+            <input
+              value={telegramChatId}
+              onChange={e => setTelegramChatId(e.target.value)}
+              placeholder="Ví dụ: 123456789"
+              className="h-11 w-full rounded-lg border border-[#D7E0EA] bg-white px-3.5 text-[13px] outline-none focus:border-[#0B58A6]"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={handleSaveTelegram}
+            disabled={savingTg}
+            className="h-11 rounded-xl bg-[#0B58A6] px-5 text-[13px] font-semibold text-white transition hover:bg-[#084681] disabled:opacity-50"
+          >
+            {savingTg ? 'Đang lưu...' : 'Lưu Chat ID'}
+          </button>
+          <button
+            type="button"
+            onClick={handleTestTelegram}
+            disabled={testingTg || !telegramChatId.trim()}
+            className="h-11 rounded-xl border border-[#D7E0EA] bg-white px-5 text-[13px] font-semibold text-[#1E293B] transition hover:bg-slate-50 disabled:opacity-50"
+          >
+            {testingTg ? 'Đang gửi...' : 'Gửi tin nhắn test'}
+          </button>
+        </div>
+      </div>
     </Card>
   </div>;
 }
@@ -1959,7 +2060,7 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
             />
           )
         )}
-        {page === 'settings' && <Settings />}
+        {page === 'settings' && <Settings onNotice={setNotice} />}
         {page === 'support' && <Support />}
       </div>
     </main>

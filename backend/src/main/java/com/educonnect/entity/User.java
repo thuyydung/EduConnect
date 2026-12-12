@@ -37,6 +37,9 @@ public class User {
     @Column(name = "avatar_url")
     private String avatarUrl;
 
+    @Column(name = "telegram_chat_id", length = 64)
+    private String telegramChatId;
+
     @Column(nullable = false)
     private boolean active = true;
 
@@ -64,6 +67,8 @@ public class User {
     public void setRole(UserRole role) { this.role = role; }
     public String getAvatarUrl() { return avatarUrl; }
     public void setAvatarUrl(String avatarUrl) { this.avatarUrl = avatarUrl; }
+    public String getTelegramChatId() { return telegramChatId; }
+    public void setTelegramChatId(String telegramChatId) { this.telegramChatId = telegramChatId; }
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
     public OffsetDateTime getCreatedAt() { return createdAt; }
