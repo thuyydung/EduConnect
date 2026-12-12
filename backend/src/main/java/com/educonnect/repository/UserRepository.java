@@ -7,12 +7,14 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByEmail(String email);
     List<User> findByRole(UserRole role);
+    @EntityGraph(attributePaths = {"children"})
     List<User> findByRoleInOrderByCreatedAtDesc(List<UserRole> roles);
     List<User> findByChildrenId(UUID studentId);
     @Query("select u.active from User u where u.id = :id")
