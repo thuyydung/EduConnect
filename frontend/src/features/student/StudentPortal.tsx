@@ -175,7 +175,7 @@ function Header({ title, onBack }: { title: string; onBack?: () => void }) {
         title="Quay lại"
         className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] transition hover:bg-slate-50 hover:text-[#0B58A6]"
       >
-        <Icon name="arrow" size={16} className="rotate-180" />
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5m6-6-6 6 6 6" /></svg>
       </button>
       <h1 className="text-[20px] font-bold tracking-tight text-[#1E293B]">{title}</h1>
     </div>
