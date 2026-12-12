@@ -240,7 +240,38 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
     }
   }
 
-  const bookedSlots = schedules.filter(s => s.status === 'BOOKED')
+  const getSlotDayIndex = (raw: string): number => {
+    const k = raw.trim().toUpperCase()
+    if (k === 'SUNDAY' || k === 'CHỦ NHẬT' || k === 'CN') return 0
+    if (k === 'MONDAY' || k === 'THỨ 2' || k === 'THỨ HAI') return 1
+    if (k === 'TUESDAY' || k === 'THỨ 3' || k === 'THỨ BA') return 2
+    if (k === 'WEDNESDAY' || k === 'THỨ 4' || k === 'THỨ TƯ') return 3
+    if (k === 'THURSDAY' || k === 'THỨ 5' || k === 'THỨ NĂM') return 4
+    if (k === 'FRIDAY' || k === 'THỨ 6' || k === 'THỨ SÁU') return 5
+    if (k === 'SATURDAY' || k === 'THỨ 7' || k === 'THỨ BẢY') return 6
+    return -1
+  }
+  const toMinutes = (hhmm: string): number => {
+    const [h, m] = hhmm.split(':').map(Number)
+    return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0)
+  }
+  const minutesUntilSlot = (slot: TeacherScheduleSlot): number => {
+    const now = new Date()
+    const nowDay = now.getDay()
+    const nowMin = now.getHours() * 60 + now.getMinutes()
+    const targetDay = getSlotDayIndex(slot.dayOfWeek)
+    const startMin = toMinutes(slot.startTime)
+    const endMin = toMinutes(slot.endTime)
+    if (targetDay < 0) return Number.MAX_SAFE_INTEGER
+    const dayDiff = (targetDay - nowDay + 7) % 7
+    if (dayDiff === 0 && nowMin <= endMin) return startMin - nowMin
+    const daysAhead = dayDiff === 0 ? 7 : dayDiff
+    return daysAhead * 1440 + (startMin - nowMin)
+  }
+
+  const bookedSlots = schedules
+    .filter(s => s.status === 'BOOKED')
+    .sort((a, b) => minutesUntilSlot(a) - minutesUntilSlot(b))
   const completedSlots = schedules.filter(s => s.status === 'COMPLETED')
   const nextBookedSlot = bookedSlots[0]
   const activeWeekdays = new Set(schedules.filter(s => s.status !== 'CANCELLED').map(s => s.dayOfWeek))
