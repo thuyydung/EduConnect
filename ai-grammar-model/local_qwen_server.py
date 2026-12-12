@@ -7,14 +7,22 @@ Endpoints:
 
 from __future__ import annotations
 
+import base64
+import io
 import json
 import os
 import re
+import subprocess
+import tempfile
 import threading
+import xml.etree.ElementTree as ET
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from llama_cpp import Llama
+from PIL import Image
+from pypdf import PdfReader
 
 DEFAULT_GGUF_PATH = r"C:\Users\MSII\Documents\Downloads\Qwen2.5-3B-Instruct.Q4_K_M (1).gguf"
 MODEL_PATH = os.environ.get("QWEN_GGUF_PATH", DEFAULT_GGUF_PATH)
@@ -125,6 +133,59 @@ def solve_with_qwen(text: str) -> dict:
     return parse_labeled_response(content, text)
 
 
+def extract_text_from_upload(file_name: str, mime_type: str, data_base64: str) -> str:
+    raw_b64 = data_base64.split(",", 1)[-1]
+    raw_bytes = base64.b64decode(raw_b64)
+    lower_name = file_name.lower()
+
+    if lower_name.endswith(".pdf") or mime_type == "application/pdf":
+        reader = PdfReader(io.BytesIO(raw_bytes))
+        pages = [(page.extract_text() or "").strip() for page in reader.pages]
+        return "\n\n".join(p for p in pages if p).strip()
+
+    if lower_name.endswith(".docx") or "wordprocessingml" in mime_type:
+        with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
+            xml_bytes = zf.read("word/document.xml")
+        root = ET.fromstring(xml_bytes)
+        paragraphs: list[str] = []
+        for para in root.iter():
+            if para.tag.endswith("}p"):
+                texts = [node.text for node in para.iter() if node.tag.endswith("}t") and node.text]
+                line = "".join(texts).strip()
+                if line:
+                    paragraphs.append(line)
+        return "\n".join(paragraphs).strip()
+
+    if lower_name.endswith(".txt") or mime_type.startswith("text/"):
+        return raw_bytes.decode("utf-8", errors="ignore").strip()
+
+    # Image OCR via Pillow normalization + Windows built-in OCR engine
+    img = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
+    if img.width < 800:
+        scale = max(2, int(900 / max(1, img.width)))
+        img = img.resize((img.width * scale, img.height * scale), Image.Resampling.LANCZOS)
+
+    script_path = Path(__file__).resolve().parent / "win_ocr.ps1"
+    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
+        tmp_path = tmp.name
+    try:
+        img.save(tmp_path, format="PNG")
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script_path), "-ImagePath", tmp_path],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="ignore",
+            timeout=20,
+        )
+        return (proc.stdout or "").strip()
+    finally:
+        try:
+            os.remove(tmp_path)
+        except OSError:
+            pass
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send_json(self, code: int, payload: dict) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -156,7 +217,8 @@ class Handler(BaseHTTPRequestHandler):
         self._send_json(404, {"message": "Not found"})
 
     def do_POST(self) -> None:
-        if self.path.rstrip("/") != "/solve":
+        path = self.path.rstrip("/")
+        if path not in ("/solve", "/ocr"):
             self._send_json(404, {"message": "Not found"})
             return
         length = int(self.headers.get("Content-Length", "0"))
@@ -166,6 +228,21 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             self._send_json(400, {"message": "JSON không hợp lệ."})
             return
+
+        if path == "/ocr":
+            file_name = str(body.get("fileName", "document.png"))
+            mime_type = str(body.get("mimeType", "image/png"))
+            data_base64 = str(body.get("dataBase64", ""))
+            if not data_base64:
+                self._send_json(400, {"message": "Thiếu dữ liệu tệp cần quét."})
+                return
+            try:
+                text = extract_text_from_upload(file_name, mime_type, data_base64)
+                self._send_json(200, {"text": text})
+            except Exception as exc:
+                self._send_json(500, {"message": f"Không quét được tài liệu: {exc}"})
+            return
+
         text = str(body.get("text", "")).strip()
         if not text:
             self._send_json(400, {"message": "Thiếu nội dung bài tập."})

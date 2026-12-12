@@ -500,10 +500,41 @@ export async function analyzeAndSolveDocument(text: string): Promise<DocumentAna
   };
 }
 
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(new Error('Không đọc được tệp.'));
+    reader.readAsDataURL(file);
+  });
+}
+
 export async function scanImageWithOcr(
   file: File,
   onProgress?: (progressPct: number) => void,
 ): Promise<string> {
+  onProgress?.(20);
+  try {
+    const dataBase64 = await fileToBase64(file);
+    onProgress?.(50);
+    const res = await fetch('/local-ai/ocr', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fileName: file.name || 'pasted.png',
+        mimeType: file.type || 'image/png',
+        dataBase64,
+      }),
+    });
+    if (res.ok) {
+      const payload = (await res.json()) as { text?: string };
+      onProgress?.(100);
+      return (payload.text || '').trim();
+    }
+  } catch {
+    // Fall back to browser Tesseract.js if local OCR server is offline
+  }
+
   const tesseractUrl = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.esm.min.js';
   const mod = (await import(/* @vite-ignore */ tesseractUrl)) as {
     createWorker: (

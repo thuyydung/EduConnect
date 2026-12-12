@@ -70,7 +70,7 @@ export function DocumentAiSolverPanel() {
   const processImageFile = async (file: File) => {
     setError('');
     if (previewImageUrl) URL.revokeObjectURL(previewImageUrl);
-    setPreviewImageUrl(URL.createObjectURL(file));
+    setPreviewImageUrl(file.type.startsWith('image/') ? URL.createObjectURL(file) : null);
     setScanningOcr(true);
     setOcrProgress(0);
     try {
@@ -106,12 +106,16 @@ export function DocumentAiSolverPanel() {
       return;
     }
 
-    if (file.type.startsWith('image/')) {
+    if (
+      file.type.startsWith('image/') ||
+      file.name.toLowerCase().endsWith('.pdf') ||
+      file.name.toLowerCase().endsWith('.docx')
+    ) {
       await processImageFile(file);
       return;
     }
 
-    setError('Định dạng chưa hỗ trợ. Vui lòng chọn ảnh (.png, .jpg) hoặc tệp văn bản (.txt).');
+    setError('Định dạng chưa hỗ trợ. Vui lòng chọn ảnh (.png, .jpg), PDF (.pdf), Word (.docx) hoặc .txt.');
   };
 
   const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
@@ -156,10 +160,10 @@ export function DocumentAiSolverPanel() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-[#1E293B]">1. Nhập, Dán ảnh (Ctrl+V) hoặc Quét tài liệu</h3>
             <label className="cursor-pointer rounded-lg border border-[#267B75]/30 bg-[#E7F2F0] px-3 py-1.5 text-xs font-semibold text-[#267B75] hover:bg-[#267B75] hover:text-white">
-              {scanningOcr ? `Đang quét ảnh${ocrProgress != null ? ` (${ocrProgress}%)` : '...'}` : 'Tải ảnh đề / .txt'}
+              {scanningOcr ? `Đang quét tài liệu${ocrProgress != null ? ` (${ocrProgress}%)` : '...'}` : 'Quét tài liệu (Ảnh / PDF / Word)'}
               <input
                 type="file"
-                accept="image/*,.txt"
+                accept="image/*,.pdf,.docx,.txt"
                 className="hidden"
                 onChange={handleFileUpload}
                 disabled={scanningOcr}
