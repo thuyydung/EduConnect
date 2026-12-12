@@ -22,7 +22,9 @@ public class WebSocketConfig implements WebSocketConfigurer {
 
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
+        java.util.List<String> patterns = new java.util.ArrayList<>(java.util.List.of(allowedOrigins.split(",")));
+        patterns.add("https://*.trycloudflare.com");
         registry.addHandler(signalingHandler, "/ws/classroom")
-                .setAllowedOrigins(allowedOrigins.split(","));
+                .setAllowedOriginPatterns(patterns.toArray(String[]::new));
     }
 }
