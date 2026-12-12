@@ -105,7 +105,10 @@ export function LiveClassroom({
   const recordingStopPromiseRef = useRef<Promise<void> | null>(null);
   const recordingStreamRef = useRef<MediaStream | null>(null);
   const recordingAudioContextRef = useRef<AudioContext | null>(null);
+  const recordingDestinationRef = useRef<MediaStreamAudioDestinationNode | null>(null);
+  const recordingConnectedTracksRef = useRef<Set<string>>(new Set());
   const recordingFrameRef = useRef<number | null>(null);
+  const autoStartedRecordRef = useRef(false);
   const showChatRef = useRef(false);
   useEffect(() => {
     showChatRef.current = showChat;
@@ -320,6 +323,14 @@ export function LiveClassroom({
         localStreamRef.current = stream;
         if (localVideoRef.current) {
           localVideoRef.current.srcObject = stream;
+        }
+        if (!autoStartedRecordRef.current) {
+          autoStartedRecordRef.current = true;
+          window.setTimeout(() => {
+            if (mounted && !mediaRecorderRef.current) {
+              void startRecording();
+            }
+          }, 500);
         }
       } catch {
         if (mounted) {
@@ -701,12 +712,13 @@ export function LiveClassroom({
       const audioContext = new AudioContext();
       recordingAudioContextRef.current = audioContext;
       const destination = audioContext.createMediaStreamDestination();
+      recordingDestinationRef.current = destination;
+      recordingConnectedTracksRef.current = new Set();
       const remoteStream = remoteVideoRef.current?.srcObject instanceof MediaStream ? remoteVideoRef.current.srcObject : null;
       const sourceStreams = [localStreamRef.current, remoteStream].filter((stream): stream is MediaStream => Boolean(stream));
-      const seenTracks = new Set<string>();
       sourceStreams.flatMap(stream => stream.getAudioTracks()).forEach(track => {
-        if (seenTracks.has(track.id) || track.readyState !== 'live') return;
-        seenTracks.add(track.id);
+        if (recordingConnectedTracksRef.current.has(track.id) || track.readyState !== 'live') return;
+        recordingConnectedTracksRef.current.add(track.id);
         try { audioContext.createMediaStreamSource(new MediaStream([track])).connect(destination); } catch { /* Continue with available audio sources. */ }
       });
       tracks.push(...destination.stream.getAudioTracks());
@@ -725,7 +737,22 @@ export function LiveClassroom({
     recordingStreamRef.current = null;
     void recordingAudioContextRef.current?.close();
     recordingAudioContextRef.current = null;
+    recordingDestinationRef.current = null;
+    recordingConnectedTracksRef.current.clear();
   };
+
+  useEffect(() => {
+    if (rtcState !== 'connected') return;
+    const ctx = recordingAudioContextRef.current;
+    const dest = recordingDestinationRef.current;
+    const remoteStream = remoteVideoRef.current?.srcObject instanceof MediaStream ? remoteVideoRef.current.srcObject : null;
+    if (!ctx || !dest || !remoteStream) return;
+    remoteStream.getAudioTracks().forEach(track => {
+      if (recordingConnectedTracksRef.current.has(track.id) || track.readyState !== 'live') return;
+      recordingConnectedTracksRef.current.add(track.id);
+      try { ctx.createMediaStreamSource(new MediaStream([track])).connect(dest); } catch { /* Ignore */ }
+    });
+  }, [rtcState]);
 
   const stopAndSaveRecording = () => {
     const recorder = mediaRecorderRef.current;
@@ -749,11 +776,8 @@ export function LiveClassroom({
     return stopped;
   };
 
-  const toggleRecording = async () => {
-    if (recording) {
-      void stopAndSaveRecording();
-      return;
-    }
+  const startRecording = async () => {
+    if (mediaRecorderRef.current?.state === 'recording') return;
     try {
       recordedChunksRef.current = [];
       recordingStopPromiseRef.current = null;
@@ -773,6 +797,14 @@ export function LiveClassroom({
       cleanupRecordingStream();
       setMediaNotice(error instanceof Error ? error.message : 'Trình duyệt không hỗ trợ ghi hình lớp học.');
     }
+  };
+
+  const toggleRecording = async () => {
+    if (recording) {
+      void stopAndSaveRecording();
+      return;
+    }
+    await startRecording();
   };
 
   const handleEndCall = async () => {

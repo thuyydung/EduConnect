@@ -10,12 +10,18 @@ import com.educonnect.entity.ScheduleSlot;
 import com.educonnect.entity.ScheduleStatus;
 import com.educonnect.service.SupabaseStorageService;
 import com.educonnect.security.JwtService.JwtClaims;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.UrlResource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -37,7 +43,6 @@ public class FileController {
     @Transactional
     public ResponseEntity<?> upload(@AuthenticationPrincipal JwtClaims claims, @RequestParam("file") MultipartFile file, @RequestParam(required = false) UUID sessionId) throws Exception {
         if (claims == null || !users.isActiveWithRole(claims.userId(), claims.role())) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-        if (!storage.configured()) return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("message", "Lưu trữ tệp chưa được cấu hình."));
         if (file.isEmpty() || file.getSize() > MAX_BYTES) return ResponseEntity.badRequest().body(Map.of("message", "Tệp phải có nội dung và không vượt quá 20 MB."));
         String type = file.getContentType() == null ? "" : file.getContentType().toLowerCase();
         if (sessionId != null && !type.startsWith("video/")) return ResponseEntity.badRequest().build();
@@ -47,20 +52,33 @@ public class FileController {
         ClassSession recordingSession = null;
         if (sessionId != null) {
             recordingSession = sessions.findByIdForUpdate(sessionId).orElse(null);
-            boolean teacher = claims.role() == UserRole.TEACHER && recordingSession != null
+            boolean isTeacher = claims.role() == UserRole.TEACHER && recordingSession != null
                 && recordingSession.getCourse().getTeacher().getId().equals(claims.userId());
-            boolean recentCall = recordingSession != null && recordingSession.getCallStartedAt() != null
-                && (recordingSession.getCallEndedAt() == null || recordingSession.getCallEndedAt().isAfter(java.time.OffsetDateTime.now().minusHours(2)));
-            if (!teacher || !recentCall) return ResponseEntity.notFound().build();
+            boolean isStudent = claims.role() == UserRole.STUDENT && recordingSession != null
+                && recordingSession.getStudent().getId().equals(claims.userId());
+            boolean recentCall = recordingSession != null && (recordingSession.getCallStartedAt() == null
+                || recordingSession.getCallEndedAt() == null
+                || recordingSession.getCallEndedAt().isAfter(java.time.OffsetDateTime.now().minusHours(2)));
+            if ((!isTeacher && !isStudent) || !recentCall) return ResponseEntity.notFound().build();
         }
         String extension = extensionFor(type);
-        String path = claims.userId() + "/" + UUID.randomUUID() + extension;
-        storage.upload(path, type, data);
+        String fileName = UUID.randomUUID() + extension;
+        String path = claims.userId() + "/" + fileName;
+        String url;
+        if (storage.configured()) {
+            storage.upload(path, type, data);
+            url = storage.signedUrl(path, 3600);
+        } else {
+            Path localFile = Path.of("uploads", claims.userId().toString(), fileName).normalize();
+            Files.createDirectories(localFile.getParent());
+            Files.write(localFile, data);
+            url = "/api/files/" + path + "/raw";
+        }
         if (recordingSession != null) {
             recordingSession.setRecordingUrl(path);
             sessions.save(recordingSession);
         }
-        return ResponseEntity.status(HttpStatus.CREATED).body(new UploadResponse(path, storage.signedUrl(path, 3600), 3600));
+        return ResponseEntity.status(HttpStatus.CREATED).body(new UploadResponse(path, url, 3600));
     }
 
     @GetMapping("/{ownerId}/{fileName}/signed-url")
@@ -79,8 +97,28 @@ public class FileController {
             allowed = child && submissions.existsByFileUrlAndStudentId(path, ownerId);
         }
         if (!allowed) return ResponseEntity.notFound().build();
-        if (!storage.configured()) return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("message", "Lưu trữ tệp chưa được cấu hình."));
+        if (!storage.configured()) {
+            Path localFile = Path.of("uploads", ownerId.toString(), fileName).normalize();
+            if (!Files.exists(localFile)) return ResponseEntity.notFound().build();
+            return ResponseEntity.ok(Map.of("signedUrl", "/api/files/" + path + "/raw", "expiresInSeconds", 3600));
+        }
         return ResponseEntity.ok(Map.of("signedUrl", storage.signedUrl(path, 900), "expiresInSeconds", 900));
+    }
+
+    @GetMapping("/{ownerId}/{fileName}/raw")
+    public ResponseEntity<Resource> serveLocalRaw(@PathVariable UUID ownerId, @PathVariable String fileName) throws Exception {
+        if (!fileName.matches("[0-9a-fA-F-]{36}\\.(jpg|png|webp|pdf|webm|m4a|mp3|mp4)")) {
+            return ResponseEntity.badRequest().build();
+        }
+        Path base = Path.of("uploads", ownerId.toString()).toAbsolutePath().normalize();
+        Path target = base.resolve(fileName).normalize();
+        if (!target.startsWith(base) || !Files.exists(target)) return ResponseEntity.notFound().build();
+        String probed = Files.probeContentType(target);
+        MediaType mediaType = probed != null ? MediaType.parseMediaType(probed) : MediaType.APPLICATION_OCTET_STREAM;
+        return ResponseEntity.ok()
+            .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + fileName + "\"")
+            .contentType(mediaType)
+            .body(new UrlResource(target.toUri()));
     }
 
     private String extensionFor(String type) {
