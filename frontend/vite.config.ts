@@ -17,6 +17,11 @@ export default defineConfig({
         ws: true,
         changeOrigin: true,
       },
+      '/local-ai': {
+        target: 'http://127.0.0.1:8090',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/local-ai/, ''),
+      },
     },
   },
   resolve: {

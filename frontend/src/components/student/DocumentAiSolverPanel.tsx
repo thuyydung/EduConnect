@@ -1,6 +1,7 @@
-import { useState, type ChangeEvent } from 'react';
+import { useEffect, useState, type ChangeEvent } from 'react';
 import {
   analyzeAndSolveDocument,
+  checkLocalQwenReady,
   scanImageWithOcr,
   type DocumentAnalysisResult,
 } from '../../utils/grammarAiModel';
@@ -35,6 +36,11 @@ export function DocumentAiSolverPanel() {
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<DocumentAnalysisResult | null>(null);
+  const [qwenReady, setQwenReady] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    void checkLocalQwenReady().then(setQwenReady);
+  }, []);
 
   const handleFileUpload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -88,9 +94,14 @@ export function DocumentAiSolverPanel() {
   return (
     <div className="space-y-5">
       <div className="rounded-2xl border border-[#DCE9E7] bg-gradient-to-r from-[#267B75] to-[#1D625D] p-6 text-white shadow-sm">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider">
-          AI Tự Train · Zero API · NLP + OCR
-        </span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider">
+            AI Tự Train · Zero API · NLP + OCR
+          </span>
+          <span className="rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold text-teal-50">
+            {qwenReady ? 'Qwen2.5-3B GGUF (Đang chạy)' : 'NLP Trình duyệt (Dự phòng)'}
+          </span>
+        </div>
         <h2 className="mt-2 text-xl font-bold">Quét tài liệu &amp; Giải bài tập tiếng Anh</h2>
         <p className="mt-1 text-xs text-teal-100">
           Model tự train trên 2.469 mẫu ngữ pháp tiếng Anh (Hugging Face + đề thi chuẩn hóa) · Tự phân loại tài liệu, giải đề, chỉ dấu hiệu &amp; giải thích chi tiết.
