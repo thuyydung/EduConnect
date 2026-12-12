@@ -26,6 +26,8 @@ public class TelegramNotificationService {
     @Value("${app.telegram.bot-username:EduConnectReminderBot}")
     private String botUsername;
 
+    private volatile String resolvedBotUsername;
+
     private final HttpClient httpClient = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(6))
         .build();
@@ -35,6 +37,28 @@ public class TelegramNotificationService {
     }
 
     public String getBotUsername() {
+        if (resolvedBotUsername != null && !resolvedBotUsername.isBlank()) {
+            return resolvedBotUsername;
+        }
+        if (isConfigured()) {
+            try {
+                HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create("https://api.telegram.org/bot" + botToken.trim() + "/getMe"))
+                    .timeout(Duration.ofSeconds(6))
+                    .GET()
+                    .build();
+                HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+                if (res.statusCode() >= 200 && res.statusCode() < 300) {
+                    Matcher m = Pattern.compile("\"username\"\\s*:\\s*\"([^\"]+)\"").matcher(res.body());
+                    if (m.find()) {
+                        resolvedBotUsername = m.group(1);
+                        return resolvedBotUsername;
+                    }
+                }
+            } catch (Exception ex) {
+                log.warn("Could not resolve Telegram bot username via getMe: {}", ex.getMessage());
+            }
+        }
         return botUsername;
     }
 
