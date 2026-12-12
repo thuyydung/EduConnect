@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { socketService, type QuizQuestionPayload, type SignalingPayload } from '../../services/socketService';
 import { apiRequest, uploadFile } from '../../services/apiClient';
+import { BrowserFocusTracker, type FocusClassName } from '../../utils/focusAiModel';
 import { env } from '../../config/env';
 
 export interface CallEndSummary {
@@ -109,6 +110,8 @@ export function LiveClassroom({
   const recordingConnectedTracksRef = useRef<Set<string>>(new Set());
   const recordingFrameRef = useRef<number | null>(null);
   const autoStartedRecordRef = useRef(false);
+  const [focusStats, setFocusStats] = useState<{ scorePct: number; label: FocusClassName; samples: number } | null>(null);
+  const focusCountsRef = useRef<{ total: number; focused: number }>({ total: 0, focused: 0 });
   const showChatRef = useRef(false);
   useEffect(() => {
     showChatRef.current = showChat;
@@ -236,6 +239,31 @@ export function LiveClassroom({
   }, [rtcState]);
 
   useEffect(() => {
+    let active = true;
+    const tracker = new BrowserFocusTracker();
+    let timer: ReturnType<typeof setInterval> | null = null;
+
+    void tracker.init().then(ready => {
+      if (!active || !ready) return;
+      timer = setInterval(() => {
+        const targetVideo = role === 'STUDENT' ? localVideoRef.current : remoteVideoRef.current;
+        const pred = tracker.analyzeVideoFrame(targetVideo);
+        if (!pred) return;
+        focusCountsRef.current.total += 1;
+        if (pred.label === 'FOCUSED') focusCountsRef.current.focused += 1;
+        const scorePct = Math.round((focusCountsRef.current.focused / focusCountsRef.current.total) * 100);
+        setFocusStats({ scorePct, label: pred.label, samples: focusCountsRef.current.total });
+      }, 2000);
+    });
+
+    return () => {
+      active = false;
+      if (timer) clearInterval(timer);
+      tracker.dispose();
+    };
+  }, [role]);
+
+  useEffect(() => {
     if (rtcState === 'connected') {
       restartInProgressRef.current = false;
       if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
@@ -303,6 +331,31 @@ export function LiveClassroom({
     window.addEventListener('pagehide', onPageHide);
     return () => window.removeEventListener('pagehide', onPageHide);
   }, [roomId]);
+
+  useEffect(() => {
+    let active = true;
+    const tracker = new BrowserFocusTracker();
+    let timer: ReturnType<typeof setInterval> | null = null;
+
+    void tracker.init().then(ready => {
+      if (!active || !ready) return;
+      timer = setInterval(() => {
+        const targetVideo = role === 'STUDENT' ? localVideoRef.current : remoteVideoRef.current;
+        const pred = tracker.analyzeVideoFrame(targetVideo);
+        if (!pred) return;
+        focusCountsRef.current.total += 1;
+        if (pred.label === 'FOCUSED') focusCountsRef.current.focused += 1;
+        const scorePct = Math.round((focusCountsRef.current.focused / focusCountsRef.current.total) * 100);
+        setFocusStats({ scorePct, label: pred.label, samples: focusCountsRef.current.total });
+      }, 2000);
+    });
+
+    return () => {
+      active = false;
+      if (timer) clearInterval(timer);
+      tracker.dispose();
+    };
+  }, [role]);
 
   useEffect(() => {
     if (rtcState === 'connected') {
@@ -851,6 +904,20 @@ export function LiveClassroom({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {focusStats && (
+            <span
+              className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+                focusStats.label === 'FOCUSED'
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : focusStats.label === 'ABSENT'
+                    ? 'bg-red-50 text-red-700'
+                    : 'bg-amber-50 text-amber-700'
+              }`}
+              title={`EduConnect FocusNet MLP · ${focusStats.samples} mẫu phân tích`}
+            >
+              AI Tập trung: {focusStats.scorePct}% ({focusStats.label === 'FOCUSED' ? 'Tập trung' : focusStats.label === 'DISTRACTED' ? 'Nhìn đi chỗ khác' : focusStats.label === 'DROWSY' ? 'Buồn ngủ' : 'Rời khung hình'})
+            </span>
+          )}
           {peerRecording && <span className="rounded-full bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700">Giáo viên đang ghi hình</span>}
           <span className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 font-mono text-xs font-semibold text-[#1E293B]">
             {formatDuration(elapsedSeconds)}
