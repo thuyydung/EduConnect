@@ -2875,7 +2875,8 @@ function StudentRecords() {
     notifications: any[];
     leaveRequests: any[];
     reviews: any[];
-  }>({ attendance: [], sessions: [], submissions: [], notifications: [], leaveRequests: [], reviews: [] });
+    callHistory: CallHistoryEntry[];
+  }>({ attendance: [], sessions: [], submissions: [], notifications: [], leaveRequests: [], reviews: [], callHistory: [] });
   const [error, setError] = useState('');
   const [leaveTarget, setLeaveTarget] = useState<any | null>(null);
   const [leaveReason, setLeaveReason] = useState('');
@@ -2884,17 +2885,19 @@ function StudentRecords() {
   const [reviewComment, setReviewComment] = useState('');
 
   const load = async () => {
-    const [attendance, sessions, submissions, notifications, leaveRequests, reviews] = await Promise.all([
+    const [attendance, sessions, submissions, notifications, leaveRequests, reviews, callHistory] = await Promise.all([
       apiRequest<any[]>('/student/attendance'),
       apiRequest<any[]>('/student/sessions'),
       apiRequest<any[]>('/student/submissions'),
       apiRequest<any[]>('/student/notifications'),
       apiRequest<any[]>('/student/leave-requests'),
       apiRequest<any[]>('/student/reviews'),
+      apiRequest<CallHistoryEntry[]>('/classroom/call-history').catch(() => [] as CallHistoryEntry[]),
     ]);
-    setData({ attendance, sessions, submissions, notifications, leaveRequests, reviews });
+    setData({ attendance, sessions, submissions, notifications, leaveRequests, reviews, callHistory });
   };
   useEffect(() => { load().catch(e => setError(e instanceof Error ? e.message : 'Không tải được dữ liệu.')); }, []);
+  useAutoRefresh(() => load().catch(() => undefined), 5000, true);
 
   const markRead = async (id: string) => {
     try { await apiRequest(`/student/notifications/${id}/read`, { method: 'PATCH' }); await load(); }
@@ -2934,8 +2937,49 @@ function StudentRecords() {
 
   const reviewedSessionIds = new Set(data.reviews.map(r => r.classSessionId));
   const unreadCount = data.notifications.filter(n => !n.read).length;
-  const presentCount = data.attendance.filter(a => a.present).length;
-  const attendancePct = data.attendance.length ? `${Math.round((presentCount / data.attendance.length) * 100)}%` : '--%';
+
+  const sessionAttendanceItems = data.sessions
+    .filter(s => Boolean(s.callStartedAt))
+    .map(s => {
+      const joined = new Date(s.callStartedAt);
+      const timeText = Number.isNaN(joined.getTime())
+        ? (s.startTime || '').slice(0, 5)
+        : joined.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false });
+      const dateText = Number.isNaN(joined.getTime())
+        ? (s.sessionDate ? s.sessionDate.split('-').reverse().join('/') : '--')
+        : joined.toLocaleDateString('vi-VN');
+      return {
+        id: `session-${s.id}`,
+        courseTitle: s.courseTitle || 'Buổi học 1:1',
+        classCode: formatClassCode(s.courseId),
+        dateText,
+        timeText,
+        present: true,
+      };
+    });
+
+  const sessionDateSet = new Set(sessionAttendanceItems.map(item => `${item.classCode}-${item.dateText}`));
+  const manualAttendanceItems = data.attendance
+    .map(a => {
+      const recorded = new Date(a.recordedAt);
+      const dateText = Number.isNaN(recorded.getTime()) ? '--' : recorded.toLocaleDateString('vi-VN');
+      const timeText = Number.isNaN(recorded.getTime())
+        ? '--:--'
+        : recorded.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false });
+      return {
+        id: `att-${a.id}`,
+        courseTitle: a.courseTitle || 'Điểm danh buổi học',
+        classCode: a.courseId ? formatClassCode(a.courseId) : 'EC-CLASS',
+        dateText,
+        timeText,
+        present: Boolean(a.present),
+      };
+    })
+    .filter(item => !sessionDateSet.has(`${item.classCode}-${item.dateText}`));
+
+  const attendanceEntries = [...sessionAttendanceItems, ...manualAttendanceItems];
+  const presentCount = attendanceEntries.filter(a => a.present).length;
+  const attendancePct = attendanceEntries.length ? `${Math.round((presentCount / attendanceEntries.length) * 100)}%` : '--%';
   const gradedSubs = data.submissions.filter(s => s.score != null);
   const avgScore = gradedSubs.length
     ? (gradedSubs.reduce((sum, s) => sum + Number(s.score), 0) / gradedSubs.length).toFixed(1)
@@ -2956,7 +3000,7 @@ function StudentRecords() {
     <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
       {[
         { label: 'Thông báo chưa đọc', value: `${unreadCount}`, sub: `Tổng ${data.notifications.length} thông báo`, icon: 'bell' as IconName },
-        { label: 'Tỷ lệ chuyên cần', value: attendancePct, sub: `${presentCount}/${data.attendance.length} buổi có mặt`, icon: 'check' as IconName },
+        { label: 'Tỷ lệ chuyên cần', value: attendancePct, sub: `${presentCount}/${attendanceEntries.length} buổi có mặt`, icon: 'check' as IconName },
         { label: 'Buổi học ghi nhận', value: `${data.sessions.length}`, sub: `${data.leaveRequests.length} yêu cầu xin nghỉ`, icon: 'calendar' as IconName },
         { label: 'Điểm TB bài tập', value: avgScore, sub: `${data.submissions.length} lượt đã nộp`, icon: 'file' as IconName },
       ].map(kpi => (
@@ -3009,14 +3053,19 @@ function StudentRecords() {
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#E7F2F0] text-[#267B75]"><Icon name="check" size={16} /></span>
             <h2 className="text-[14px] font-bold text-[#1E293B]">Chuyên cần</h2>
           </div>
-          <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#267B75] shadow-2xs">{data.attendance.length}</span>
+          <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#267B75] shadow-2xs">{attendanceEntries.length}</span>
         </div>
         <div className="p-4">
-          {data.attendance.length ? (
+          {attendanceEntries.length ? (
             <div className="divide-y divide-[#F1F5F9]">
-              {data.attendance.map(a => (
-                <div key={a.id} className="flex items-center justify-between py-2.5 text-[13px] first:pt-0 last:pb-0">
-                  <span className="font-medium text-[#334155]">{new Date(a.recordedAt).toLocaleDateString('vi-VN')}</span>
+              {attendanceEntries.map(a => (
+                <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-[13px] first:pt-0 last:pb-0">
+                  <div>
+                    <p className="font-semibold text-[#1E293B]">{a.courseTitle}</p>
+                    <p className="mt-0.5 text-[11.5px] text-[#64748B]">
+                      Vào lớp lúc <strong className="text-[#334155]">{a.timeText}</strong> · Ngày <strong className="text-[#334155]">{a.dateText}</strong> · Mã lớp: <span className="font-mono font-semibold text-[#267B75]">{a.classCode}</span>
+                    </p>
+                  </div>
                   <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${a.present ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'}`}>
                     {a.present ? 'Có mặt' : 'Vắng mặt'}
                   </span>
