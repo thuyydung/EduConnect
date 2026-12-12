@@ -107,9 +107,8 @@ public class TelegramNotificationService {
             String body = response.body();
             String marker = "/start " + userId;
             int idx = body.lastIndexOf(marker);
-            if (idx < 0) return null;
-            String before = body.substring(0, idx);
-            Matcher m = Pattern.compile("\"chat\"\\s*:\\s*\\{\\s*\"id\"\\s*:\\s*(-?\\d+)").matcher(before);
+            String searchArea = idx >= 0 ? body.substring(0, idx) : body;
+            Matcher m = Pattern.compile("\"chat\"\\s*:\\s*\\{\\s*\"id\"\\s*:\\s*(-?\\d+)").matcher(searchArea);
             String foundChatId = null;
             while (m.find()) {
                 foundChatId = m.group(1);
