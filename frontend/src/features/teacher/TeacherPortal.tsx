@@ -701,7 +701,7 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
       />
     )
     }
-    {!(page === 2 && inCall) && (
+    {!(page === 5 && inCall) && (
       <SupportChatbot
         variant="TEACHER"
         userName={currentUser?.fullName}

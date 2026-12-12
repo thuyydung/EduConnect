@@ -545,7 +545,7 @@ export function SupportChatbot({
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Mở Trợ lý CSKH EduConnect"
-          className="fixed bottom-5 right-5 z-40 flex items-center gap-2.5 rounded-full bg-gradient-to-r from-[#0F6352] to-[#176B63] px-4 py-3 text-white shadow-[0_10px_26px_rgba(15,99,82,0.35)] transition hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(15,99,82,0.45)]"
+          className="fixed bottom-16 right-5 z-40 flex items-center gap-2.5 rounded-full bg-gradient-to-r from-[#0F6352] to-[#176B63] px-4 py-3 text-white shadow-[0_10px_26px_rgba(15,99,82,0.35)] transition hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(15,99,82,0.45)]"
         >
           <span className="relative flex h-2.5 w-2.5">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-75" />
@@ -562,7 +562,7 @@ export function SupportChatbot({
       )}
 
       {open && (
-        <div className="fixed bottom-5 right-5 z-50 flex h-[540px] w-[370px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl border border-[#DCE9E7] bg-white shadow-[0_20px_50px_rgba(15,39,66,0.22)] sm:w-[395px]">
+        <div className="fixed bottom-16 right-5 z-50 flex h-[540px] w-[370px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl border border-[#DCE9E7] bg-white shadow-[0_20px_50px_rgba(15,39,66,0.22)] sm:w-[395px]">
           <div className="flex shrink-0 items-center justify-between bg-gradient-to-r from-[#0F6352] to-[#176B63] px-4 py-3.5 text-white">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white/20 text-sm font-extrabold">
