@@ -452,9 +452,10 @@ function computeSessionStats(
     }
   }
 
+  const enrolledCourseIdSet = new Set(enrolledCourses.map(c => c.id));
   const actualAttendedCount = classSessions.filter(
     s =>
-      (!activeCourse || s.courseId === activeCourse.id) &&
+      (enrolledCourseIdSet.size === 0 || enrolledCourseIdSet.has(s.courseId)) &&
       (s.status === 'COMPLETED' || Boolean(s.callEndedAt) || Boolean(s.callStartedAt)),
   ).length;
   completed = Math.min(total, Math.max(completed, actualAttendedCount));
