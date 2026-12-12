@@ -841,6 +841,21 @@ public class AdminController {
                         },
                         () -> enrollmentRepository.save(new Enrollment(finalStudent, course))
                     );
+                List<ScheduleSlot> courseSlots = scheduleSlotRepository.findByCourseIdOrderByCreatedAtAsc(course.getId());
+                boolean alreadyHasCourseSlots = courseSlots.stream()
+                    .anyMatch(s -> s.getStudent() != null && s.getStudent().getId().equals(finalStudent.getId()));
+                if (!alreadyHasCourseSlots) {
+                    for (ScheduleSlot slot : courseSlots) {
+                        if (slot.getStatus() == ScheduleStatus.AVAILABLE) {
+                            slot.setStudent(finalStudent);
+                            slot.setStatus(ScheduleStatus.BOOKED);
+                            slot.setApprovalStatus("APPROVED");
+                            slot.setPaymentRef(order.getPaymentRef());
+                            slot.setPaymentAmount(order.getAmount());
+                            scheduleSlotRepository.save(slot);
+                        }
+                    }
+                }
             }
         }
 

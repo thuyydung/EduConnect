@@ -137,11 +137,14 @@ public class StudentController {
             .filter(s -> (s.getStatus() == ScheduleStatus.BOOKED && !"PENDING".equals(s.getApprovalStatus()))
                 || s.getStatus() == ScheduleStatus.COMPLETED)
             .collect(java.util.stream.Collectors.groupingBy(s -> s.getCourse().getId(), java.util.stream.Collectors.counting()));
+        java.util.Set<UUID> enrolledCourseIds = enrollmentRepository.findActiveCoursesByStudentId(claims.userId())
+            .stream().map(Course::getId).collect(java.util.stream.Collectors.toSet());
         return courses.stream()
             .map(c -> {
                 List<Lesson> lessons = lessonsByCourse.getOrDefault(c.getId(), List.of());
                 long slotCount = slotCounts.getOrDefault(c.getId(), 0L);
                 int myCount = mySlotCountByCourse.getOrDefault(c.getId(), 0L).intValue();
+                boolean isEnrolled = myCount > 0 || enrolledCourseIds.contains(c.getId());
                 return new StudentCourseResponse(
                     c.getId(),
                     c.getTitle(),
@@ -156,7 +159,7 @@ public class StudentController {
                     c.getTotalSessions(),
                     c.getStartDate() != null ? c.getStartDate().toString() : null,
                     c.getEndDate() != null ? c.getEndDate().toString() : null,
-                    myCount > 0,
+                    isEnrolled,
                     myCount,
                     lessons.stream().map(l -> new StudentCourseResponse.StudentLessonItem(
                         l.getId(),
