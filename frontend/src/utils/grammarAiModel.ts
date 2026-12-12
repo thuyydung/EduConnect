@@ -202,7 +202,9 @@ function solveQuestion(
   let explanation = '';
 
   // Refine topic with unmistakable structural cues
-  if (/\bif\b|\bunless\b/.test(lower)) topic = 'CONDITIONALS';
+  if (/\b\d+\s+____|\ba\s+____|\ban\s+____|____\s+[a-z]+/i.test(lower) && options.some(o => /^(a|an|the|no article)$/i.test(o.text))) {
+    topic = 'ARTICLES_COMPARISONS';
+  } else if (/\bif\b|\bunless\b/.test(lower)) topic = 'CONDITIONALS';
   else if (/,\s*(who|whom|which|whose|that)\b|\b____\s+(lives|won|is|was|i bought|has|are)\b/.test(lower)) topic = 'RELATIVE_CLAUSES';
   else if (/\b(said that|told (?:us|me|him|her)|asked (?:me|us|him|her))\b/.test(lower)) topic = 'REPORTED_SPEECH';
   else if (/\b(neither\b.*\bnor|each of|the number of|a number of)\b/.test(lower)) topic = 'SUBJECT_VERB_AGREEMENT';
@@ -321,6 +323,24 @@ function solveQuestion(
       cues.push('Trước nhạc cụ dùng "the" (play the piano)');
       chosen = pickOption(options, [/^the\/a$/, /^the$/]);
       explanation = 'Trước tên nhạc cụ dùng "the" (play the piano), trước danh từ nghề nghiệp đếm được số ít dùng "a/an".';
+    } else if (options.some(o => /^(a|an|the|no article)$/i.test(o.text))) {
+      const afterBlankMatch = lower.match(/_{2,}\s+([a-z]+)/);
+      const nextWord = afterBlankMatch?.[1] || '';
+      const isPluralNoun = /(s|es)$/.test(nextWord) && !/(ss|us|is|news)$/.test(nextWord);
+      const startsWithVowelSound = /^[aeiou]/.test(nextWord) && !/^(uni|use|eu|one)/.test(nextWord);
+      if (isPluralNoun) {
+        cues.push('Danh từ số nhiều không xác định -> không dùng mạo từ (no article)');
+        chosen = pickOption(options, [/^no article$/]);
+        explanation = `Danh từ "${nextWord}" ở dạng số nhiều chưa xác định nên không dùng a/an/the.`;
+      } else if (startsWithVowelSound) {
+        cues.push(`Từ "${nextWord}" bắt đầu bằng nguyên âm -> dùng "an"`);
+        chosen = pickOption(options, [/^an$/]);
+        explanation = `Danh từ đếm được số ít nhắc lần đầu, từ theo sau ("${nextWord}") bắt đầu bằng nguyên âm nên dùng "an".`;
+      } else {
+        cues.push(`Từ "${nextWord || 'theo sau'}" bắt đầu bằng phụ âm, nhắc lần đầu -> dùng "a"`);
+        chosen = pickOption(options, [/^a$/]);
+        explanation = `Danh từ đếm được số ít nhắc lần đầu chưa xác định${nextWord ? ` ("${nextWord}" bắt đầu bằng âm phụ âm)` : ''} nên dùng "a".`;
+      }
     }
   } else if (topic === 'SUBJECT_VERB_AGREEMENT') {
     if (/\bneither\b.*\bnor\b/.test(lower)) {
@@ -364,15 +384,26 @@ function solveQuestion(
 function splitDocumentQuestions(text: string): string[] {
   const normalized = text.replace(/\r\n/g, '\n').trim();
   if (!normalized) return [];
-  const numberedSplit = normalized
+
+  // Join option lines (e.g. "A. a  B. an...") onto the question stem above them
+  const rawLines = normalized.split('\n').map(l => l.trim()).filter(Boolean);
+  const mergedLines: string[] = [];
+  for (const line of rawLines) {
+    const isOptionLine = /^[A-D][.)]\s+/i.test(line);
+    if (isOptionLine && mergedLines.length > 0) {
+      mergedLines[mergedLines.length - 1] = `${mergedLines[mergedLines.length - 1]} ${line}`;
+    } else {
+      mergedLines.push(line);
+    }
+  }
+  const joined = mergedLines.join('\n');
+
+  const numberedSplit = joined
     .split(/\n(?=(?:Câu|Question|Ex)?\s*\d+[.):]\s*)/i)
     .map(s => s.trim())
     .filter(s => s.length > 4);
   if (numberedSplit.length > 1) return numberedSplit;
-  return normalized
-    .split(/\n+/)
-    .map(s => s.trim())
-    .filter(s => s.length > 6);
+  return mergedLines.filter(s => s.length > 6);
 }
 
 export async function analyzeAndSolveDocument(text: string): Promise<DocumentAnalysisResult> {
