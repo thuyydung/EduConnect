@@ -1921,10 +1921,20 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                         const parsedSlides = safeParseJson<EduSlide[]>(l.slidesJson, [])
                         return (
                           <div key={l.id} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-col items-start gap-2">
                               <p className="text-sm font-semibold text-[#1E293B]">{idx + 1}. {l.unitTitle} — {l.title}</p>
                               {parsedSlides.length > 0 && (
-                                <button type="button" onClick={() => setSlidePreview({ courseTitle: selectedCourse.levelName ? `${selectedCourse.title} · ${selectedCourse.levelName}` : selectedCourse.title, lessonTitle: l.title, slides: parsedSlides })} className="rounded-md bg-[#0B58A6] px-2.5 py-1 text-xs font-semibold text-white">Xem bài giảng (Slide · {parsedSlides.length})</button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const courseTitle = selectedCourse.levelName ? `${selectedCourse.title} · ${selectedCourse.levelName}` : selectedCourse.title
+                                    setSelectedCourse(null)
+                                    setSlidePreview({ courseTitle, lessonTitle: l.title, slides: parsedSlides })
+                                  }}
+                                  className="rounded-md bg-[#0B58A6] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#094785]"
+                                >
+                                  Xem bài giảng (Slide · {parsedSlides.length})
+                                </button>
                               )}
                             </div>
                             <div className="mt-2 flex flex-wrap gap-3 text-xs">
@@ -1941,10 +1951,20 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                         const parsedExercises = safeParseJson<EduExercise[]>(l.exercisesJson, [])
                         return (
                           <div key={l.id} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-col items-start gap-2">
                               <p className="text-sm font-semibold text-[#1E293B]">{idx + 1}. {l.unitTitle} — {l.title}</p>
                               {parsedExercises.length > 0 && (
-                                <button type="button" onClick={() => setExercisePreview({ courseTitle: selectedCourse.levelName ? `${selectedCourse.title} · ${selectedCourse.levelName}` : selectedCourse.title, lessonTitle: l.title, exercises: parsedExercises })} className="rounded-md bg-[#0B58A6] px-2.5 py-1 text-xs font-semibold text-white">Xem bài tập ({parsedExercises.length})</button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const courseTitle = selectedCourse.levelName ? `${selectedCourse.title} · ${selectedCourse.levelName}` : selectedCourse.title
+                                    setSelectedCourse(null)
+                                    setExercisePreview({ courseTitle, lessonTitle: l.title, exercises: parsedExercises })
+                                  }}
+                                  className="rounded-md bg-[#0B58A6] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#094785]"
+                                >
+                                  Xem bài tập ({parsedExercises.length})
+                                </button>
                               )}
                             </div>
                             <div className="mt-2 flex flex-wrap gap-2 text-xs">
