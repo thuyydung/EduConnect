@@ -829,31 +829,39 @@ public class AdminController {
             displayPassword = "(Đã có tài khoản - dùng mật khẩu cũ)";
         }
 
-        if (order.getCourseId() != null) {
-            Course course = courseRepository.findById(order.getCourseId()).orElse(null);
-            if (course != null) {
-                User finalStudent = student;
-                enrollmentRepository.findByStudentIdAndCourseId(finalStudent.getId(), course.getId())
-                    .ifPresentOrElse(
-                        existing -> {
-                            existing.reactivate();
-                            enrollmentRepository.save(existing);
-                        },
-                        () -> enrollmentRepository.save(new Enrollment(finalStudent, course))
-                    );
-                List<ScheduleSlot> courseSlots = scheduleSlotRepository.findByCourseIdOrderByCreatedAtAsc(course.getId());
-                boolean alreadyHasCourseSlots = courseSlots.stream()
-                    .anyMatch(s -> s.getStudent() != null && s.getStudent().getId().equals(finalStudent.getId()));
-                if (!alreadyHasCourseSlots) {
-                    for (ScheduleSlot slot : courseSlots) {
-                        if (slot.getStatus() == ScheduleStatus.AVAILABLE) {
-                            slot.setStudent(finalStudent);
-                            slot.setStatus(ScheduleStatus.BOOKED);
-                            slot.setApprovalStatus("APPROVED");
-                            slot.setPaymentRef(order.getPaymentRef());
-                            slot.setPaymentAmount(order.getAmount());
-                            scheduleSlotRepository.save(slot);
-                        }
+        Course course = order.getCourseId() != null
+            ? courseRepository.findById(order.getCourseId()).orElse(null)
+            : null;
+        if (course == null && order.getCourseTitle() != null && !order.getCourseTitle().isBlank()) {
+            String normalizedTitle = order.getCourseTitle().trim();
+            course = courseRepository.findAll().stream()
+                .filter(c -> c.getTitle() != null && c.getTitle().trim().equalsIgnoreCase(normalizedTitle))
+                .findFirst()
+                .orElse(null);
+        }
+        if (course != null) {
+            final User finalStudent = student;
+            final Course finalCourse = course;
+            enrollmentRepository.findByStudentIdAndCourseId(finalStudent.getId(), finalCourse.getId())
+                .ifPresentOrElse(
+                    existing -> {
+                        existing.reactivate();
+                        enrollmentRepository.save(existing);
+                    },
+                    () -> enrollmentRepository.save(new Enrollment(finalStudent, finalCourse))
+                );
+            List<ScheduleSlot> courseSlots = scheduleSlotRepository.findByCourseIdOrderByCreatedAtAsc(course.getId());
+            boolean alreadyHasCourseSlots = courseSlots.stream()
+                .anyMatch(s -> s.getStudent() != null && s.getStudent().getId().equals(finalStudent.getId()));
+            if (!alreadyHasCourseSlots) {
+                for (ScheduleSlot slot : courseSlots) {
+                    if (slot.getStatus() == ScheduleStatus.AVAILABLE) {
+                        slot.setStudent(finalStudent);
+                        slot.setStatus(ScheduleStatus.BOOKED);
+                        slot.setApprovalStatus("APPROVED");
+                        slot.setPaymentRef(order.getPaymentRef());
+                        slot.setPaymentAmount(order.getAmount());
+                        scheduleSlotRepository.save(slot);
                     }
                 }
             }

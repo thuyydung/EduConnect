@@ -326,6 +326,14 @@ public class PublicController {
                 try { courseId = UUID.fromString(courseIdRaw); } catch (IllegalArgumentException ignored) {}
             }
             String courseTitle = meta.path("courseTitle").asText("Khóa học EduConnect");
+            if (courseId == null && courseTitle != null && !courseTitle.isBlank()) {
+                String normalizedTitle = courseTitle.trim();
+                courseId = courseRepository.findAll().stream()
+                    .filter(c -> c.getTitle() != null && c.getTitle().trim().equalsIgnoreCase(normalizedTitle))
+                    .map(Course::getId)
+                    .findFirst()
+                    .orElse(null);
+            }
             String fullName = meta.path("fullName").asText("Học viên");
             String email = meta.path("email").asText(session.path("customer_details").path("email").asText("")).trim().toLowerCase();
             String phone = meta.path("phone").asText(null);

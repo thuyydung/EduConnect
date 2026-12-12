@@ -926,7 +926,7 @@ function Schedule({
     }
   }, [onBookCourse]);
 
-  const handleStripePayment = async (courseTitle: string, slotIds: string[]) => {
+  const handleStripePayment = async (courseTitle: string, slotIds: string[], courseId?: string) => {
     const amount = getCourseFee(courseTitle);
     setCreatingStripe(true);
     setStripeError('');
@@ -938,6 +938,7 @@ function Schedule({
       const res = await apiRequest<{ sessionId: string; checkoutUrl: string }>('/public/stripe/create-session', {
         method: 'POST',
         body: JSON.stringify({
+          courseId,
           courseTitle,
           fullName: studentName,
           email: user?.email || 'student@educonnect.vn',
@@ -1111,7 +1112,7 @@ function Schedule({
           onClick={() => {
             const target = groupedCourses.find(g => g.courseId === selectedCourseId);
             if (!target) return;
-            void handleStripePayment(target.courseTitle, target.slots.map(s => s.id));
+            void handleStripePayment(target.courseTitle, target.slots.map(s => s.id), target.courseId);
           }}
           className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#635BFF] px-6 text-[13px] font-semibold text-white transition-colors hover:bg-[#5249EB] disabled:cursor-not-allowed disabled:opacity-50"
         >
