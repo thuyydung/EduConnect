@@ -161,7 +161,7 @@ public class PublicController {
     }
 
     public record CreateOrderRequest(
-        UUID courseId,
+        String courseId,
         String courseTitle,
         String fullName,
         String email,
@@ -176,12 +176,16 @@ public class PublicController {
         if (request.fullName() == null || request.fullName().isBlank() || request.email() == null || request.email().isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("message", "Vui lòng nhập đầy đủ họ tên và email."));
         }
+        UUID parsedCourseId = null;
+        if (request.courseId() != null && !request.courseId().isBlank()) {
+            try { parsedCourseId = UUID.fromString(request.courseId().trim()); } catch (IllegalArgumentException ignored) {}
+        }
         String courseTitle = request.courseTitle() != null && !request.courseTitle().isBlank()
             ? request.courseTitle().trim()
             : "Khóa học EduConnect";
         long amount = request.amount() != null && request.amount() > 0 ? request.amount() : 4500000L;
         CourseOrder saved = courseOrderRepository.save(new CourseOrder(
-            request.courseId(),
+            parsedCourseId,
             courseTitle,
             request.fullName().trim(),
             request.email().trim().toLowerCase(),
@@ -200,7 +204,7 @@ public class PublicController {
     // --- Stripe Test Mode Checkout ---
 
     public record StripeCreateRequest(
-        UUID courseId,
+        String courseId,
         String courseTitle,
         String fullName,
         String email,
@@ -244,7 +248,9 @@ public class PublicController {
         form.add("customer_email", request.email().trim().toLowerCase());
         form.add("success_url", origin + "/?stripe_session_id={CHECKOUT_SESSION_ID}");
         form.add("cancel_url", origin + "/?stripe_cancel=1");
-        if (request.courseId() != null) form.add("metadata[courseId]", request.courseId().toString());
+        if (request.courseId() != null && !request.courseId().isBlank()) {
+            form.add("metadata[courseId]", request.courseId().trim());
+        }
         form.add("metadata[courseTitle]", courseTitle);
         form.add("metadata[fullName]", request.fullName().trim());
         form.add("metadata[email]", request.email().trim().toLowerCase());
@@ -338,7 +344,7 @@ public class PublicController {
             ));
 
             String formattedAmount = String.format("%,d", amount).replace(',', '.');
-            boolean emailSent = emailService.sendEmail(
+            String emailError = emailService.sendEmailWithError(
                 saved.getEmail(),
                 "[EduConnect] Xác nhận thanh toán khóa học: " + saved.getCourseTitle(),
                 "Chào " + saved.getFullName() + ",\n\n"
@@ -355,7 +361,8 @@ public class PublicController {
                 "orderId", saved.getId(),
                 "courseTitle", saved.getCourseTitle(),
                 "email", saved.getEmail(),
-                "emailSent", emailSent,
+                "emailSent", emailError == null,
+                "emailError", emailError != null ? emailError : "",
                 "message", "Thanh toán Stripe thành công! Đơn mua khóa \"" + saved.getCourseTitle() + "\" đang chờ Admin duyệt và cấp tài khoản vào email " + saved.getEmail() + "."
             ));
         } catch (Exception ex) {
