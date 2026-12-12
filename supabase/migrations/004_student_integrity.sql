@@ -4,13 +4,13 @@ CREATE EXTENSION IF NOT EXISTS btree_gist;
 -- Canonicalize Vietnamese and English weekday aliases before installing overlap constraints.
 DROP INDEX IF EXISTS uq_teacher_slot_active;
 UPDATE schedule_slots SET day_of_week = CASE lower(trim(day_of_week))
-    WHEN 'thứ hai' THEN 'MONDAY' WHEN 'thu hai' THEN 'MONDAY' WHEN 'monday' THEN 'MONDAY'
-    WHEN 'thứ ba' THEN 'TUESDAY' WHEN 'thu ba' THEN 'TUESDAY' WHEN 'tuesday' THEN 'TUESDAY'
-    WHEN 'thứ tư' THEN 'WEDNESDAY' WHEN 'thu tu' THEN 'WEDNESDAY' WHEN 'wednesday' THEN 'WEDNESDAY'
-    WHEN 'thứ năm' THEN 'THURSDAY' WHEN 'thu nam' THEN 'THURSDAY' WHEN 'thursday' THEN 'THURSDAY'
-    WHEN 'thứ sáu' THEN 'FRIDAY' WHEN 'thu sau' THEN 'FRIDAY' WHEN 'friday' THEN 'FRIDAY'
-    WHEN 'thứ bảy' THEN 'SATURDAY' WHEN 'thu bay' THEN 'SATURDAY' WHEN 'saturday' THEN 'SATURDAY'
-    WHEN 'chủ nhật' THEN 'SUNDAY' WHEN 'chu nhat' THEN 'SUNDAY' WHEN 'sunday' THEN 'SUNDAY'
+    WHEN 'thứ hai' THEN 'MONDAY' WHEN 'thu hai' THEN 'MONDAY' WHEN 'thứ 2' THEN 'MONDAY' WHEN 'thu 2' THEN 'MONDAY' WHEN 't2' THEN 'MONDAY' WHEN '2' THEN 'MONDAY' WHEN 'monday' THEN 'MONDAY'
+    WHEN 'thứ ba' THEN 'TUESDAY' WHEN 'thu ba' THEN 'TUESDAY' WHEN 'thứ 3' THEN 'TUESDAY' WHEN 'thu 3' THEN 'TUESDAY' WHEN 't3' THEN 'TUESDAY' WHEN '3' THEN 'TUESDAY' WHEN 'tuesday' THEN 'TUESDAY'
+    WHEN 'thứ tư' THEN 'WEDNESDAY' WHEN 'thu tu' THEN 'WEDNESDAY' WHEN 'thứ 4' THEN 'WEDNESDAY' WHEN 'thu 4' THEN 'WEDNESDAY' WHEN 't4' THEN 'WEDNESDAY' WHEN '4' THEN 'WEDNESDAY' WHEN 'wednesday' THEN 'WEDNESDAY'
+    WHEN 'thứ năm' THEN 'THURSDAY' WHEN 'thu nam' THEN 'THURSDAY' WHEN 'thứ 5' THEN 'THURSDAY' WHEN 'thu 5' THEN 'THURSDAY' WHEN 't5' THEN 'THURSDAY' WHEN '5' THEN 'THURSDAY' WHEN 'thursday' THEN 'THURSDAY'
+    WHEN 'thứ sáu' THEN 'FRIDAY' WHEN 'thu sau' THEN 'FRIDAY' WHEN 'thứ 6' THEN 'FRIDAY' WHEN 'thu 6' THEN 'FRIDAY' WHEN 't6' THEN 'FRIDAY' WHEN '6' THEN 'FRIDAY' WHEN 'friday' THEN 'FRIDAY'
+    WHEN 'thứ bảy' THEN 'SATURDAY' WHEN 'thu bay' THEN 'SATURDAY' WHEN 'thứ 7' THEN 'SATURDAY' WHEN 'thu 7' THEN 'SATURDAY' WHEN 't7' THEN 'SATURDAY' WHEN '7' THEN 'SATURDAY' WHEN 'saturday' THEN 'SATURDAY'
+    WHEN 'chủ nhật' THEN 'SUNDAY' WHEN 'chu nhat' THEN 'SUNDAY' WHEN 'cn' THEN 'SUNDAY' WHEN 'sunday' THEN 'SUNDAY'
     ELSE upper(trim(day_of_week)) END;
 ALTER TABLE schedule_slots DROP CONSTRAINT IF EXISTS chk_schedule_day_week;
 ALTER TABLE schedule_slots ADD CONSTRAINT chk_schedule_day_week CHECK (day_of_week IN ('MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY'));
