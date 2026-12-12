@@ -3,6 +3,7 @@ package com.educonnect.config;
 import com.educonnect.entity.*;
 import com.educonnect.repository.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -26,6 +27,7 @@ public class DataSeeder {
 
     @Bean
     public ApplicationRunner seedDefaultUsers(
+        @Value("${app.seed-demo-data:false}") boolean seedDemoData,
         UserRepository userRepository,
         CourseLevelRepository courseLevelRepository,
         LevelLessonRepository levelLessonRepository,
@@ -45,7 +47,12 @@ public class DataSeeder {
         ObjectMapper objectMapper,
         TransactionTemplate transactionTemplate
     ) {
-        return args -> transactionTemplate.executeWithoutResult(status -> {
+        return args -> {
+            if (!seedDemoData) {
+                System.out.println("DATA_SEEDER_SKIPPED (app.seed-demo-data=false)");
+                return;
+            }
+            transactionTemplate.executeWithoutResult(status -> {
             User admin = seedUser(userRepository, passwordEncoder, "Admin EduConnect", "admin@educonnect.vn", "0901000001", UserRole.ADMIN);
             User teacher = seedUser(userRepository, passwordEncoder, "Giáo viên Mẫu", "teacher@educonnect.vn", "0901000002", UserRole.TEACHER);
             User student = seedUser(userRepository, passwordEncoder, "Học viên Mẫu", "student@educonnect.vn", "0901000003", UserRole.STUDENT);
@@ -379,6 +386,7 @@ public class DataSeeder {
                 + " leaves=" + leaveRequestRepository.count()
             );
         });
+        };
     }
 
     private record MorningCourseSpec(

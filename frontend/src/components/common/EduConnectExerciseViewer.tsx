@@ -39,9 +39,17 @@ export function EduConnectExerciseViewer({
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState('');
 
-  const allQuestions = useMemo(
-    () => exercises.flatMap((ex) => ex.questions),
+  const safeExercises = useMemo(
+    () =>
+      (Array.isArray(exercises) ? exercises : []).filter(
+        (ex): ex is EduExercise => Boolean(ex && Array.isArray(ex.questions) && ex.questions.length > 0),
+      ),
     [exercises],
+  );
+
+  const allQuestions = useMemo(
+    () => safeExercises.flatMap((ex) => ex.questions.filter(Boolean)),
+    [safeExercises],
   );
   const totalCount = allQuestions.length;
   const answeredCount = allQuestions.filter((q) => selectedAnswers[q.id] !== undefined).length;
