@@ -52,3 +52,18 @@ export async function apiRequest<T>(
 
   return response.json() as Promise<T>;
 }
+
+export async function uploadFile(file: File, sessionId?: string): Promise<{ storagePath: string; signedUrl: string; expiresInSeconds: number }> {
+  const token = localStorage.getItem(TOKEN_KEY);
+  const headers = new Headers();
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  const body = new FormData();
+  body.set('file', file);
+  if (sessionId) body.set('sessionId', sessionId);
+  const response = await fetch(`${env.apiBaseUrl}/files`, { method: 'POST', headers, body });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({})) as { message?: string };
+    throw new Error(payload.message || `Upload failed (${response.status})`);
+  }
+  return response.json();
+}

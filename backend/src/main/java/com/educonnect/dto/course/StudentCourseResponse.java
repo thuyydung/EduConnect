@@ -7,6 +7,7 @@ public record StudentCourseResponse(
     UUID id,
     String title,
     String description,
+    String thumbnailUrl,
     UUID levelId,
     String levelName,
     UUID teacherId,

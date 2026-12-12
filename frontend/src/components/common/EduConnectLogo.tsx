@@ -6,7 +6,7 @@ interface EduConnectLogoProps {
 export function EduConnectLogo({ subtitle, compact = false }: EduConnectLogoProps) {
   return (
     <div className="flex items-center gap-3">
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0B58A6] text-white shadow-sm">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#267B75] text-white shadow-sm">
         <svg
           width="22"
           height="22"
@@ -26,7 +26,7 @@ export function EduConnectLogo({ subtitle, compact = false }: EduConnectLogoProp
       {!compact && (
         <div className="min-w-0">
           <div className="text-[19px] font-bold leading-tight tracking-tight text-[#0F2742]">
-            Edu<span className="text-[#0B58A6]">Connect</span>
+            Edu<span className="text-[#267B75]">Connect</span>
           </div>
           {subtitle && (
             <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#64748B]">

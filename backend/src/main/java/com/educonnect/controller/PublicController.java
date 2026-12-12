@@ -2,26 +2,32 @@ package com.educonnect.controller;
 
 import com.educonnect.entity.Course;
 import com.educonnect.entity.CourseLevel;
+import com.educonnect.entity.CourseOrder;
 import com.educonnect.entity.Lesson;
 import com.educonnect.repository.CourseLevelRepository;
+import com.educonnect.repository.CourseOrderRepository;
 import com.educonnect.repository.CourseRepository;
 import com.educonnect.repository.LessonRepository;
 import com.educonnect.repository.LevelLessonRepository;
 import com.educonnect.repository.ScheduleSlotRepository;
+import com.educonnect.service.EmailService;
+import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.RestTemplate;
 
-import java.net.Inet4Address;
-import java.net.InetAddress;
-import java.net.NetworkInterface;
 import java.time.Instant;
-import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 @RestController
 @RequestMapping("/api/public")
@@ -32,19 +38,29 @@ public class PublicController {
     private final LessonRepository lessonRepository;
     private final LevelLessonRepository levelLessonRepository;
     private final ScheduleSlotRepository scheduleSlotRepository;
+    private final CourseOrderRepository courseOrderRepository;
+    private final EmailService emailService;
+    private final RestTemplate restTemplate = new RestTemplate();
+
+    @Value("${app.stripe.secret-key:}")
+    private String stripeSecretKey;
 
     public PublicController(
         CourseLevelRepository courseLevelRepository,
         CourseRepository courseRepository,
         LessonRepository lessonRepository,
         LevelLessonRepository levelLessonRepository,
-        ScheduleSlotRepository scheduleSlotRepository
+        ScheduleSlotRepository scheduleSlotRepository,
+        CourseOrderRepository courseOrderRepository,
+        EmailService emailService
     ) {
         this.courseLevelRepository = courseLevelRepository;
         this.courseRepository = courseRepository;
         this.lessonRepository = lessonRepository;
         this.levelLessonRepository = levelLessonRepository;
         this.scheduleSlotRepository = scheduleSlotRepository;
+        this.courseOrderRepository = courseOrderRepository;
+        this.emailService = emailService;
     }
 
     public record PublicLevelItem(
@@ -121,7 +137,7 @@ public class PublicController {
                     c.getTotalSessions(),
                     c.getStartDate() != null ? c.getStartDate().toString() : null,
                     c.getEndDate() != null ? c.getEndDate().toString() : null,
-                    c.getTeacher().getFullName(),
+                    c.getTeacher() != null ? c.getTeacher().getFullName() : "Chưa phân công",
                     scheduleSlotRepository.countByCourseId(c.getId()),
                     lessons.size(),
                     demoLessons
@@ -144,135 +160,209 @@ public class PublicController {
         ));
     }
 
-    // --- MoMo QR Payment Simulation ---
+    public record CreateOrderRequest(
+        UUID courseId,
+        String courseTitle,
+        String fullName,
+        String email,
+        String phone,
+        String note,
+        Long amount,
+        String paymentRef
+    ) {}
 
-    private static class MomoSession {
-        final String paymentId;
-        final String courseTitle;
-        final long amount;
-        final String studentName;
-        volatile String status; // PENDING | PAID
-        volatile String paidAt;
-
-        MomoSession(String paymentId, String courseTitle, long amount, String studentName) {
-            this.paymentId = paymentId;
-            this.courseTitle = courseTitle;
-            this.amount = amount;
-            this.studentName = studentName;
-            this.status = "PENDING";
+    @PostMapping("/orders")
+    public ResponseEntity<Map<String, Object>> createOrder(@RequestBody CreateOrderRequest request) {
+        if (request.fullName() == null || request.fullName().isBlank() || request.email() == null || request.email().isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Vui lòng nhập đầy đủ họ tên và email."));
         }
-    }
-
-    private final Map<String, MomoSession> momoSessions = new ConcurrentHashMap<>();
-
-    public record CreateMomoRequest(String courseTitle, Long amount, String studentName) {}
-
-    @PostMapping("/momo/create")
-    public ResponseEntity<Map<String, Object>> createMomoPayment(@RequestBody CreateMomoRequest request) {
-        String paymentId = "MOMO-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-        String courseTitle = request.courseTitle() != null ? request.courseTitle() : "Khóa học EduConnect";
+        String courseTitle = request.courseTitle() != null && !request.courseTitle().isBlank()
+            ? request.courseTitle().trim()
+            : "Khóa học EduConnect";
         long amount = request.amount() != null && request.amount() > 0 ? request.amount() : 4500000L;
-        String studentName = request.studentName() != null ? request.studentName() : "Học viên";
-
-        MomoSession session = new MomoSession(paymentId, courseTitle, amount, studentName);
-        momoSessions.put(paymentId, session);
-
-        String lanIp = detectLanIpv4();
-        String confirmUrl = "http://" + lanIp + ":8080/api/public/momo/confirm/" + paymentId;
-
+        CourseOrder saved = courseOrderRepository.save(new CourseOrder(
+            request.courseId(),
+            courseTitle,
+            request.fullName().trim(),
+            request.email().trim().toLowerCase(),
+            request.phone() != null ? request.phone().trim() : null,
+            request.note() != null ? request.note().trim() : null,
+            amount,
+            request.paymentRef() != null ? request.paymentRef().trim() : null
+        ));
         return ResponseEntity.ok(Map.of(
-            "paymentId", paymentId,
-            "status", session.status,
-            "amount", amount,
-            "courseTitle", courseTitle,
-            "confirmUrl", confirmUrl,
-            "lanIp", lanIp
+            "orderId", saved.getId(),
+            "status", saved.getStatus(),
+            "message", "Đã gửi đơn mua khóa học! Quản trị viên sẽ duyệt và cấp tài khoản đăng nhập cho bạn."
         ));
     }
 
-    @GetMapping("/momo/status/{paymentId}")
-    public ResponseEntity<Map<String, Object>> getMomoStatus(@PathVariable String paymentId) {
-        MomoSession session = momoSessions.get(paymentId);
-        if (session == null) {
-            return ResponseEntity.notFound().build();
-        }
-        return ResponseEntity.ok(Map.of(
-            "paymentId", session.paymentId,
-            "status", session.status,
-            "amount", session.amount,
-            "paidAt", session.paidAt != null ? session.paidAt : ""
-        ));
-    }
+    // --- Stripe Test Mode Checkout ---
 
-    @PostMapping("/momo/confirm/{paymentId}")
-    public ResponseEntity<Map<String, Object>> confirmMomoPost(@PathVariable String paymentId) {
-        MomoSession session = momoSessions.get(paymentId);
-        if (session == null) {
-            return ResponseEntity.notFound().build();
-        }
-        session.status = "PAID";
-        session.paidAt = Instant.now().toString();
-        return ResponseEntity.ok(Map.of(
-            "paymentId", session.paymentId,
-            "status", session.status,
-            "paidAt", session.paidAt
-        ));
-    }
+    public record StripeCreateRequest(
+        UUID courseId,
+        String courseTitle,
+        String fullName,
+        String email,
+        String phone,
+        String note,
+        Long amount,
+        String originUrl
+    ) {}
 
-    @GetMapping(value = "/momo/confirm/{paymentId}", produces = MediaType.TEXT_HTML_VALUE + ";charset=UTF-8")
-    public ResponseEntity<String> confirmMomoFromPhone(@PathVariable String paymentId) {
-        MomoSession session = momoSessions.get(paymentId);
-        if (session == null) {
-            return ResponseEntity.ok("<html><body style='font-family:sans-serif;text-align:center;padding:40px'><h2>Không tìm thấy giao dịch</h2></body></html>");
-        }
-        session.status = "PAID";
-        session.paidAt = Instant.now().toString();
-        String formattedAmount = String.format("%,d", session.amount).replace(',', '.');
-        String html = """
-            <!DOCTYPE html>
-            <html lang="vi">
-            <head>
-              <meta charset="UTF-8" />
-              <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-              <title>MoMo · Thanh toán thành công</title>
-            </head>
-            <body style="margin:0;background:#f8f0f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px;">
-              <div style="background:#fff;border-radius:20px;max-width:380px;width:100%;padding:28px;box-shadow:0 12px 32px rgba(165,0,100,0.14);text-align:center;">
-                <div style="width:64px;height:64px;border-radius:50%;background:#a50064;color:#fff;font-size:30px;line-height:64px;margin:0 auto 14px;font-weight:bold;">✓</div>
-                <div style="color:#a50064;font-weight:700;font-size:13px;letter-spacing:0.6px;text-transform:uppercase;">Ví MoMo · EduConnect</div>
-                <h1 style="margin:8px 0 6px;font-size:22px;color:#111827;">Thanh toán thành công!</h1>
-                <p style="margin:0 0 20px;font-size:13px;color:#6b7280;">Hệ thống trên máy tính đã tự động ghi nhận giao dịch của bạn.</p>
-                <div style="background:#fdf2f8;border:1px solid #fbcfe8;border-radius:14px;padding:16px;text-align:left;font-size:13px;color:#374151;">
-                  <div style="margin-bottom:8px;"><strong>Mã giao dịch:</strong> %s</div>
-                  <div style="margin-bottom:8px;"><strong>Khóa học:</strong> %s</div>
-                  <div style="margin-bottom:8px;"><strong>Học viên:</strong> %s</div>
-                  <div style="font-size:16px;color:#a50064;"><strong>Số tiền:</strong> %s đ</div>
-                </div>
-                <p style="margin:18px 0 0;font-size:12px;color:#9ca3af;">Bạn có thể đóng trang này và quay lại màn hình EduConnect.</p>
-              </div>
-            </body>
-            </html>
-            """.formatted(session.paymentId, session.courseTitle, session.studentName, formattedAmount);
-        return ResponseEntity.ok(html);
-    }
+    public record StripeVerifyRequest(String sessionId) {}
 
-    private String detectLanIpv4() {
+    @PostMapping("/stripe/create-session")
+    public ResponseEntity<Map<String, Object>> createStripeSession(@RequestBody StripeCreateRequest request) {
+        if (stripeSecretKey == null || stripeSecretKey.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of(
+                "message", "Backend chưa cấu hình app.stripe.secret-key trong application-local.properties."
+            ));
+        }
+        if (request.fullName() == null || request.fullName().isBlank() || request.email() == null || request.email().isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Vui lòng nhập đầy đủ họ tên và email."));
+        }
+
+        String courseTitle = request.courseTitle() != null && !request.courseTitle().isBlank()
+            ? request.courseTitle().trim()
+            : "Khóa học EduConnect";
+        long amount = request.amount() != null && request.amount() > 0 ? request.amount() : 4500000L;
+        String origin = request.originUrl() != null && !request.originUrl().isBlank()
+            ? request.originUrl().trim().replaceAll("/+$", "")
+            : "http://localhost:5173";
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(stripeSecretKey.trim());
+        headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+
+        MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
+        form.add("mode", "payment");
+        form.add("line_items[0][price_data][currency]", "vnd");
+        form.add("line_items[0][price_data][unit_amount]", String.valueOf(amount));
+        form.add("line_items[0][price_data][product_data][name]", courseTitle);
+        form.add("line_items[0][quantity]", "1");
+        form.add("customer_email", request.email().trim().toLowerCase());
+        form.add("success_url", origin + "/?stripe_session_id={CHECKOUT_SESSION_ID}");
+        form.add("cancel_url", origin + "/?stripe_cancel=1");
+        if (request.courseId() != null) form.add("metadata[courseId]", request.courseId().toString());
+        form.add("metadata[courseTitle]", courseTitle);
+        form.add("metadata[fullName]", request.fullName().trim());
+        form.add("metadata[email]", request.email().trim().toLowerCase());
+        if (request.phone() != null) form.add("metadata[phone]", request.phone().trim());
+        if (request.note() != null) form.add("metadata[note]", request.note().trim());
+
         try {
-            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
-            while (interfaces.hasMoreElements()) {
-                NetworkInterface ni = interfaces.nextElement();
-                if (!ni.isUp() || ni.isLoopback() || ni.isVirtual()) continue;
-                Enumeration<InetAddress> addrs = ni.getInetAddresses();
-                while (addrs.hasMoreElements()) {
-                    InetAddress addr = addrs.nextElement();
-                    if (addr instanceof Inet4Address && !addr.isLoopbackAddress() && addr.isSiteLocalAddress()) {
-                        return addr.getHostAddress();
-                    }
-                }
+            JsonNode session = restTemplate.postForObject(
+                "https://api.stripe.com/v1/checkout/sessions",
+                new HttpEntity<>(form, headers),
+                JsonNode.class
+            );
+            if (session == null || session.path("url").asText("").isBlank()) {
+                return ResponseEntity.internalServerError().body(Map.of("message", "Stripe không trả về đường dẫn thanh toán."));
             }
-            return InetAddress.getLocalHost().getHostAddress();
-        } catch (Exception e) {
-            return "localhost";
+            return ResponseEntity.ok(Map.of(
+                "sessionId", session.path("id").asText(),
+                "checkoutUrl", session.path("url").asText()
+            ));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(Map.of(
+                "message", "Không tạo được phiên Stripe Checkout: " + ex.getMessage()
+            ));
+        }
+    }
+
+    @PostMapping("/stripe/verify")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> verifyStripeSession(@RequestBody StripeVerifyRequest request) {
+        if (stripeSecretKey == null || stripeSecretKey.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of(
+                "paid", false,
+                "message", "Backend chưa cấu hình app.stripe.secret-key."
+            ));
+        }
+        String sessionId = request.sessionId() != null ? request.sessionId().trim() : "";
+        if (sessionId.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("paid", false, "message", "Thiếu sessionId."));
+        }
+
+        CourseOrder existing = courseOrderRepository.findByPaymentRef(sessionId).orElse(null);
+        if (existing != null) {
+            return ResponseEntity.ok(Map.of(
+                "paid", true,
+                "orderId", existing.getId(),
+                "courseTitle", existing.getCourseTitle(),
+                "email", existing.getEmail(),
+                "message", "Thanh toán Stripe thành công! Đơn đăng ký của bạn đang chờ Admin duyệt & cấp tài khoản."
+            ));
+        }
+
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            headers.setBearerAuth(stripeSecretKey.trim());
+            JsonNode session = restTemplate.exchange(
+                "https://api.stripe.com/v1/checkout/sessions/" + sessionId,
+                HttpMethod.GET,
+                new HttpEntity<>(headers),
+                JsonNode.class
+            ).getBody();
+
+            if (session == null || !"paid".equalsIgnoreCase(session.path("payment_status").asText(""))) {
+                return ResponseEntity.badRequest().body(Map.of(
+                    "paid", false,
+                    "message", "Giao dịch Stripe chưa hoàn tất thanh toán."
+                ));
+            }
+
+            JsonNode meta = session.path("metadata");
+            UUID courseId = null;
+            String courseIdRaw = meta.path("courseId").asText("");
+            if (!courseIdRaw.isBlank()) {
+                try { courseId = UUID.fromString(courseIdRaw); } catch (IllegalArgumentException ignored) {}
+            }
+            String courseTitle = meta.path("courseTitle").asText("Khóa học EduConnect");
+            String fullName = meta.path("fullName").asText("Học viên");
+            String email = meta.path("email").asText(session.path("customer_details").path("email").asText("")).trim().toLowerCase();
+            String phone = meta.path("phone").asText(null);
+            String note = meta.path("note").asText(null);
+            long amount = session.path("amount_total").asLong(4500000L);
+
+            CourseOrder saved = courseOrderRepository.save(new CourseOrder(
+                courseId,
+                courseTitle,
+                fullName,
+                email,
+                phone,
+                note,
+                amount,
+                sessionId
+            ));
+
+            String formattedAmount = String.format("%,d", amount).replace(',', '.');
+            boolean emailSent = emailService.sendEmail(
+                saved.getEmail(),
+                "[EduConnect] Xác nhận thanh toán khóa học: " + saved.getCourseTitle(),
+                "Chào " + saved.getFullName() + ",\n\n"
+                    + "EduConnect đã nhận được thanh toán thành công qua Stripe cho khóa học:\n"
+                    + "- Khóa học: " + saved.getCourseTitle() + "\n"
+                    + "- Học phí: " + formattedAmount + " đ\n"
+                    + "- Mã giao dịch: " + sessionId + "\n\n"
+                    + "Đơn đăng ký của bạn đang chờ Quản trị viên duyệt. Ngay sau khi duyệt, hệ thống sẽ gửi thông tin tài khoản & mật khẩu đăng nhập về email này.\n\n"
+                    + "Trân trọng,\nĐội ngũ EduConnect"
+            );
+
+            return ResponseEntity.ok(Map.of(
+                "paid", true,
+                "orderId", saved.getId(),
+                "courseTitle", saved.getCourseTitle(),
+                "email", saved.getEmail(),
+                "emailSent", emailSent,
+                "message", "Thanh toán Stripe thành công! Đơn mua khóa \"" + saved.getCourseTitle() + "\" đang chờ Admin duyệt và cấp tài khoản vào email " + saved.getEmail() + "."
+            ));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(Map.of(
+                "paid", false,
+                "message", "Không xác minh được giao dịch Stripe: " + ex.getMessage()
+            ));
         }
     }
 }

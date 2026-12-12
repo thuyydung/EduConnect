@@ -7,10 +7,16 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByEmail(String email);
     List<User> findByRole(UserRole role);
     List<User> findByRoleInOrderByCreatedAtDesc(List<UserRole> roles);
     List<User> findByChildrenId(UUID studentId);
+    @Query("select u.active from User u where u.id = :id")
+    Optional<Boolean> findActiveById(@Param("id") UUID id);
+    @Query("select count(u) > 0 from User u where u.id = :id and u.active = true and u.role = :role")
+    boolean isActiveWithRole(@Param("id") UUID id, @Param("role") UserRole role);
 }

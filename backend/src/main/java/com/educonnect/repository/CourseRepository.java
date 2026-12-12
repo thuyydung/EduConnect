@@ -8,4 +8,5 @@ import java.util.UUID;
 
 public interface CourseRepository extends JpaRepository<Course, UUID> {
     List<Course> findByTeacherId(UUID teacherId);
+    long countByLevelId(UUID levelId);
 }

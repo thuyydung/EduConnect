@@ -24,7 +24,7 @@
   }
 
   :where(a, button, input, select, textarea, summary, [role='button'], [role='tab']):focus-visible {
-    outline: 2px solid #0b58a6;
+    outline: 2px solid #267b75;
     outline-offset: 2px;
   }
 
@@ -54,7 +54,7 @@
   }
 
   .calendar-nav:hover {
-    color: #0b58a6;
+    color: #267b75;
     background: #f8fafc;
   }
 

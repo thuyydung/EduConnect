@@ -41,6 +41,9 @@ public class Course {
     @Column(name = "class_code", length = 30)
     private String classCode;
 
+    @Column(name = "thumbnail_url", columnDefinition = "TEXT")
+    private String thumbnailUrl;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt = OffsetDateTime.now();
 
@@ -66,5 +69,7 @@ public class Course {
         return id != null ? "EC.2026." + id.toString().substring(0, 4).toUpperCase() : "EC.2026.0001";
     }
     public void setClassCode(String classCode) { this.classCode = classCode; }
+    public String getThumbnailUrl() { return thumbnailUrl; }
+    public void setThumbnailUrl(String thumbnailUrl) { this.thumbnailUrl = thumbnailUrl; }
     public OffsetDateTime getCreatedAt() { return createdAt; }
 }

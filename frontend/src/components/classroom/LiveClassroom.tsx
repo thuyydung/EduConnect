@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { socketService, type QuizQuestionPayload, type SignalingPayload } from '../../services/socketService';
+import { apiRequest, uploadFile } from '../../services/apiClient';
+import { env } from '../../config/env';
 
 export interface CallEndSummary {
   durationSeconds: number;
@@ -29,9 +31,7 @@ interface FloatingReaction {
   senderName: string;
 }
 
-const ICE_SERVERS: RTCConfiguration = {
-  iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
-};
+type IceConfigResponse = { iceServers: RTCIceServer[] };
 
 const QUICK_REACTIONS = [
   { emoji: '👍', label: 'Tuyệt vời' },
@@ -68,7 +68,7 @@ const SAMPLE_QUIZZES: QuizQuestionPayload[] = [
   },
 ];
 
-const PEN_COLORS = ['#0B58A6', '#EF4444', '#10B981', '#F59E0B'];
+const PEN_COLORS = ['#267B75', '#EF4444', '#10B981', '#F59E0B'];
 
 export function LiveClassroom({
   roomId,
@@ -85,6 +85,7 @@ export function LiveClassroom({
   const [camOn, setCamOn] = useState(true);
   const [screenSharing, setScreenSharing] = useState(false);
   const [peerScreenSharing, setPeerScreenSharing] = useState(false);
+  const [peerRecording, setPeerRecording] = useState(false);
   const [mediaNotice, setMediaNotice] = useState('');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
@@ -97,11 +98,24 @@ export function LiveClassroom({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<BlobPart[]>([]);
   const lastRecordUrlRef = useRef<string | undefined>(undefined);
+  const recordUploadRef = useRef<Promise<void> | null>(null);
+  const callStartedRef = useRef(false);
+  const callEndedRef = useRef(false);
+  const callStartPromiseRef = useRef<Promise<void> | null>(null);
+  const recordingStopPromiseRef = useRef<Promise<void> | null>(null);
+  const recordingStreamRef = useRef<MediaStream | null>(null);
+  const recordingAudioContextRef = useRef<AudioContext | null>(null);
+  const recordingFrameRef = useRef<number | null>(null);
   const showChatRef = useRef(false);
   useEffect(() => {
     showChatRef.current = showChat;
     if (showChat) setUnreadCount(0);
   }, [showChat]);
+
+  useEffect(() => {
+    if (!wsConnected || !peerOnline) return;
+    socketService.send({ type: 'media-state', roomId, micOn, camOn, screenSharing, recording });
+  }, [camOn, micOn, peerOnline, recording, roomId, screenSharing, wsConnected]);
 
   // Chat state
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -130,7 +144,11 @@ export function LiveClassroom({
   const localStreamRef = useRef<MediaStream | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
+  const iceServersRef = useRef<RTCIceServer[]>([{ urls: 'stun:stun.l.google.com:19302' }]);
+  const hasTurnServerRef = useRef(false);
   const pendingCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
+  const restartInProgressRef = useRef(false);
+  const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const spawnReaction = useCallback((emoji: string, senderName: string) => {
     const id = Date.now() + Math.random();
@@ -165,7 +183,7 @@ export function LiveClassroom({
     if (pcRef.current) {
       pcRef.current.close();
     }
-    const pc = new RTCPeerConnection(ICE_SERVERS);
+    const pc = new RTCPeerConnection({ iceServers: iceServersRef.current });
     pcRef.current = pc;
 
     if (localStreamRef.current) {
@@ -197,10 +215,10 @@ export function LiveClassroom({
     return pc;
   }, [roomId]);
 
-  const sendOffer = useCallback(async () => {
+  const sendOffer = useCallback(async (iceRestart = false) => {
     const pc = pcRef.current ?? createPeerConnection();
     try {
-      const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: true });
+      const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: true, iceRestart });
       await pc.setLocalDescription(offer);
       socketService.send({ type: 'offer', sdp: offer, roomId });
     } catch {
@@ -209,9 +227,85 @@ export function LiveClassroom({
   }, [createPeerConnection, roomId]);
 
   useEffect(() => {
+    if (rtcState !== 'connected') return;
     const timer = setInterval(() => setElapsedSeconds((s) => s + 1), 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [rtcState]);
+
+  useEffect(() => {
+    if (rtcState === 'connected') {
+      restartInProgressRef.current = false;
+      if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
+      restartTimerRef.current = null;
+      return;
+    }
+    if (rtcState !== 'failed' && rtcState !== 'disconnected') return;
+    const restart = () => {
+      const pc = pcRef.current;
+      if (!pc || (pc.connectionState !== 'failed' && pc.connectionState !== 'disconnected') || restartInProgressRef.current) return;
+      restartInProgressRef.current = true;
+      if (role === 'TEACHER') {
+        void sendOffer(true).finally(() => {
+          restartTimerRef.current = setTimeout(() => { restartInProgressRef.current = false; }, 8000);
+        });
+      } else {
+        socketService.send({ type: 'ice-restart-request', roomId });
+        restartTimerRef.current = setTimeout(() => { restartInProgressRef.current = false; }, 8000);
+      }
+    };
+    if (rtcState === 'failed') restart();
+    else restartTimerRef.current = setTimeout(restart, 5000);
+    return () => {
+      if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
+      restartTimerRef.current = null;
+    };
+  }, [roomId, role, rtcState, sendOffer]);
+
+  useEffect(() => {
+    if (rtcState !== 'connected' || callStartedRef.current) return;
+    let active = true;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let attempts = 0;
+    const registerStart = () => {
+      attempts += 1;
+      const request = apiRequest<void>(`/classroom/sessions/${roomId}/start`, { method: 'POST' });
+      callStartPromiseRef.current = request;
+      request.then(() => {
+        callStartedRef.current = true;
+      }).catch((error) => {
+        setMediaNotice(error instanceof Error ? error.message : 'Không ghi nhận được thời điểm bắt đầu buổi học.');
+        if (active && attempts < 5) retryTimer = setTimeout(registerStart, Math.min(1000 * 2 ** attempts, 10_000));
+      }).finally(() => {
+        if (callStartPromiseRef.current === request) callStartPromiseRef.current = null;
+      });
+    };
+    registerStart();
+    return () => {
+      active = false;
+      if (retryTimer) clearTimeout(retryTimer);
+    };
+  }, [roomId, rtcState]);
+
+  useEffect(() => {
+    const onPageHide = () => {
+      if (!callStartedRef.current || callEndedRef.current) return;
+      callEndedRef.current = true;
+      const token = localStorage.getItem('educonnect_token');
+      void fetch(`${env.apiBaseUrl}/classroom/sessions/${roomId}/end`, {
+        method: 'POST',
+        keepalive: true,
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      }).catch(() => undefined);
+    };
+    window.addEventListener('pagehide', onPageHide);
+    return () => window.removeEventListener('pagehide', onPageHide);
+  }, [roomId]);
+
+  useEffect(() => {
+    if (rtcState === 'failed' && !hasTurnServerRef.current) {
+      setMediaNotice('Kết nối trực tiếp thất bại trên mạng hiện tại. Cần cấu hình TURN_URLS và TURN_SHARED_SECRET cho backend để hỗ trợ mạng NAT/firewall chặt.');
+    }
+  }, [rtcState]);
 
   useEffect(() => {
     let mounted = true;
@@ -235,6 +329,19 @@ export function LiveClassroom({
         }
       }
 
+      try {
+        const config = await apiRequest<IceConfigResponse>('/classroom/ice-config');
+        if (mounted && config.iceServers?.length) {
+          iceServersRef.current = config.iceServers;
+          hasTurnServerRef.current = config.iceServers.some(server => {
+            const urls = Array.isArray(server.urls) ? server.urls : [server.urls];
+            return urls.some(url => typeof url === 'string' && url.startsWith('turn:'));
+          });
+        }
+      } catch { /* STUN fallback remains available when TURN is not configured. */ }
+
+      if (!mounted) return;
+
       createPeerConnection();
       const token = localStorage.getItem('educonnect_token') || '';
 
@@ -255,7 +362,9 @@ export function LiveClassroom({
             }
             case 'peer-left': {
               setPeerOnline(false);
+              setPeerRecording(false);
               setRtcState('waiting');
+              pendingCandidatesRef.current = [];
               if (remoteVideoRef.current) {
                 remoteVideoRef.current.srcObject = null;
               }
@@ -338,12 +447,23 @@ export function LiveClassroom({
             }
             case 'media-state': {
               setPeerScreenSharing(payload.screenSharing);
+              setPeerRecording(Boolean(payload.recording));
+              break;
+            }
+            case 'ice-restart-request': {
+              if (role === 'TEACHER') await sendOffer(true);
               break;
             }
           }
         },
         (connected) => {
-          if (mounted) setWsConnected(connected);
+          if (mounted) {
+            setWsConnected(connected);
+            if (!connected) {
+              setPeerOnline(false);
+              setPeerRecording(false);
+            }
+          }
         },
       );
     }
@@ -353,10 +473,22 @@ export function LiveClassroom({
     return () => {
       mounted = false;
       socketService.disconnect();
+      if (callStartedRef.current && !callEndedRef.current) {
+        callEndedRef.current = true;
+        const token = localStorage.getItem('educonnect_token');
+        void fetch(`${env.apiBaseUrl}/classroom/sessions/${roomId}/end`, {
+          method: 'POST',
+          keepalive: true,
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        }).catch(() => undefined);
+      }
       pcRef.current?.close();
       pcRef.current = null;
       localStreamRef.current?.getTracks().forEach((t) => t.stop());
       screenStreamRef.current?.getTracks().forEach((t) => t.stop());
+      recordingStreamRef.current?.getTracks().forEach((t) => t.stop());
+      if (recordingFrameRef.current != null) cancelAnimationFrame(recordingFrameRef.current);
+      void recordingAudioContextRef.current?.close();
     };
   }, [clearCanvas, createPeerConnection, drawSegment, roomId, sendOffer, spawnReaction]);
 
@@ -389,7 +521,7 @@ export function LiveClassroom({
         await sender.replaceTrack(camTrack);
       }
       setScreenSharing(false);
-      socketService.send({ type: 'media-state', roomId, micOn, camOn, screenSharing: false });
+      socketService.send({ type: 'media-state', roomId, micOn, camOn, screenSharing: false, recording });
       return;
     }
 
@@ -417,10 +549,10 @@ export function LiveClassroom({
         if (sender && camTrack) {
           sender.replaceTrack(camTrack);
         }
-        socketService.send({ type: 'media-state', roomId, micOn, camOn, screenSharing: false });
+        socketService.send({ type: 'media-state', roomId, micOn, camOn, screenSharing: false, recording });
       };
       setScreenSharing(true);
-      socketService.send({ type: 'media-state', roomId, micOn, camOn, screenSharing: true });
+      socketService.send({ type: 'media-state', roomId, micOn, camOn, screenSharing: true, recording });
     } catch {
       // User cancelled screen picker
     }
@@ -531,54 +663,141 @@ export function LiveClassroom({
     return `${m}:${s}`;
   };
 
-  const toggleRecording = () => {
-    if (recording && mediaRecorderRef.current) {
-      mediaRecorderRef.current.stop();
-      setRecording(false);
+  const createRecordingStream = async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1280;
+    canvas.height = 720;
+    const context = canvas.getContext('2d');
+    if (!context || !canvas.captureStream) throw new Error('Trình duyệt không hỗ trợ quay màn hình lớp học.');
+
+    const drawVideo = (video: HTMLVideoElement | null, x: number, y: number, width: number, height: number, label: string) => {
+      context.fillStyle = '#0f172a';
+      context.fillRect(x, y, width, height);
+      if (video && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video.videoWidth > 0) {
+        const scale = Math.min(width / video.videoWidth, height / video.videoHeight);
+        const drawWidth = video.videoWidth * scale;
+        const drawHeight = video.videoHeight * scale;
+        try { context.drawImage(video, x + (width - drawWidth) / 2, y + (height - drawHeight) / 2, drawWidth, drawHeight); } catch { /* Wait for the next animation frame. */ }
+      }
+      context.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      context.fillRect(x + 12, y + height - 42, Math.min(width - 24, 240), 30);
+      context.fillStyle = '#fff';
+      context.font = '16px sans-serif';
+      context.fillText(label, x + 22, y + height - 22, width - 44);
+    };
+
+    const drawFrame = () => {
+      context.fillStyle = '#020617';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      drawVideo(screenStreamRef.current ? screenPreviewRef.current : localVideoRef.current, 10, 10, 625, 700, selfName);
+      drawVideo(remoteVideoRef.current, 645, 10, 625, 700, peerName);
+      recordingFrameRef.current = requestAnimationFrame(drawFrame);
+    };
+    drawFrame();
+
+    const videoStream = canvas.captureStream(24);
+    const tracks: MediaStreamTrack[] = [...videoStream.getVideoTracks()];
+    try {
+      const audioContext = new AudioContext();
+      recordingAudioContextRef.current = audioContext;
+      const destination = audioContext.createMediaStreamDestination();
+      const remoteStream = remoteVideoRef.current?.srcObject instanceof MediaStream ? remoteVideoRef.current.srcObject : null;
+      const sourceStreams = [localStreamRef.current, remoteStream].filter((stream): stream is MediaStream => Boolean(stream));
+      const seenTracks = new Set<string>();
+      sourceStreams.flatMap(stream => stream.getAudioTracks()).forEach(track => {
+        if (seenTracks.has(track.id) || track.readyState !== 'live') return;
+        seenTracks.add(track.id);
+        try { audioContext.createMediaStreamSource(new MediaStream([track])).connect(destination); } catch { /* Continue with available audio sources. */ }
+      });
+      tracks.push(...destination.stream.getAudioTracks());
+      await audioContext.resume();
+    } catch { /* Video can still be recorded if audio mixing is unavailable. */ }
+
+    const recordingStream = new MediaStream(tracks);
+    recordingStreamRef.current = recordingStream;
+    return recordingStream;
+  };
+
+  const cleanupRecordingStream = () => {
+    if (recordingFrameRef.current != null) cancelAnimationFrame(recordingFrameRef.current);
+    recordingFrameRef.current = null;
+    recordingStreamRef.current?.getTracks().forEach(track => track.stop());
+    recordingStreamRef.current = null;
+    void recordingAudioContextRef.current?.close();
+    recordingAudioContextRef.current = null;
+  };
+
+  const stopAndSaveRecording = () => {
+    const recorder = mediaRecorderRef.current;
+    if (!recorder || recorder.state !== 'recording') return recordingStopPromiseRef.current ?? Promise.resolve();
+    setRecording(false);
+    socketService.send({ type: 'media-state', roomId, micOn, camOn, screenSharing, recording: false });
+    const stopped = new Promise<void>((resolve) => {
+      recorder.addEventListener('stop', () => {
+        const mimeType = recorder.mimeType || 'video/webm';
+        if (recordedChunksRef.current.length) {
+          const blob = new Blob(recordedChunksRef.current, { type: mimeType });
+          recordUploadRef.current = persistRecording(blob);
+        }
+        recordedChunksRef.current = [];
+        cleanupRecordingStream();
+        resolve();
+      }, { once: true });
+    });
+    recordingStopPromiseRef.current = stopped;
+    recorder.stop();
+    return stopped;
+  };
+
+  const toggleRecording = async () => {
+    if (recording) {
+      void stopAndSaveRecording();
       return;
     }
-
-    const streamToRecord = screenStreamRef.current ?? localStreamRef.current;
-    if (!streamToRecord || streamToRecord.getTracks().length === 0) {
-      setMediaNotice('Cần có Camera, Micro hoặc Chia sẻ màn hình đang bật để ghi hình.');
-      return;
-    }
-
     try {
       recordedChunksRef.current = [];
-      const recorder = new MediaRecorder(streamToRecord);
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) recordedChunksRef.current.push(e.data);
-      };
-      recorder.onstop = () => {
-        if (recordedChunksRef.current.length > 0) {
-          const blob = new Blob(recordedChunksRef.current, { type: 'video/webm' });
-          lastRecordUrlRef.current = URL.createObjectURL(blob);
-        }
+      recordingStopPromiseRef.current = null;
+      const stream = await createRecordingStream();
+      const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+        .find(type => MediaRecorder.isTypeSupported(type));
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) recordedChunksRef.current.push(event.data);
       };
       recorder.start(1000);
       mediaRecorderRef.current = recorder;
       setRecording(true);
-    } catch {
-      setMediaNotice('Trình duyệt không hỗ trợ ghi hình luồng hiện tại.');
+      socketService.send({ type: 'media-state', roomId, micOn, camOn, screenSharing, recording: true });
+      setMediaNotice('');
+    } catch (error) {
+      cleanupRecordingStream();
+      setMediaNotice(error instanceof Error ? error.message : 'Trình duyệt không hỗ trợ ghi hình lớp học.');
     }
   };
 
-  const handleEndCall = () => {
-    const recorder = mediaRecorderRef.current;
-    if (recorder && recorder.state === 'recording') {
-      recorder.onstop = () => {
-        if (recordedChunksRef.current.length > 0) {
-          const blob = new Blob(recordedChunksRef.current, { type: 'video/webm' });
-          lastRecordUrlRef.current = URL.createObjectURL(blob);
-        }
-        onLeave({ durationSeconds: elapsedSeconds, recordUrl: lastRecordUrlRef.current });
-      };
-      recorder.stop();
-      setRecording(false);
-      return;
+  const handleEndCall = async () => {
+    await stopAndSaveRecording();
+    await recordUploadRef.current?.catch(() => undefined);
+    await callStartPromiseRef.current?.catch(() => undefined);
+    if (!callEndedRef.current) {
+      callEndedRef.current = true;
+      try { await apiRequest<void>(`/classroom/sessions/${roomId}/end`, { method: 'POST' }); } catch { /* Still leave the call if metadata cannot be saved. */ }
     }
     onLeave({ durationSeconds: elapsedSeconds, recordUrl: lastRecordUrlRef.current });
+  };
+
+  const persistRecording = async (blob: Blob) => {
+    if (blob.size > 20 * 1024 * 1024) {
+      setMediaNotice('Bản ghi vượt quá giới hạn tải lên 20 MB nên chưa được lưu vào lịch sử.');
+      return;
+    }
+    try {
+      const { storagePath } = await uploadFile(new File([blob], 'class-recording.webm', { type: 'video/webm' }), roomId);
+      lastRecordUrlRef.current = storagePath;
+    } catch (error) {
+      setMediaNotice(error instanceof Error ? error.message : 'Không tải được bản ghi lên kho lưu trữ.');
+      lastRecordUrlRef.current = undefined;
+    }
   };
 
   return (
@@ -587,7 +806,7 @@ export function LiveClassroom({
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5">
         <div>
           <div className="flex items-center gap-2.5">
-            <span className="rounded-full bg-[#EBF4FF] px-2.5 py-0.5 text-xs font-semibold text-[#0B58A6]">
+            <span className="rounded-full bg-[#E7F2F0] px-2.5 py-0.5 text-xs font-semibold text-[#267B75]">
               Phòng học 1:1
             </span>
             <h2 className="text-base font-bold text-[#1E293B]">{courseTitle}</h2>
@@ -598,16 +817,17 @@ export function LiveClassroom({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {peerRecording && <span className="rounded-full bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700">Giáo viên đang ghi hình</span>}
           <span className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 font-mono text-xs font-semibold text-[#1E293B]">
             {formatDuration(elapsedSeconds)}
           </span>
-          <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${rtcState === 'connected' || peerOnline
+          <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${rtcState === 'connected'
               ? 'bg-emerald-50 text-emerald-700'
               : wsConnected
                 ? 'bg-amber-50 text-amber-700'
                 : 'bg-slate-100 text-slate-600'
             }`}>
-            <span className={`h-2 w-2 rounded-full ${rtcState === 'connected' || peerOnline ? 'bg-emerald-500' : wsConnected ? 'bg-amber-500' : 'bg-slate-400'
+            <span className={`h-2 w-2 rounded-full ${rtcState === 'connected' ? 'bg-emerald-500' : wsConnected ? 'bg-amber-500' : 'bg-slate-400'
               }`} />
             {rtcState === 'connected'
               ? 'Đã kết nối P2P'
@@ -725,7 +945,7 @@ export function LiveClassroom({
                 <button
                   type="button"
                   onClick={() => setDrawMode(false)}
-                  className="rounded-lg bg-[#0B58A6] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#084681]"
+                  className="rounded-lg bg-[#267B75] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#1D625D]"
                 >
                   Xong
                 </button>
@@ -747,10 +967,10 @@ export function LiveClassroom({
                 {activeQuiz ? (
                   <div className="mx-auto w-full max-w-2xl rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-xs">
                     <div className="flex items-center justify-between">
-                      <span className="rounded-full bg-[#EBF4FF] px-3 py-1 text-xs font-semibold text-[#0B58A6]">
+                      <span className="rounded-full bg-[#E7F2F0] px-3 py-1 text-xs font-semibold text-[#267B75]">
                         Câu hỏi tương tác trực tiếp
                       </span>
-                      {studentAnswer && (
+                      {studentAnswer && role === 'TEACHER' && activeQuiz.correctIndex != null && (
                         <span className={`rounded-full px-3 py-1 text-xs font-semibold ${studentAnswer.selectedIndex === activeQuiz.correctIndex
                             ? 'bg-emerald-50 text-emerald-700'
                             : 'bg-red-50 text-red-700'
@@ -758,13 +978,14 @@ export function LiveClassroom({
                           {studentAnswer.studentName}: {studentAnswer.selectedIndex === activeQuiz.correctIndex ? 'Chính xác!' : 'Chưa đúng'}
                         </span>
                       )}
+                      {studentAnswer && role === 'STUDENT' && <span className="rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-700">Đã gửi câu trả lời</span>}
                     </div>
                     <h3 className="mt-4 text-lg font-bold text-[#1E293B]">{activeQuiz.question}</h3>
                     <div className="mt-5 grid grid-cols-1 gap-3">
                       {activeQuiz.options.map((opt, idx) => {
                         const isSelected = studentAnswer?.selectedIndex === idx;
-                        const isCorrect = idx === activeQuiz.correctIndex;
-                        const showResult = Boolean(studentAnswer);
+                        const isCorrect = activeQuiz.correctIndex != null && idx === activeQuiz.correctIndex;
+                        const showResult = role === 'TEACHER' && Boolean(studentAnswer);
                         return (
                           <button
                             key={idx}
@@ -777,10 +998,10 @@ export function LiveClassroom({
                                   ? 'border-red-400 bg-red-50 font-semibold text-red-800'
                                   : showResult && isCorrect && role === 'TEACHER'
                                     ? 'border-emerald-400 bg-emerald-50/50'
-                                    : 'border-[#E2E8F0] bg-white hover:border-[#0B58A6] hover:bg-[#EBF4FF]/40'
+                                    : 'border-[#E2E8F0] bg-white hover:border-[#267B75] hover:bg-[#E7F2F0]/40'
                               }`}
                           >
-                            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#F1F5F9] text-xs font-bold text-[#0B58A6]">
+                            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#F1F5F9] text-xs font-bold text-[#267B75]">
                               {String.fromCharCode(65 + idx)}
                             </span>
                             <span className="flex-1">{opt}</span>
@@ -807,7 +1028,7 @@ export function LiveClassroom({
                           key={q.id}
                           type="button"
                           onClick={() => handlePushQuiz(q)}
-                          className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#0B58A6] hover:bg-[#EBF4FF]"
+                          className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#267B75] hover:bg-[#E7F2F0]"
                         >
                           Câu mẫu #{idx + 1}
                         </button>
@@ -818,7 +1039,7 @@ export function LiveClassroom({
                         value={customQuestion}
                         onChange={(e) => setCustomQuestion(e.target.value)}
                         placeholder="Hoặc nhập câu hỏi mới..."
-                        className="col-span-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-xs outline-none focus:border-[#0B58A6]"
+                        className="col-span-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-xs outline-none focus:border-[#267B75]"
                       />
                       {customOptions.map((opt, idx) => (
                         <div key={idx} className="flex items-center gap-1.5">
@@ -833,12 +1054,12 @@ export function LiveClassroom({
                             value={opt}
                             onChange={(e) => setCustomOptions((prev) => prev.map((v, i) => (i === idx ? e.target.value : v)))}
                             placeholder={`Đáp án ${String.fromCharCode(65 + idx)}`}
-                            className="w-full rounded-lg border border-[#E2E8F0] px-2.5 py-1.5 text-xs outline-none focus:border-[#0B58A6]"
+                            className="w-full rounded-lg border border-[#E2E8F0] px-2.5 py-1.5 text-xs outline-none focus:border-[#267B75]"
                           />
                         </div>
                       ))}
                       <div className="col-span-full flex justify-end">
-                        <button type="submit" className="rounded-lg bg-[#0B58A6] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#084681]">
+                        <button type="submit" className="rounded-lg bg-[#267B75] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#1D625D]">
                           Đẩy câu hỏi lên màn hình
                         </button>
                       </div>
@@ -871,7 +1092,7 @@ export function LiveClassroom({
               <button
                 type="button"
                 onClick={toggleScreenShare}
-                className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${screenSharing ? 'bg-[#EBF4FF] text-[#0B58A6]' : 'bg-[#F1F5F9] text-[#1E293B] hover:bg-slate-200'
+                className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${screenSharing ? 'bg-[#E7F2F0] text-[#267B75]' : 'bg-[#F1F5F9] text-[#1E293B] hover:bg-slate-200'
                   }`}
               >
                 {screenSharing ? '🖥️ Dừng' : '🖥️ Chia sẻ'}
@@ -880,7 +1101,7 @@ export function LiveClassroom({
                 type="button"
                 title="Bật/tắt bảng chọn đáp án tương tác"
                 onClick={() => { setShowQuizPanel((v) => !v); setDrawMode(false); }}
-                className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${showQuizPanel ? 'bg-[#0B58A6] text-white' : 'bg-[#F1F5F9] text-[#1E293B] hover:bg-slate-200'
+                className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${showQuizPanel ? 'bg-[#267B75] text-white' : 'bg-[#F1F5F9] text-[#1E293B] hover:bg-slate-200'
                   }`}
               >
                 📝 Đáp án {activeQuiz && !showQuizPanel ? '•' : ''}
@@ -889,7 +1110,7 @@ export function LiveClassroom({
                 type="button"
                 title="Bật/tắt bút vẽ trực tiếp lên màn hình"
                 onClick={() => { setDrawMode((v) => !v); setShowQuizPanel(false); }}
-                className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${drawMode ? 'bg-[#0B58A6] text-white' : 'bg-[#F1F5F9] text-[#1E293B] hover:bg-slate-200'
+                className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${drawMode ? 'bg-[#267B75] text-white' : 'bg-[#F1F5F9] text-[#1E293B] hover:bg-slate-200'
                   }`}
               >
                 ✏️ Vẽ
@@ -898,7 +1119,7 @@ export function LiveClassroom({
                 type="button"
                 title="Mở/đóng khung trò chuyện"
                 onClick={() => setShowChat((v) => !v)}
-                className={`relative rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${showChat ? 'bg-[#0B58A6] text-white' : 'bg-[#F1F5F9] text-[#1E293B] hover:bg-slate-200'
+                className={`relative rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${showChat ? 'bg-[#267B75] text-white' : 'bg-[#F1F5F9] text-[#1E293B] hover:bg-slate-200'
                   }`}
               >
                 💬 Chat
@@ -908,15 +1129,15 @@ export function LiveClassroom({
                   </span>
                 )}
               </button>
-              <button
+              {role === 'TEACHER' && <button
                 type="button"
-                title="Ghi hình buổi học để xem lại"
+                title="Ghi hình lớp học gồm hình và tiếng của cả hai bên"
                 onClick={toggleRecording}
                 className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${recording ? 'bg-red-50 text-red-600' : 'bg-[#F1F5F9] text-[#1E293B] hover:bg-slate-200'
                   }`}
               >
                 {recording ? '⏹️ Đang ghi' : '⏺️ Ghi hình'}
-              </button>
+              </button>}
             </div>
 
             <div className="flex flex-wrap items-center gap-1">
@@ -926,7 +1147,7 @@ export function LiveClassroom({
                   type="button"
                   title={item.label}
                   onClick={() => handleReaction(item.emoji, item.label)}
-                  className="flex h-7 items-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 text-xs transition hover:scale-105 hover:border-[#0B58A6] hover:bg-[#EBF4FF]"
+                  className="flex h-7 items-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 text-xs transition hover:scale-105 hover:border-[#267B75] hover:bg-[#E7F2F0]"
                 >
                   <span>{item.emoji}</span>
                 </button>
@@ -949,7 +1170,7 @@ export function LiveClassroom({
           <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-3.5">
             <div>
               <h3 className="text-sm font-bold text-[#1E293B]">Trò chuyện trong lớp</h3>
-              <p className="text-[11px] text-[#64748B]">Đồng bộ thời gian thực qua WebSocket</p>
+              <p className="text-[11px] text-[#64748B]">Lớp học trực tuyến thời gian thực</p>
             </div>
             <button
               type="button"
@@ -975,7 +1196,7 @@ export function LiveClassroom({
                     </span>
                     <div
                       className={`max-w-[85%] break-words rounded-2xl px-3.5 py-2 text-xs leading-5 ${isSelf
-                          ? 'rounded-br-xs bg-[#0B58A6] text-white'
+                          ? 'rounded-br-xs bg-[#267B75] text-white'
                           : 'rounded-bl-xs bg-[#F1F5F9] text-[#1E293B]'
                         }`}
                     >
@@ -991,11 +1212,11 @@ export function LiveClassroom({
               value={chatDraft}
               onChange={(e) => setChatDraft(e.target.value)}
               placeholder="Nhập tin nhắn..."
-              className="min-w-0 flex-1 rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs outline-none focus:border-[#0B58A6]"
+              className="min-w-0 flex-1 rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs outline-none focus:border-[#267B75]"
             />
             <button
               type="submit"
-              className="rounded-xl bg-[#0B58A6] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#084681]"
+              className="rounded-xl bg-[#267B75] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1D625D]"
             >
               Gửi
             </button>

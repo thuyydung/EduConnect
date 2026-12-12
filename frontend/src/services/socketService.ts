@@ -4,10 +4,11 @@ export interface QuizQuestionPayload {
   id: string;
   question: string;
   options: string[];
-  correctIndex: number;
+  correctIndex?: number;
 }
 
 export type SignalingPayload =
+  | { type: 'authenticated'; roomId: string }
   | { type: 'peer-joined'; roomId: string }
   | { type: 'peer-ready'; roomId: string }
   | { type: 'peer-left'; roomId: string }
@@ -20,17 +21,24 @@ export type SignalingPayload =
   | { type: 'quiz-answer'; roomId: string; quizId: string; selectedIndex: number; studentName: string }
   | { type: 'draw'; roomId: string; x0: number; y0: number; x1: number; y1: number; color: string }
   | { type: 'clear-board'; roomId: string }
-  | { type: 'media-state'; roomId: string; micOn: boolean; camOn: boolean; screenSharing: boolean };
+  | { type: 'media-state'; roomId: string; micOn: boolean; camOn: boolean; screenSharing: boolean; recording?: boolean }
+  | { type: 'ice-restart-request'; roomId: string };
 
-function resolveClassroomWsUrl(roomId: string, token: string): string {
+function resolveClassroomWsUrl(): string {
   const base = env.wsBaseUrl.replace(/\/+$/, '');
   const endpoint = base.endsWith('/classroom') ? base : `${base}/classroom`;
-  return `${endpoint}?roomId=${encodeURIComponent(roomId)}&token=${encodeURIComponent(token)}`;
+  return endpoint;
 }
 
 class SocketService {
   private socket: WebSocket | null = null;
   private currentRoomId: string | null = null;
+  private token = '';
+  private onMessage?: (data: SignalingPayload) => void;
+  private onStatusChange?: (connected: boolean) => void;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectAttempts = 0;
+  private intentionalClose = false;
 
   connect(
     roomId: string,
@@ -38,44 +46,80 @@ class SocketService {
     onMessage?: (data: SignalingPayload) => void,
     onStatusChange?: (connected: boolean) => void,
   ) {
-    if (this.socket && this.currentRoomId === roomId && this.socket.readyState === WebSocket.OPEN) {
+    if (this.currentRoomId === roomId && this.socket && this.socket.readyState <= WebSocket.OPEN) {
       return;
     }
     this.disconnect();
-
+    this.intentionalClose = false;
     this.currentRoomId = roomId;
-    const ws = new WebSocket(resolveClassroomWsUrl(roomId, token));
+    this.token = token;
+    this.onMessage = onMessage;
+    this.onStatusChange = onStatusChange;
+    this.reconnectAttempts = 0;
+    this.openSocket();
+  }
+
+  private openSocket() {
+    if (!this.currentRoomId || this.intentionalClose) return;
+    const roomId = this.currentRoomId;
+    const ws = new WebSocket(resolveClassroomWsUrl());
     this.socket = ws;
 
-    ws.onopen = () => onStatusChange?.(true);
-    ws.onclose = () => {
+    ws.onopen = () => {
+      if (this.socket !== ws) return;
+      this.reconnectAttempts = 0;
+      ws.send(JSON.stringify({ type: 'authenticate', roomId, token: this.token }));
+    };
+    ws.onclose = (event) => {
       if (this.socket === ws) {
-        onStatusChange?.(false);
+        this.socket = null;
+        this.onStatusChange?.(false);
+        if (![1000, 1003, 1008].includes(event.code)) this.scheduleReconnect();
       }
     };
-    ws.onerror = () => onStatusChange?.(false);
+    ws.onerror = () => this.onStatusChange?.(false);
     ws.onmessage = (event) => {
       try {
         const parsed = JSON.parse(event.data) as SignalingPayload;
-        onMessage?.(parsed);
+        if (parsed.type === 'authenticated') this.onStatusChange?.(true);
+        this.onMessage?.(parsed);
       } catch {
         // Ignore malformed frames
       }
     };
   }
 
-  send(payload: SignalingPayload) {
+  private scheduleReconnect() {
+    if (this.intentionalClose || !this.currentRoomId || this.reconnectTimer) return;
+    const delay = Math.min(1000 * (2 ** this.reconnectAttempts), 10_000);
+    this.reconnectAttempts += 1;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.openSocket();
+    }, delay);
+  }
+
+  send(payload: SignalingPayload): boolean {
     if (this.socket?.readyState === WebSocket.OPEN) {
       this.socket.send(JSON.stringify(payload));
+      return true;
     }
+    return false;
   }
 
   disconnect() {
+    this.intentionalClose = true;
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
     if (this.socket) {
       this.socket.close();
       this.socket = null;
-      this.currentRoomId = null;
     }
+    this.currentRoomId = null;
+    this.token = '';
+    this.onMessage = undefined;
+    this.onStatusChange?.(false);
+    this.onStatusChange = undefined;
   }
 }
 

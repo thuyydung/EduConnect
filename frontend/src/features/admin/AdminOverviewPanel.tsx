@@ -41,6 +41,69 @@ const DAY_SHORT: Record<string, string> = {
   'Chủ nhật': 'CN',
 };
 
+type OverviewIconName = 'students' | 'teachers' | 'parents' | 'courses';
+
+function OverviewIcon({ name }: { name: OverviewIconName }) {
+  return (
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {name === 'students' ? (
+        <><circle cx="9" cy="8" r="3" /><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5.5a3 3 0 0 1 0 5.5m2 3a4.5 4.5 0 0 1 3 4v2" /></>
+      ) : name === 'teachers' ? (
+        <><path d="m2 8 10-5 10 5-10 5L2 8Z" /><path d="M6 10v5c3.5 2.8 8.5 2.8 12 0v-5m4-2v7" /></>
+      ) : name === 'parents' ? (
+        <><circle cx="8" cy="8" r="3" /><circle cx="17" cy="9" r="2.5" /><path d="M2.5 20v-2a5.5 5.5 0 0 1 11 0v2m2-5a4.5 4.5 0 0 1 6 4v1" /></>
+      ) : (
+        <><path d="M12 5C8 2 4 3 2 4v15c3-1 7-1 10 2 3-3 7-3 10-2V4c-2-1-6-2-10 1Zm0 0v16" /></>
+      )}
+    </svg>
+  );
+}
+
+interface OverviewStatCardData {
+  label: string;
+  value: number;
+  detail: string;
+  badge: string;
+  icon: OverviewIconName;
+  percent?: number;
+  featured?: boolean;
+  onClick: () => void;
+}
+
+function OverviewStatCard({ label, value, detail, badge, icon, percent, featured = false, onClick }: OverviewStatCardData) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`group relative overflow-hidden rounded-[24px] border p-5 text-left transition duration-200 hover:-translate-y-1 ${
+        featured
+          ? 'border-[#1D625D] bg-gradient-to-br from-[#267B75] via-[#216F69] to-[#1D625D] text-white shadow-[0_12px_30px_rgba(38,123,117,0.18)] hover:shadow-[0_18px_36px_rgba(38,123,117,0.25)]'
+          : 'border-[#DCE9E7] bg-white text-[#1E293B] shadow-[0_8px_24px_rgba(23,61,57,0.04)] hover:border-[#AFCFCB] hover:shadow-[0_16px_30px_rgba(23,61,57,0.09)]'
+      }`}
+    >
+      {featured && <span aria-hidden="true" className="pointer-events-none absolute -right-10 -top-16 size-44 rounded-full border border-white/10" />}
+      <div className="relative flex items-start justify-between gap-3">
+        <div>
+          <span className={`text-xs font-semibold uppercase tracking-[0.12em] ${featured ? 'text-teal-100' : 'text-[#64748B]'}`}>{label}</span>
+          <p className={`mt-3 text-[34px] font-bold leading-none tracking-tight ${featured ? 'text-white' : 'text-[#173D39]'}`}>{value}</p>
+        </div>
+        <span className={`flex size-11 shrink-0 items-center justify-center rounded-2xl ${featured ? 'bg-white/15 text-white' : 'bg-[#E7F2F0] text-[#267B75]'}`}>
+          <OverviewIcon name={icon} />
+        </span>
+      </div>
+      <div className="relative mt-4 flex items-center justify-between gap-2">
+        <p className={`text-xs ${featured ? 'text-teal-100' : 'text-[#64748B]'}`}>{detail}</p>
+        <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold ${featured ? 'bg-white/15 text-white' : 'bg-[#E7F2F0] text-[#267B75]'}`}>{badge}</span>
+      </div>
+      {percent !== undefined && (
+        <div className={`relative mt-4 h-1.5 overflow-hidden rounded-full ${featured ? 'bg-white/20' : 'bg-[#EDF4F3]'}`}>
+          <div className={`h-full rounded-full ${featured ? 'bg-white' : 'bg-[#267B75]'}`} style={{ width: `${percent}%` }} />
+        </div>
+      )}
+    </button>
+  );
+}
+
 export function AdminOverviewPanel({
   users,
   courses,
@@ -73,7 +136,7 @@ export function AdminOverviewPanel({
 
   const scheduleRows = [
     { label: 'Đã đặt (Booked)', count: bookedCount, color: 'bg-emerald-500', text: 'text-emerald-700', bg: 'bg-emerald-50' },
-    { label: 'Còn trống (Available)', count: availableCount, color: 'bg-[#0B58A6]', text: 'text-[#0B58A6]', bg: 'bg-[#EBF4FF]' },
+    { label: 'Còn trống (Available)', count: availableCount, color: 'bg-[#267B75]', text: 'text-[#267B75]', bg: 'bg-[#E7F2F0]' },
     { label: 'Hoàn thành (Completed)', count: completedCount, color: 'bg-violet-500', text: 'text-violet-700', bg: 'bg-violet-50' },
     { label: 'Đã hủy (Cancelled)', count: cancelledCount, color: 'bg-slate-400', text: 'text-slate-600', bg: 'bg-slate-100' },
   ];
@@ -85,81 +148,61 @@ export function AdminOverviewPanel({
     count: schedules.filter((s) => s.dayOfWeek === d && s.status !== 'CANCELLED').length,
   }));
   const maxDayCount = Math.max(1, ...dayCounts.map((d) => d.count));
+  const statCards: OverviewStatCardData[] = [
+    {
+      label: 'Học viên',
+      value: students.length,
+      detail: `Chiếm ${studentPct}% tổng tài khoản`,
+      badge: `${students.filter((u) => u.active).length} hoạt động`,
+      icon: 'students',
+      percent: studentPct,
+      onClick: () => onNavigate('users', 'Học viên'),
+    },
+    {
+      label: 'Giáo viên',
+      value: teachers.length,
+      detail: `Chiếm ${teacherPct}% tổng tài khoản`,
+      badge: `${teachers.filter((u) => u.active).length} hoạt động`,
+      icon: 'teachers',
+      percent: teacherPct,
+      onClick: () => onNavigate('users', 'Giáo viên'),
+    },
+    {
+      label: 'Phụ huynh',
+      value: parents.length,
+      detail: `Chiếm ${parentPct}% tổng tài khoản`,
+      badge: `${parents.filter((u) => u.active).length} hoạt động`,
+      icon: 'parents',
+      percent: parentPct,
+      onClick: () => onNavigate('users', 'Phụ huynh'),
+    },
+    {
+      label: 'Khóa học & lịch',
+      value: courses.length,
+      detail: `${totalSchedules} khung giờ dạy 1:1`,
+      badge: `${levels.length} Level`,
+      icon: 'courses',
+      featured: true,
+      onClick: () => onNavigate('courses'),
+    },
+  ];
 
   return (
     <div className="space-y-6">
       {/* Top 4 KPI Cards */}
       <div className="grid grid-cols-4 gap-5 max-xl:grid-cols-2 max-sm:grid-cols-1">
-        <button
-          type="button"
-          onClick={() => onNavigate('users', 'Học viên')}
-          className="rounded-2xl border border-[#E2E8F0] bg-white p-5 text-left transition hover:border-[#0B58A6]/40 hover:shadow-sm"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">Học viên</span>
-            <span className="rounded-lg bg-[#EBF4FF] px-2 py-1 text-xs font-semibold text-[#0B58A6]">
-              {students.filter((u) => u.active).length} hoạt động
-            </span>
-          </div>
-          <p className="mt-3 text-3xl font-bold text-[#0F2742]">{students.length}</p>
-          <p className="mt-1 text-xs text-[#64748B]">Chiếm {studentPct}% tổng tài khoản</p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('users', 'Giáo viên')}
-          className="rounded-2xl border border-[#E2E8F0] bg-white p-5 text-left transition hover:border-[#7C3AED]/40 hover:shadow-sm"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">Giáo viên</span>
-            <span className="rounded-lg bg-[#F1EDFC] px-2 py-1 text-xs font-semibold text-[#7C3AED]">
-              {teachers.filter((u) => u.active).length} hoạt động
-            </span>
-          </div>
-          <p className="mt-3 text-3xl font-bold text-[#0F2742]">{teachers.length}</p>
-          <p className="mt-1 text-xs text-[#64748B]">Chiếm {teacherPct}% tổng tài khoản</p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('users', 'Phụ huynh')}
-          className="rounded-2xl border border-[#E2E8F0] bg-white p-5 text-left transition hover:border-emerald-500/40 hover:shadow-sm"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">Phụ huynh</span>
-            <span className="rounded-lg bg-[#EAF6F1] px-2 py-1 text-xs font-semibold text-[#288260]">
-              {parents.filter((u) => u.active).length} hoạt động
-            </span>
-          </div>
-          <p className="mt-3 text-3xl font-bold text-[#0F2742]">{parents.length}</p>
-          <p className="mt-1 text-xs text-[#64748B]">Chiếm {parentPct}% tổng tài khoản</p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('courses')}
-          className="rounded-2xl border border-[#E2E8F0] bg-gradient-to-br from-[#0B58A6] to-[#084482] p-5 text-left text-white transition hover:shadow-md"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-blue-100">Khóa học &amp; Lịch</span>
-            <span className="rounded-lg bg-white/15 px-2 py-1 text-xs font-semibold text-white">
-              {levels.length} Level
-            </span>
-          </div>
-          <p className="mt-3 text-3xl font-bold">{courses.length}</p>
-          <p className="mt-1 text-xs text-blue-100">{totalSchedules} khung giờ dạy 1:1</p>
-        </button>
+        {statCards.map((card) => <OverviewStatCard key={card.icon} {...card} />)}
       </div>
 
       {/* Row 1: Donut Chart + Schedule Status Breakdown */}
-      <div className="grid grid-cols-2 gap-6 max-lg:grid-cols-1">
-        <section className="rounded-2xl border border-[#E2E8F0] bg-white p-6">
+      <div className="grid grid-cols-2 gap-5 max-lg:grid-cols-1">
+        <section className="rounded-[26px] border border-[#DCE9E7] bg-white p-6 shadow-[0_12px_32px_rgba(23,61,57,0.05)]">
           <div className="mb-5 flex items-center justify-between">
             <div>
               <h2 className="text-base font-bold text-[#1E293B]">Phân bố tài khoản theo vai trò</h2>
               <p className="mt-1 text-xs text-[#64748B]">Tỷ lệ người dùng đang có trong hệ thống</p>
             </div>
-            <span className="rounded-full bg-[#EBF4FF] px-3 py-1 text-xs font-semibold text-[#0B58A6]">
+            <span className="rounded-full bg-[#E7F2F0] px-3 py-1 text-xs font-semibold text-[#267B75]">
               Tổng: {totalUsers}
             </span>
           </div>
@@ -175,7 +218,7 @@ export function AdminOverviewPanel({
                       cy="70"
                       r={r}
                       fill="none"
-                      stroke="#0B58A6"
+                      stroke="#267B75"
                       strokeWidth="18"
                       strokeDasharray={`${studentLen} ${circ}`}
                       strokeDashoffset={0}
@@ -185,7 +228,7 @@ export function AdminOverviewPanel({
                       cy="70"
                       r={r}
                       fill="none"
-                      stroke="#7C3AED"
+                      stroke="#75AAA4"
                       strokeWidth="18"
                       strokeDasharray={`${teacherLen} ${circ}`}
                       strokeDashoffset={-studentLen}
@@ -195,7 +238,7 @@ export function AdminOverviewPanel({
                       cy="70"
                       r={r}
                       fill="none"
-                      stroke="#10B981"
+                      stroke="#B7D7D3"
                       strokeWidth="18"
                       strokeDasharray={`${parentLen} ${circ}`}
                       strokeDashoffset={-(studentLen + teacherLen)}
@@ -210,21 +253,21 @@ export function AdminOverviewPanel({
             </div>
 
             <div className="min-w-[200px] flex-1 space-y-3">
-              <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5">
+              <div className="flex items-center justify-between rounded-xl border border-[#E8EFEE] bg-[#FAFCFB] px-4 py-3">
                 <span className="flex items-center gap-2.5 text-sm font-medium">
-                  <span className="size-3 rounded-full bg-[#0B58A6]" />Học viên
+                  <span className="size-3 rounded-full bg-[#267B75]" />Học viên
                 </span>
                 <span className="text-sm font-bold text-[#0F2742]">{students.length} ({studentPct}%)</span>
               </div>
-              <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5">
+              <div className="flex items-center justify-between rounded-xl border border-[#E8EFEE] bg-[#FAFCFB] px-4 py-3">
                 <span className="flex items-center gap-2.5 text-sm font-medium">
-                  <span className="size-3 rounded-full bg-[#7C3AED]" />Giáo viên
+                  <span className="size-3 rounded-full bg-[#75AAA4]" />Giáo viên
                 </span>
                 <span className="text-sm font-bold text-[#0F2742]">{teachers.length} ({teacherPct}%)</span>
               </div>
-              <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5">
+              <div className="flex items-center justify-between rounded-xl border border-[#E8EFEE] bg-[#FAFCFB] px-4 py-3">
                 <span className="flex items-center gap-2.5 text-sm font-medium">
-                  <span className="size-3 rounded-full bg-[#10B981]" />Phụ huynh
+                  <span className="size-3 rounded-full bg-[#B7D7D3]" />Phụ huynh
                 </span>
                 <span className="text-sm font-bold text-[#0F2742]">{parents.length} ({parentPct}%)</span>
               </div>
@@ -232,7 +275,7 @@ export function AdminOverviewPanel({
           </div>
         </section>
 
-        <section className="rounded-2xl border border-[#E2E8F0] bg-white p-6">
+        <section className="rounded-[26px] border border-[#DCE9E7] bg-white p-6 shadow-[0_12px_32px_rgba(23,61,57,0.05)]">
           <div className="mb-5 flex items-center justify-between">
             <div>
               <h2 className="text-base font-bold text-[#1E293B]">Tình trạng khung giờ học 1:1</h2>
@@ -241,7 +284,7 @@ export function AdminOverviewPanel({
             <button
               type="button"
               onClick={() => onNavigate('schedules')}
-              className="rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-xs font-semibold text-[#0B58A6] hover:bg-[#EBF4FF]"
+              className="rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-xs font-semibold text-[#267B75] hover:bg-[#E7F2F0]"
             >
               Xem lịch
             </button>
@@ -272,8 +315,8 @@ export function AdminOverviewPanel({
       </div>
 
       {/* Row 2: Weekly Bar Chart + Level Curriculum Overview */}
-      <div className="grid grid-cols-2 gap-6 max-lg:grid-cols-1">
-        <section className="rounded-2xl border border-[#E2E8F0] bg-white p-6">
+      <div className="grid grid-cols-2 gap-5 max-lg:grid-cols-1">
+        <section className="rounded-[26px] border border-[#DCE9E7] bg-white p-6 shadow-[0_12px_32px_rgba(23,61,57,0.05)]">
           <div className="mb-5 flex items-center justify-between">
             <div>
               <h2 className="text-base font-bold text-[#1E293B]">Mật độ lớp học theo ngày trong tuần</h2>
@@ -281,7 +324,7 @@ export function AdminOverviewPanel({
             </div>
           </div>
 
-          <div className="flex h-52 items-end justify-between gap-3 rounded-xl border border-[#F1F5F9] bg-[#F8FAFC] px-6 pb-4 pt-8">
+          <div className="flex h-52 items-end justify-between gap-3 rounded-2xl border border-[#E8EFEE] bg-[#FAFCFB] px-6 pb-4 pt-8">
             {dayCounts.map((item) => {
               const heightPct = item.count === 0 ? 6 : Math.max(16, Math.round((item.count / maxDayCount) * 100));
               return (
@@ -290,7 +333,7 @@ export function AdminOverviewPanel({
                   <div className="flex w-full max-w-[38px] flex-1 items-end">
                     <div
                       className={`w-full rounded-t-lg transition-all duration-500 ${
-                        item.count > 0 ? 'bg-gradient-to-t from-[#0B58A6] to-[#38BDF8]' : 'bg-slate-200'
+                        item.count > 0 ? 'bg-gradient-to-t from-[#267B75] to-[#73C2BB]' : 'bg-slate-200'
                       }`}
                       style={{ height: `${heightPct}%` }}
                       title={`${item.day}: ${item.count} khung giờ`}
@@ -303,7 +346,7 @@ export function AdminOverviewPanel({
           </div>
         </section>
 
-        <section className="rounded-2xl border border-[#E2E8F0] bg-white p-6">
+        <section className="rounded-[26px] border border-[#DCE9E7] bg-white p-6 shadow-[0_12px_32px_rgba(23,61,57,0.05)]">
           <div className="mb-5 flex items-center justify-between">
             <div>
               <h2 className="text-base font-bold text-[#1E293B]">Giáo trình &amp; Khóa học theo Level</h2>
@@ -312,7 +355,7 @@ export function AdminOverviewPanel({
             <button
               type="button"
               onClick={() => onNavigate('levels')}
-              className="rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-xs font-semibold text-[#0B58A6] hover:bg-[#EBF4FF]"
+              className="rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-xs font-semibold text-[#267B75] hover:bg-[#E7F2F0]"
             >
               Quản lý Level
             </button>
@@ -327,7 +370,7 @@ export function AdminOverviewPanel({
                 return (
                   <div
                     key={lvl.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E8EFEE] bg-[#FAFCFB] px-4 py-3.5 transition hover:border-[#C7DEDB] hover:bg-white"
                   >
                     <div>
                       <p className="text-sm font-bold text-[#0F2742]">{lvl.name}</p>
@@ -336,7 +379,7 @@ export function AdminOverviewPanel({
                       )}
                     </div>
                     <div className="flex items-center gap-2 text-xs">
-                      <span className="rounded-full bg-[#EBF4FF] px-2.5 py-1 font-semibold text-[#0B58A6]">
+                      <span className="rounded-full bg-[#E7F2F0] px-2.5 py-1 font-semibold text-[#267B75]">
                         {lvl.lessonCount} bài Slide
                       </span>
                       <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700">

@@ -35,7 +35,7 @@ export function EduConnectSlideViewer({
           <span className="text-sm font-semibold text-[#1E293B]">{lessonTitle}</span>
         </div>
         <div className="flex items-center gap-3">
-          <span className="rounded-full bg-[#EBF4FF] px-3 py-1 text-xs font-semibold text-[#0B58A6]">
+          <span className="rounded-full bg-[#E7F2F0] px-3 py-1 text-xs font-semibold text-[#267B75]">
             Slide {index + 1} / {slides.length}
           </span>
           {onClose && (
@@ -52,19 +52,19 @@ export function EduConnectSlideViewer({
 
       <div className="bg-[#F1F5F9]/60 p-6">
         {current.layout === 'TITLE_COVER' && (
-          <div className="flex h-[440px] w-full flex-col justify-center overflow-y-auto rounded-2xl bg-gradient-to-br from-[#0B58A6] to-[#083F7A] p-10 text-white shadow-sm">
+          <div className="flex h-[440px] w-full flex-col justify-center overflow-y-auto rounded-2xl bg-gradient-to-br from-[#267B75] to-[#184E4A] p-10 text-white shadow-sm">
             <span className="mb-4 inline-flex w-fit rounded-full bg-white/15 px-3 py-1 text-xs font-semibold uppercase tracking-wider">
               EduConnect Curriculum Slide
             </span>
             <h2 className="text-3xl font-bold tracking-tight">{current.title}</h2>
             {current.subtitle && (
-              <p className="mt-3 max-w-2xl text-base text-blue-100">{current.subtitle}</p>
+              <p className="mt-3 max-w-2xl text-base text-teal-100">{current.subtitle}</p>
             )}
             {current.points.length > 0 && (
-              <ul className="mt-6 space-y-2 border-t border-white/20 pt-5 text-sm text-blue-50">
+              <ul className="mt-6 space-y-2 border-t border-white/20 pt-5 text-sm text-teal-50">
                 {current.points.map((pt, i) => (
                   <li key={i} className="flex items-center gap-2">
-                    <span className="h-1.5 w-1.5 rounded-full bg-sky-300" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-teal-300" />
                     <span>{pt}</span>
                   </li>
                 ))}
@@ -76,7 +76,7 @@ export function EduConnectSlideViewer({
         {current.layout === 'BULLET_POINTS' && (
           <div className="flex h-[440px] w-full flex-col justify-between overflow-y-auto rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-8 shadow-sm">
             <div>
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#0B58A6]">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#267B75]">
                 Nội dung bài giảng
               </span>
               <h2 className="mt-2 text-2xl font-bold text-[#0F2742]">{current.title}</h2>
@@ -89,7 +89,7 @@ export function EduConnectSlideViewer({
                     key={i}
                     className="flex items-start gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 text-sm text-[#1E293B]"
                   >
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#EBF4FF] text-xs font-bold text-[#0B58A6]">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#E7F2F0] text-xs font-bold text-[#267B75]">
                       {i + 1}
                     </span>
                     <span className="leading-6">{pt}</span>
@@ -98,7 +98,7 @@ export function EduConnectSlideViewer({
               </ul>
             </div>
             {current.note && (
-              <div className="mt-5 shrink-0 rounded-xl border border-blue-100 bg-[#EBF4FF] px-4 py-3 text-xs text-[#0B58A6]">
+              <div className="mt-5 shrink-0 rounded-xl border border-teal-100 bg-[#E7F2F0] px-4 py-3 text-xs text-[#267B75]">
                 <strong>Ghi chú giảng viên:</strong> {current.note}
               </div>
             )}
@@ -106,8 +106,8 @@ export function EduConnectSlideViewer({
         )}
 
         {current.layout === 'KEY_TAKEAWAY' && (
-          <div className="flex h-[440px] w-full flex-col justify-center overflow-y-auto rounded-2xl border-2 border-[#0B58A6] bg-[#F4F8FE] p-10 shadow-sm">
-            <span className="inline-flex w-fit rounded-full bg-[#0B58A6] px-3 py-1 text-xs font-semibold text-white">
+          <div className="flex h-[440px] w-full flex-col justify-center overflow-y-auto rounded-2xl border-2 border-[#267B75] bg-[#F2F8F7] p-10 shadow-sm">
+            <span className="inline-flex w-fit rounded-full bg-[#267B75] px-3 py-1 text-xs font-semibold text-white">
               Trọng tâm ghi nhớ · EduConnect
             </span>
             <h2 className="mt-4 text-2xl font-bold text-[#0F2742]">{current.title}</h2>
@@ -118,7 +118,7 @@ export function EduConnectSlideViewer({
               {current.points.map((pt, i) => (
                 <div
                   key={i}
-                  className="rounded-xl border border-blue-200 bg-white p-4 text-sm font-medium text-[#1E293B]"
+                  className="rounded-xl border border-teal-200 bg-white p-4 text-sm font-medium text-[#1E293B]"
                 >
                   {pt}
                 </div>
@@ -145,7 +145,7 @@ export function EduConnectSlideViewer({
               aria-label={`Slide ${i + 1}`}
               onClick={() => setIndex(i)}
               className={`h-2.5 rounded-full transition-all ${
-                i === index ? 'w-6 bg-[#0B58A6]' : 'w-2.5 bg-slate-300'
+                i === index ? 'w-6 bg-[#267B75]' : 'w-2.5 bg-slate-300'
               }`}
             />
           ))}
@@ -154,7 +154,7 @@ export function EduConnectSlideViewer({
           type="button"
           disabled={index >= slides.length - 1}
           onClick={() => setIndex((i) => Math.min(slides.length - 1, i + 1))}
-          className="rounded-lg bg-[#0B58A6] px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
+          className="rounded-lg bg-[#267B75] px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
         >
           Slide tiếp →
         </button>

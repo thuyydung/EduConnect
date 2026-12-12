@@ -10,6 +10,8 @@ import com.educonnect.repository.UserRepository;
 import com.educonnect.security.JwtService;
 import com.educonnect.security.JwtService.JwtClaims;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -17,6 +19,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -25,6 +28,9 @@ public class AuthController {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+
+    public record UpdateProfileRequest(String fullName, String phone, String avatarUrl) {}
+    public record ChangePasswordRequest(@NotBlank String currentPassword, @NotBlank @Size(min = 8, max = 72) String newPassword) {}
 
     public AuthController(
         UserRepository userRepository,
@@ -98,5 +104,42 @@ public class AuthController {
             .<ResponseEntity<?>>map(user -> ResponseEntity.ok(UserSummary.from(user)))
             .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(Map.of("message", "Không tìm thấy người dùng.")));
+    }
+
+    @PatchMapping("/profile")
+    @org.springframework.transaction.annotation.Transactional
+    public ResponseEntity<?> updateProfile(@AuthenticationPrincipal JwtClaims claims, @RequestBody UpdateProfileRequest request) {
+        User user = userRepository.findById(claims.userId()).orElse(null);
+        if (user == null) return ResponseEntity.notFound().build();
+        if (request.fullName() != null) {
+            if (request.fullName().isBlank() || request.fullName().trim().length() > 150) return ResponseEntity.badRequest().body(Map.of("message", "Họ tên không hợp lệ."));
+            user.setFullName(request.fullName().trim());
+        }
+        if (request.phone() != null) user.setPhone(request.phone().isBlank() ? null : request.phone().trim());
+        if (request.avatarUrl() != null) {
+            String avatar = request.avatarUrl().trim();
+            if (!avatar.isEmpty() && !safeAvatarUrl(avatar, claims.userId())) return ResponseEntity.badRequest().body(Map.of("message", "avatarUrl phải là HTTPS URL hoặc tệp thuộc tài khoản của bạn."));
+            user.setAvatarUrl(avatar.isEmpty() ? null : avatar);
+        }
+        return ResponseEntity.ok(UserSummary.from(userRepository.save(user)));
+    }
+
+    @PatchMapping("/password")
+    @org.springframework.transaction.annotation.Transactional
+    public ResponseEntity<?> changePassword(@AuthenticationPrincipal JwtClaims claims, @Valid @RequestBody ChangePasswordRequest request) {
+        User user = userRepository.findById(claims.userId()).orElse(null);
+        if (user == null) return ResponseEntity.notFound().build();
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) return ResponseEntity.badRequest().body(Map.of("message", "Mật khẩu hiện tại không đúng."));
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        userRepository.save(user);
+        return ResponseEntity.noContent().build();
+    }
+
+    private boolean safeAvatarUrl(String value, UUID userId) {
+        if (value.matches(java.util.regex.Pattern.quote(userId.toString()) + "/[0-9a-fA-F-]{36}\\.(jpg|png|webp)")) return true;
+        try {
+            java.net.URI uri = java.net.URI.create(value);
+            return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getUserInfo() == null;
+        } catch (IllegalArgumentException ex) { return false; }
     }
 }

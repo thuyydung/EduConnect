@@ -1,6 +1,9 @@
 package com.educonnect.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -24,6 +27,13 @@ public class Submission {
     @Column(name = "file_url")
     private String fileUrl;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "answers_json", columnDefinition = "jsonb", nullable = false)
+    private JsonNode answersJson;
+
+    @Column(name = "attempt_no", nullable = false)
+    private int attemptNo = 1;
+
     @Column(precision = 4, scale = 2)
     private BigDecimal score;
 
@@ -46,6 +56,10 @@ public class Submission {
     public void setStudent(User student) { this.student = student; }
     public String getFileUrl() { return fileUrl; }
     public void setFileUrl(String fileUrl) { this.fileUrl = fileUrl; }
+    public JsonNode getAnswersJson() { return answersJson; }
+    public void setAnswersJson(JsonNode answersJson) { this.answersJson = answersJson; }
+    public int getAttemptNo() { return attemptNo; }
+    public void setAttemptNo(int attemptNo) { this.attemptNo = attemptNo; }
     public BigDecimal getScore() { return score; }
     public void setScore(BigDecimal score) { this.score = score; }
     public String getTeacherFeedback() { return teacherFeedback; }

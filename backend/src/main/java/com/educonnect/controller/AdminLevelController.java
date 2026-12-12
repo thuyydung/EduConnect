@@ -4,6 +4,7 @@ import com.educonnect.entity.CourseLevel;
 import com.educonnect.entity.LevelLesson;
 import com.educonnect.repository.CourseLevelRepository;
 import com.educonnect.repository.LevelLessonRepository;
+import com.educonnect.repository.CourseRepository;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.HttpStatus;
@@ -23,13 +24,16 @@ public class AdminLevelController {
 
     private final CourseLevelRepository courseLevelRepository;
     private final LevelLessonRepository levelLessonRepository;
+    private final CourseRepository courseRepository;
 
     public AdminLevelController(
         CourseLevelRepository courseLevelRepository,
-        LevelLessonRepository levelLessonRepository
+        LevelLessonRepository levelLessonRepository,
+        CourseRepository courseRepository
     ) {
         this.courseLevelRepository = courseLevelRepository;
         this.levelLessonRepository = levelLessonRepository;
+        this.courseRepository = courseRepository;
     }
 
     public record LevelSummaryResponse(
@@ -110,6 +114,10 @@ public class AdminLevelController {
         if (!courseLevelRepository.existsById(levelId)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(Map.of("message", "Không tìm thấy level."));
+        }
+        if (courseRepository.countByLevelId(levelId) > 0) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("message", "Không thể xóa level đang được khóa học sử dụng. Hãy chuyển các khóa học sang level khác trước."));
         }
         courseLevelRepository.deleteById(levelId);
         return ResponseEntity.noContent().build();

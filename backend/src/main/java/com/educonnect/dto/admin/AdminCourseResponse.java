@@ -6,6 +6,7 @@ public record AdminCourseResponse(
     UUID id,
     String title,
     String description,
+    String thumbnailUrl,
     UUID levelId,
     String levelName,
     int totalSessions,

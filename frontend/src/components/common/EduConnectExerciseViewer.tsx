@@ -14,8 +14,10 @@ interface EduConnectExerciseViewerProps {
   exercises: EduExercise[];
   onClose?: () => void;
   readOnly?: boolean;
+  showAnswers?: boolean;
   initialResult?: ExerciseSubmitResult | null;
   onSubmit?: (result: ExerciseSubmitResult) => void;
+  onSubmitAnswers?: (answers: Record<string, number>, file?: File) => Promise<ExerciseSubmitResult | void> | ExerciseSubmitResult | void;
 }
 
 const OPTION_LABELS = ['A', 'B', 'C', 'D'];
@@ -26,11 +28,16 @@ export function EduConnectExerciseViewer({
   exercises,
   onClose,
   readOnly = false,
+  showAnswers: showAnswersProp = false,
   initialResult = null,
   onSubmit,
+  onSubmitAnswers,
 }: EduConnectExerciseViewerProps) {
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
   const [submittedResult, setSubmittedResult] = useState<ExerciseSubmitResult | null>(initialResult);
+  const [attachment, setAttachment] = useState<File>();
+  const [submitting, setSubmitting] = useState(false);
+  const [notice, setNotice] = useState('');
 
   const allQuestions = useMemo(
     () => exercises.flatMap((ex) => ex.questions),
@@ -38,14 +45,15 @@ export function EduConnectExerciseViewer({
   );
   const totalCount = allQuestions.length;
   const answeredCount = allQuestions.filter((q) => selectedAnswers[q.id] !== undefined).length;
-  const showAnswers = readOnly || submittedResult !== null;
+  const hasAnswerKey = allQuestions.every((q) => typeof q.correctIndex === 'number');
+  const showAnswers = showAnswersProp || readOnly || (submittedResult !== null && hasAnswerKey);
 
   const handleSelect = (questionId: string, optIdx: number) => {
-    if (readOnly || submittedResult !== null) return;
+    if (readOnly || showAnswersProp || submittedResult !== null) return;
     setSelectedAnswers((prev) => ({ ...prev, [questionId]: optIdx }));
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (totalCount === 0 || answeredCount < totalCount) return;
     const correctCount = allQuestions.reduce(
       (acc, q) => (selectedAnswers[q.id] === q.correctIndex ? acc + 1 : acc),
@@ -53,13 +61,25 @@ export function EduConnectExerciseViewer({
     );
     const score = Number(((correctCount / totalCount) * 10).toFixed(1));
     const result = { score, correctCount, totalCount };
-    setSubmittedResult(result);
-    onSubmit?.(result);
+    setSubmitting(true);
+    setNotice('');
+    try {
+      const serverResult = await onSubmitAnswers?.(selectedAnswers, attachment);
+      const finalResult = serverResult || result;
+      setSubmittedResult(finalResult);
+      onSubmit?.(finalResult);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Không nộp được bài.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleRetry = () => {
     setSelectedAnswers({});
     setSubmittedResult(null);
+    setAttachment(undefined);
+    setNotice('');
   };
 
   return (
@@ -107,7 +127,7 @@ export function EduConnectExerciseViewer({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-lg bg-[#0B58A6] px-4 py-2 text-xs font-semibold text-white hover:bg-[#084681]"
+                  className="rounded-lg bg-[#267B75] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D625D]"
                 >
                   Quay lại danh sách
                 </button>
@@ -131,7 +151,7 @@ export function EduConnectExerciseViewer({
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                       ex.phase === 'PRE_CLASS'
-                        ? 'bg-[#EBF4FF] text-[#0B58A6]'
+                        ? 'bg-[#E7F2F0] text-[#267B75]'
                         : 'bg-emerald-50 text-emerald-700'
                     }`}
                   >
@@ -161,7 +181,7 @@ export function EduConnectExerciseViewer({
                           const isCorrect = optIdx === q.correctIndex;
 
                           let boxClass =
-                            'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#0B58A6]/50 hover:bg-[#EBF4FF]/40';
+                            'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#267B75]/50 hover:bg-[#E7F2F0]/40';
                           let badgeClass = 'bg-slate-200 text-slate-700';
 
                           if (showAnswers) {
@@ -178,15 +198,15 @@ export function EduConnectExerciseViewer({
                             }
                           } else if (isSelected) {
                             boxClass =
-                              'border-[#0B58A6] bg-[#EBF4FF] font-semibold text-[#0B58A6]';
-                            badgeClass = 'bg-[#0B58A6] text-white';
+                              'border-[#267B75] bg-[#E7F2F0] font-semibold text-[#267B75]';
+                            badgeClass = 'bg-[#267B75] text-white';
                           }
 
                           return (
                             <button
                               key={optIdx}
                               type="button"
-                              disabled={readOnly || submittedResult !== null}
+                              disabled={readOnly || showAnswersProp || submittedResult !== null}
                               onClick={() => handleSelect(q.id, optIdx)}
                               className={`flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-xs transition ${boxClass} disabled:cursor-default`}
                             >
@@ -208,19 +228,25 @@ export function EduConnectExerciseViewer({
           ))
         )}
 
-        {!readOnly && totalCount > 0 && !submittedResult && (
+        {!readOnly && !showAnswersProp && totalCount > 0 && !submittedResult && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] pt-4">
-            <span className="text-xs font-medium text-[#64748B]">
-              Đã chọn <strong>{answeredCount}/{totalCount}</strong> câu hỏi
-              {answeredCount < totalCount && ' — Chọn đủ tất cả câu để nộp bài'}
-            </span>
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-medium text-[#64748B]">
+                Đã chọn <strong>{answeredCount}/{totalCount}</strong> câu hỏi
+                {answeredCount < totalCount && ' — Chọn đủ tất cả câu để nộp bài'}
+              </span>
+              {onSubmitAnswers && <label className="text-xs text-[#64748B]">Tệp đính kèm (tối đa 20 MB)
+                <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf,audio/webm,audio/mp4,audio/mpeg,video/webm,video/mp4" onChange={e => setAttachment(e.target.files?.[0])} className="ml-2 max-w-64 text-xs" />
+              </label>}
+              {notice && <span role="status" className="text-xs text-red-600">{notice}</span>}
+            </div>
             <button
               type="button"
-              disabled={answeredCount < totalCount}
+              disabled={submitting || answeredCount < totalCount}
               onClick={handleSubmit}
-              className="rounded-lg bg-[#0B58A6] px-6 py-2.5 text-xs font-bold text-white transition hover:bg-[#084681] disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-lg bg-[#267B75] px-6 py-2.5 text-xs font-bold text-white transition hover:bg-[#1D625D] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Nộp bài
+              {submitting ? 'Đang nộp...' : 'Nộp bài'}
             </button>
           </div>
         )}

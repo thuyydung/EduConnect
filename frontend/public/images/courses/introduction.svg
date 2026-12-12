@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" fill="none">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="400" y2="300" gradientUnits="userSpaceOnUse"><stop stop-color="#0EA5E9"/><stop offset="1" stop-color="#0369A1"/></linearGradient></defs>
+  <rect width="400" height="300" fill="url(#g)"/>
+  <circle cx="340" cy="40" r="90" fill="#FFFFFF" fill-opacity="0.08"/>
+  <circle cx="50" cy="260" r="110" fill="#FFFFFF" fill-opacity="0.06"/>
+  <rect x="40" y="38" width="116" height="28" rx="14" fill="#FFFFFF" fill-opacity="0.2"/>
+  <text x="98" y="57" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700">INTRODUCTION</text>
+  <rect x="236" y="76" width="118" height="148" rx="18" fill="#FFFFFF" fill-opacity="0.16" stroke="#FFFFFF" stroke-opacity="0.3"/>
+  <text x="295" y="138" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="38" font-weight="800">IPA</text>
+  <text x="295" y="170" text-anchor="middle" fill="#E0F2FE" font-family="Segoe UI, sans-serif" font-size="13" font-weight="600">CEFR A1 · 3.5</text>
+  <text x="40" y="132" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="28" font-weight="800">IELTS</text>
+  <text x="40" y="166" fill="#E0F2FE" font-family="Segoe UI, sans-serif" font-size="20" font-weight="700">Starter 1:1</text>
+  <text x="40" y="206" fill="#BAE6FD" font-family="Segoe UI, sans-serif" font-size="13">44 Âm chuẩn &amp; Giao tiếp nền tảng</text>
+</svg>

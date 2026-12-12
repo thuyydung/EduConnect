@@ -1,4 +1,5 @@
-# Copy file nay thanh application-local.properties va dien mat khau Supabase DB cua ban.
-# Chay voi profile local: mvn spring-boot:run -Dspring-boot.run.profiles=local
+# Copy to application-local.properties and set your Supabase DB password.
+# From PowerShell, start the backend with: .\run-local.ps1
 
 spring.datasource.password=MAT_KHAU_SUPABASE_DB_CUA_BAN
+app.jwt.secret=${JWT_SECRET:}
