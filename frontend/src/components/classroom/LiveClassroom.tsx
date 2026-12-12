@@ -302,7 +302,9 @@ export function LiveClassroom({
   }, [roomId]);
 
   useEffect(() => {
-    if (rtcState === 'failed' && !hasTurnServerRef.current) {
+    if (rtcState === 'connected') {
+      setMediaNotice('');
+    } else if (rtcState === 'failed' && !hasTurnServerRef.current) {
       setMediaNotice('Kết nối trực tiếp thất bại trên mạng hiện tại. Cần cấu hình TURN_URLS và TURN_SHARED_SECRET cho backend để hỗ trợ mạng NAT/firewall chặt.');
     }
   }, [rtcState]);
