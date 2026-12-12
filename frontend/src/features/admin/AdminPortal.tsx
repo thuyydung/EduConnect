@@ -920,7 +920,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
           {loadError && (
             <div className="mb-5 flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-5 py-3.5 text-sm text-red-700">
               <span>Không tải được dữ liệu từ Backend ({loadError}). Hãy chắc chắn Backend đang chạy ở cổng 8080.</span>
-              <button type="button" onClick={loadAdminData} className="rounded-lg border border-red-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100">Thử tải lại</button>
+              <button type="button" onClick={() => void loadAdminData()} className="rounded-lg border border-red-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100">Thử tải lại</button>
             </div>
           )}
           {view === 'attendance' ? (
