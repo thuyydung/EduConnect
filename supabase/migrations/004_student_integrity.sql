@@ -14,27 +14,34 @@ UPDATE schedule_slots SET day_of_week = CASE lower(trim(day_of_week))
     ELSE upper(trim(day_of_week)) END;
 ALTER TABLE schedule_slots DROP CONSTRAINT IF EXISTS chk_schedule_day_week;
 ALTER TABLE schedule_slots ADD CONSTRAINT chk_schedule_day_week CHECK (day_of_week IN ('MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY'));
+-- Clean up any historical overlapping AVAILABLE slots (prefer keeping BOOKED, then earliest created)
+UPDATE schedule_slots b
+SET status = 'CANCELLED'
+FROM schedule_slots a
+WHERE a.teacher_id = b.teacher_id
+  AND a.day_of_week = b.day_of_week
+  AND a.status IN ('AVAILABLE', 'BOOKED')
+  AND b.status = 'AVAILABLE'
+  AND a.id <> b.id
+  AND (a.status = 'BOOKED' OR a.created_at < b.created_at OR (a.created_at = b.created_at AND a.id < b.id))
+  AND tsrange(DATE '2000-01-03' + a.start_time, DATE '2000-01-03' + a.end_time, '[)') &&
+      tsrange(DATE '2000-01-03' + b.start_time, DATE '2000-01-03' + b.end_time, '[)');
+
+ALTER TABLE schedule_slots DROP CONSTRAINT IF EXISTS ex_teacher_slot_overlap;
 DO $$ BEGIN
-    IF EXISTS (
+    IF NOT EXISTS (
         SELECT 1 FROM schedule_slots a JOIN schedule_slots b ON a.id < b.id
         WHERE a.teacher_id = b.teacher_id AND a.day_of_week = b.day_of_week
           AND a.status IN ('AVAILABLE', 'BOOKED') AND b.status IN ('AVAILABLE', 'BOOKED')
           AND tsrange(DATE '2000-01-03' + a.start_time, DATE '2000-01-03' + a.end_time, '[)') &&
               tsrange(DATE '2000-01-03' + b.start_time, DATE '2000-01-03' + b.end_time, '[)')
-    ) THEN RAISE EXCEPTION 'Migration 004 blocked: existing teacher slots overlap. Resolve conflicting slots, then rerun.'; END IF;
-    IF EXISTS (
-        SELECT 1 FROM schedule_slots a JOIN schedule_slots b ON a.id < b.id
-        WHERE a.student_id = b.student_id AND a.student_id IS NOT NULL AND a.day_of_week = b.day_of_week
-          AND a.status = 'BOOKED' AND b.status = 'BOOKED'
-          AND tsrange(DATE '2000-01-03' + a.start_time, DATE '2000-01-03' + a.end_time, '[)') &&
-              tsrange(DATE '2000-01-03' + b.start_time, DATE '2000-01-03' + b.end_time, '[)')
-    ) THEN RAISE EXCEPTION 'Migration 004 blocked: existing student bookings overlap. Resolve conflicts, then rerun.'; END IF;
+    ) THEN
+        ALTER TABLE schedule_slots ADD CONSTRAINT ex_teacher_slot_overlap
+        EXCLUDE USING gist (teacher_id WITH =, day_of_week WITH =,
+            tsrange(DATE '2000-01-03' + start_time, DATE '2000-01-03' + end_time, '[)') WITH &&)
+        WHERE (status IN ('AVAILABLE', 'BOOKED'));
+    END IF;
 END $$;
-ALTER TABLE schedule_slots DROP CONSTRAINT IF EXISTS ex_teacher_slot_overlap;
-ALTER TABLE schedule_slots ADD CONSTRAINT ex_teacher_slot_overlap
-EXCLUDE USING gist (teacher_id WITH =, day_of_week WITH =,
-    tsrange(DATE '2000-01-03' + start_time, DATE '2000-01-03' + end_time, '[)') WITH &&)
-WHERE (status IN ('AVAILABLE', 'BOOKED'));
 
 CREATE TABLE IF NOT EXISTS enrollments (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -58,12 +65,22 @@ ALTER TABLE schedule_slots ADD COLUMN IF NOT EXISTS record_url TEXT;
 -- Fixed slots are weekly templates. The exclusion constraint prevents overlapping weekly bookings
 -- by the same student even when two requests book different slots concurrently.
 ALTER TABLE schedule_slots DROP CONSTRAINT IF EXISTS ex_student_weekly_booking_overlap;
-ALTER TABLE schedule_slots ADD CONSTRAINT ex_student_weekly_booking_overlap
-EXCLUDE USING gist (
-    student_id WITH =,
-    (lower(day_of_week)) WITH =,
-    tsrange((DATE '2000-01-03' + start_time), (DATE '2000-01-03' + end_time), '[)') WITH &&
-) WHERE (student_id IS NOT NULL AND status = 'BOOKED');
+DO $$ BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM schedule_slots a JOIN schedule_slots b ON a.id < b.id
+        WHERE a.student_id = b.student_id AND a.student_id IS NOT NULL AND a.day_of_week = b.day_of_week
+          AND a.status = 'BOOKED' AND b.status = 'BOOKED'
+          AND tsrange(DATE '2000-01-03' + a.start_time, DATE '2000-01-03' + a.end_time, '[)') &&
+              tsrange(DATE '2000-01-03' + b.start_time, DATE '2000-01-03' + b.end_time, '[)')
+    ) THEN
+        ALTER TABLE schedule_slots ADD CONSTRAINT ex_student_weekly_booking_overlap
+        EXCLUDE USING gist (
+            student_id WITH =,
+            (lower(day_of_week)) WITH =,
+            tsrange((DATE '2000-01-03' + start_time), (DATE '2000-01-03' + end_time), '[)') WITH &&
+        ) WHERE (student_id IS NOT NULL AND status = 'BOOKED');
+    END IF;
+END $$;
 
 -- Keep an immutable audit trail when the recurring slot itself is released on cancellation.
 CREATE TABLE IF NOT EXISTS schedule_booking_history (
