@@ -4,6 +4,7 @@ import { EduConnectLogo } from '../../components/common/EduConnectLogo';
 import { BackButton } from '../../components/common/BackButton';
 import { apiRequest } from '../../services/apiClient';
 import { usePageNavigation } from '../../hooks/usePageNavigation';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 
 type IconName = 'chart' | 'book' | 'settings' | 'logout' | 'bell' | 'chevron' | 'calendar' | 'search' | 'users' | 'arrow' | 'check' | 'clock' | 'message' | 'close' | 'upload' | 'shield';
 function Icon({ name, className = '' }: { name: IconName; className?: string }) {
@@ -79,15 +80,27 @@ export default function ParentPortal({ onLogout }: { onLogout?: () => void }) {
       .then(items => { setChildren(items); setChildId(items[0]?.id || ''); })
       .catch(error => setBackendError(error instanceof Error ? error.message : 'Không tải được danh sách học viên.'));
   }, []);
+  const loadChildData = async (targetChildId: string, silent = false) => {
+    if (!targetChildId) return;
+    try {
+      const [courses, attendance, submissions] = await Promise.all([
+        apiRequest<any[]>(`/parent/children/${targetChildId}/courses`),
+        apiRequest<any[]>(`/parent/children/${targetChildId}/attendance`),
+        apiRequest<any[]>(`/parent/children/${targetChildId}/submissions`),
+      ]);
+      setChildData({ courses, attendance, submissions });
+    } catch (error) {
+      if (!silent) {
+        setBackendError(error instanceof Error ? error.message : 'Không tải được tiến độ học.');
+      }
+    }
+  };
+
   useEffect(() => {
-    if (!childId) return;
-    Promise.all([
-      apiRequest<any[]>(`/parent/children/${childId}/courses`),
-      apiRequest<any[]>(`/parent/children/${childId}/attendance`),
-      apiRequest<any[]>(`/parent/children/${childId}/submissions`),
-    ]).then(([courses, attendance, submissions]) => setChildData({ courses, attendance, submissions }))
-      .catch(error => setBackendError(error instanceof Error ? error.message : 'Không tải được tiến độ học.'));
+    void loadChildData(childId);
   }, [childId]);
+
+  useAutoRefresh(() => loadChildData(childId, true), 5000, Boolean(childId));
   const presentCount = childData.attendance.filter(a => a.present).length;
   const attendanceRate = childData.attendance.length ? `${Math.round(presentCount / childData.attendance.length * 100)}%` : '--%';
   const progressRate = childData.courses.length ? `${Math.round(childData.courses.reduce((sum, c) => sum + (c.totalSessions ? c.completedSessions / c.totalSessions : 0), 0) / childData.courses.length * 100)}%` : '--%';

@@ -11,6 +11,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { apiRequest } from '../../services/apiClient'
 import { safeParseJson, type EduSlide, type EduExercise } from '../../types/curriculum'
 import { usePageNavigation } from '../../hooks/usePageNavigation'
+import { useAutoRefresh } from '../../hooks/useAutoRefresh'
 
 interface TeacherLessonItem {
   id: string
@@ -175,33 +176,36 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
   const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
   const offset = (month.getDay() + 6) % 7
 
-  useEffect(() => {
-    let active = true
-    async function loadTeacherData() {
-      try {
-        const [courseRes, scheduleRes, studentRes, sessionRes] = await Promise.allSettled([
-          apiRequest<TeacherCourse[]>('/teacher/courses'),
-          apiRequest<TeacherScheduleSlot[]>('/teacher/schedules'),
-          apiRequest<TeacherStudentItem[]>('/teacher/students'),
-          apiRequest<TeacherSessionItem[]>('/teacher/sessions'),
-        ])
-        if (active) {
-          if (courseRes.status === 'fulfilled') setCourses(courseRes.value)
-          if (scheduleRes.status === 'fulfilled') setSchedules(scheduleRes.value)
-          if (studentRes.status === 'fulfilled') setTeacherStudents(studentRes.value)
-          if (sessionRes.status === 'fulfilled') setTeacherSessions(sessionRes.value)
-          const firstFailed = [courseRes, scheduleRes, studentRes].find(r => r.status === 'rejected')
-          if (firstFailed && firstFailed.status === 'rejected') {
-            setNotice(firstFailed.reason instanceof Error ? firstFailed.reason.message : 'Một số dữ liệu chưa tải được (hãy thử restart Backend).')
-          }
+  const loadTeacherData = async (silent = false) => {
+    try {
+      const [courseRes, scheduleRes, studentRes, sessionRes, historyRes] = await Promise.allSettled([
+        apiRequest<TeacherCourse[]>('/teacher/courses'),
+        apiRequest<TeacherScheduleSlot[]>('/teacher/schedules'),
+        apiRequest<TeacherStudentItem[]>('/teacher/students'),
+        apiRequest<TeacherSessionItem[]>('/teacher/sessions'),
+        apiRequest<CallHistoryEntry[]>('/classroom/call-history'),
+      ])
+      if (courseRes.status === 'fulfilled') setCourses(courseRes.value)
+      if (scheduleRes.status === 'fulfilled') setSchedules(scheduleRes.value)
+      if (studentRes.status === 'fulfilled') setTeacherStudents(studentRes.value)
+      if (sessionRes.status === 'fulfilled') setTeacherSessions(sessionRes.value)
+      if (historyRes.status === 'fulfilled') setCallHistory(historyRes.value)
+      if (!silent) {
+        const firstFailed = [courseRes, scheduleRes, studentRes].find(r => r.status === 'rejected')
+        if (firstFailed && firstFailed.status === 'rejected') {
+          setNotice(firstFailed.reason instanceof Error ? firstFailed.reason.message : 'Một số dữ liệu chưa tải được (hãy thử restart Backend).')
         }
-      } catch (err) {
-        if (active) setNotice(err instanceof Error ? err.message : 'Không tải được dữ liệu giảng dạy.')
       }
+    } catch (err) {
+      if (!silent) setNotice(err instanceof Error ? err.message : 'Không tải được dữ liệu giảng dạy.')
     }
-    loadTeacherData()
-    return () => { active = false }
+  }
+
+  useEffect(() => {
+    void loadTeacherData()
   }, [])
+
+  useAutoRefresh(() => loadTeacherData(true), 5000, !inCall)
 
   function navigate(index: number) { navigatePage(index); setNotice('') }
   function handleBack() { goBack(); setNotice(''); if (page === 5) setInCall(false) }

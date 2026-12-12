@@ -7,6 +7,7 @@ import { EduConnectSlideViewer } from '../../components/common/EduConnectSlideVi
 import { WeeklyCalendarGrid } from '../../components/schedule/WeeklyCalendarGrid'
 import { useAuth } from '../../contexts/AuthContext'
 import { apiRequest } from '../../services/apiClient'
+import { useAutoRefresh } from '../../hooks/useAutoRefresh'
 import { expandCourseLessons, formatClassCode, formatVnd, getCourseFee, safeParseJson, type CourseLevel, type EduExercise, type EduSlide, type ExpandableLesson, type LevelLesson } from '../../types/curriculum'
 import { AdminOverviewPanel } from './AdminOverviewPanel'
 import { LevelCurriculumPanel } from './LevelCurriculumPanel'
@@ -303,9 +304,11 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
   useEffect(() => { if (editingCourse) editCourseDialog.current?.showModal(); else editCourseDialog.current?.close() }, [editingCourse])
   useEffect(() => { if (notice) { const timer = setTimeout(() => setNotice(''), 6000); return () => clearTimeout(timer) } }, [notice])
 
-  const loadAdminData = async () => {
-    setLoading(true)
-    setLoadError('')
+  const loadAdminData = async (silent = false) => {
+    if (!silent) {
+      setLoading(true)
+      setLoadError('')
+    }
     try {
       const [usersData, levelsData, coursesData, schedulesData, ordersData] = await Promise.all([
         apiRequest<AdminUser[]>('/admin/users'),
@@ -320,9 +323,13 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
       setSchedules(schedulesData)
       setCourseOrders(ordersData)
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Không kết nối được tới Backend. Hãy kiểm tra Backend đã chạy chưa.')
+      if (!silent) {
+        setLoadError(err instanceof Error ? err.message : 'Không kết nối được tới Backend. Hãy kiểm tra Backend đã chạy chưa.')
+      }
     } finally {
-      setLoading(false)
+      if (!silent) {
+        setLoading(false)
+      }
     }
   }
 
@@ -343,6 +350,8 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
   useEffect(() => {
     loadAdminData()
   }, [])
+
+  useAutoRefresh(() => loadAdminData(true), 5000, true)
 
   const handleApproveCourseOrder = async (orderId: string) => {
     setOrderBusyId(orderId)

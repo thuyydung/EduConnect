@@ -1,4 +1,5 @@
 import { env } from '../config/env';
+import { broadcastEduConnectSync } from '../hooks/useAutoRefresh';
 
 const TOKEN_KEY = 'educonnect_token';
 
@@ -46,11 +47,19 @@ export async function apiRequest<T>(
     throw new Error(errorMessage);
   }
 
+  const method = (options.method || 'GET').toUpperCase();
+  const isMutation = method !== 'GET' && method !== 'HEAD';
+
   if (response.status === 204) {
+    if (isMutation) broadcastEduConnectSync(endpoint);
     return undefined as T;
   }
 
-  return response.json() as Promise<T>;
+  const data = (await response.json()) as T;
+  if (isMutation && !endpoint.startsWith('/auth/')) {
+    broadcastEduConnectSync(endpoint);
+  }
+  return data;
 }
 
 export async function uploadFile(file: File, sessionId?: string): Promise<{ storagePath: string; signedUrl: string; expiresInSeconds: number }> {

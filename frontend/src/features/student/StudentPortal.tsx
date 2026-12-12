@@ -14,6 +14,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { apiRequest, uploadFile } from '../../services/apiClient';
 import { expandCourseLessons, formatClassCode, formatVnd, getCourseFee, safeParseJson, type EduSlide, type EduExercise } from '../../types/curriculum';
 import { usePageNavigation } from '../../hooks/usePageNavigation';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 
 interface StudentLessonItem {
   id: string;
@@ -3093,7 +3094,7 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [scheduleCourseFilter, setScheduleCourseFilter] = useState('');
 
-  const loadSchedules = async () => {
+  const loadSchedules = async (silent = false) => {
     try {
       const [avail, mine, coursesData, sessionData, history, notifsData] = await Promise.all([
         apiRequest<StudentScheduleSlot[]>('/student/schedules/available'),
@@ -3110,19 +3111,17 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
       setCallHistory(history);
       setNotifications(notifsData);
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Không tải được thời khóa biểu.');
+      if (!silent) {
+        setNotice(err instanceof Error ? err.message : 'Không tải được thời khóa biểu.');
+      }
     }
   };
 
   useEffect(() => {
     loadSchedules();
-    const timer = window.setInterval(() => {
-      apiRequest<StudentNotificationItem[]>('/student/notifications')
-        .then(setNotifications)
-        .catch(() => { });
-    }, 30_000);
-    return () => window.clearInterval(timer);
   }, []);
+
+  useAutoRefresh(() => loadSchedules(true), 5000, !inCall);
 
   const handleMarkAllNotificationsRead = async () => {
     try {
