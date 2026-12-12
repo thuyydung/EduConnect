@@ -263,8 +263,10 @@ export function expandCourseLessons<T extends ExpandableLesson>(
 
   const enrichedBase: T[] = lessons.map((lesson, idx) => {
     const tpl = templates[idx % templates.length];
-    const existingSlides = safeParseJson<EduSlide[]>(lesson.slidesJson, []);
-    const existingExercises = safeParseJson<EduExercise[]>(lesson.exercisesJson, []);
+    const parsedSlides = safeParseJson<EduSlide[]>(lesson.slidesJson, []);
+    const existingSlides = Array.isArray(parsedSlides) ? parsedSlides : [];
+    const parsedExercises = safeParseJson<EduExercise[]>(lesson.exercisesJson, []);
+    const existingExercises = Array.isArray(parsedExercises) ? parsedExercises : [];
     const extraSlides = buildSupplementalSlides(course, lesson.id, lesson.unitTitle || tpl.unit, lesson.title || tpl.title, tpl.topic, idx);
     const extraExercises = buildSupplementalExercises(course, lesson.id, lesson.title || tpl.title, tpl.topic, idx);
 
