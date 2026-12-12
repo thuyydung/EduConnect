@@ -48,7 +48,7 @@ export function FocusAiPreviewModal({ onClose }: { onClose: () => void }) {
           if (pred.label === 'FOCUSED') {
             setFocusedCount(f => f + 1);
           }
-        }, 800);
+        }, 450);
       } catch (err) {
         if (!active) return;
         setStatus('error');
@@ -108,18 +108,26 @@ export function FocusAiPreviewModal({ onClose }: { onClose: () => void }) {
 
           <div className="flex flex-col justify-between space-y-3">
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Trạng thái hiện tại</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Hành vi AI vừa nhận diện</p>
               <p className={`mt-1 text-lg font-bold ${
                 !prediction ? 'text-slate-600'
-                  : prediction.label === 'FOCUSED' ? 'text-emerald-700'
-                  : prediction.label === 'ABSENT' ? 'text-red-700'
+                  : prediction.behaviorCode === 'FOCUSED' || prediction.behaviorCode === 'SMILING' ? 'text-emerald-700'
+                  : prediction.behaviorCode === 'ABSENT' ? 'text-red-700'
                   : 'text-amber-700'
               }`}>
-                {prediction ? LABEL_VI[prediction.label] : 'Đang chờ nhận diện...'}
+                {prediction ? prediction.behaviorText : 'Đang chờ nhận diện...'}
               </p>
               <p className="mt-1 text-xs text-slate-600">
                 Điểm tập trung phiên test: <strong className="text-[#267B75]">{focusPct}%</strong> ({samples} lần đọc)
               </p>
+              {prediction && (
+                <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11px] text-slate-600">
+                  <span>Mắt (EAR): <strong>{((prediction.features.ear_left + prediction.features.ear_right) / 2).toFixed(2)}</strong></span>
+                  <span>Miệng (MAR): <strong>{prediction.features.mar.toFixed(2)}</strong></span>
+                  <span>Quay đầu: <strong>{Math.round(prediction.features.yaw_deg)}°</strong></span>
+                  <span>Cười: <strong>{Math.round((prediction.features.smile_score ?? 0) * 100)}%</strong></span>
+                </div>
+              )}
             </div>
 
             <div className="space-y-2 rounded-xl border border-slate-200 p-3.5">

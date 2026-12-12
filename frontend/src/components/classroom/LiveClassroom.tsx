@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { socketService, type QuizQuestionPayload, type SignalingPayload } from '../../services/socketService';
 import { apiRequest, uploadFile } from '../../services/apiClient';
-import { BrowserFocusTracker, type FocusClassName } from '../../utils/focusAiModel';
+import { BrowserFocusTracker, type FocusBehaviorCode, type FocusClassName } from '../../utils/focusAiModel';
 import { env } from '../../config/env';
 
 export interface CallEndSummary {
@@ -110,7 +110,7 @@ export function LiveClassroom({
   const recordingConnectedTracksRef = useRef<Set<string>>(new Set());
   const recordingFrameRef = useRef<number | null>(null);
   const autoStartedRecordRef = useRef(false);
-  const [focusStats, setFocusStats] = useState<{ scorePct: number; label: FocusClassName; samples: number } | null>(null);
+  const [focusStats, setFocusStats] = useState<{ scorePct: number; label: FocusClassName; behaviorCode: FocusBehaviorCode; behaviorText: string; samples: number } | null>(null);
   const focusCountsRef = useRef<{ total: number; focused: number }>({ total: 0, focused: 0 });
   const showChatRef = useRef(false);
   useEffect(() => {
@@ -252,8 +252,14 @@ export function LiveClassroom({
         focusCountsRef.current.total += 1;
         if (pred.label === 'FOCUSED') focusCountsRef.current.focused += 1;
         const scorePct = Math.round((focusCountsRef.current.focused / focusCountsRef.current.total) * 100);
-        setFocusStats({ scorePct, label: pred.label, samples: focusCountsRef.current.total });
-      }, 2000);
+        setFocusStats({
+          scorePct,
+          label: pred.label,
+          behaviorCode: pred.behaviorCode,
+          behaviorText: pred.behaviorText,
+          samples: focusCountsRef.current.total,
+        });
+      }, 1000);
     });
 
     return () => {
@@ -346,8 +352,14 @@ export function LiveClassroom({
         focusCountsRef.current.total += 1;
         if (pred.label === 'FOCUSED') focusCountsRef.current.focused += 1;
         const scorePct = Math.round((focusCountsRef.current.focused / focusCountsRef.current.total) * 100);
-        setFocusStats({ scorePct, label: pred.label, samples: focusCountsRef.current.total });
-      }, 2000);
+        setFocusStats({
+          scorePct,
+          label: pred.label,
+          behaviorCode: pred.behaviorCode,
+          behaviorText: pred.behaviorText,
+          samples: focusCountsRef.current.total,
+        });
+      }, 1000);
     });
 
     return () => {
@@ -907,15 +919,15 @@ export function LiveClassroom({
           {focusStats && (
             <span
               className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
-                focusStats.label === 'FOCUSED'
+                focusStats.behaviorCode === 'FOCUSED' || focusStats.behaviorCode === 'SMILING'
                   ? 'bg-emerald-50 text-emerald-700'
-                  : focusStats.label === 'ABSENT'
+                  : focusStats.behaviorCode === 'ABSENT'
                     ? 'bg-red-50 text-red-700'
                     : 'bg-amber-50 text-amber-700'
               }`}
-              title={`EduConnect FocusNet MLP · ${focusStats.samples} mẫu phân tích`}
+              title={`EduConnect FocusNet MLP · Tập trung ${focusStats.scorePct}% (${focusStats.samples} mẫu)`}
             >
-              AI Tập trung: {focusStats.scorePct}% ({focusStats.label === 'FOCUSED' ? 'Tập trung' : focusStats.label === 'DISTRACTED' ? 'Nhìn đi chỗ khác' : focusStats.label === 'DROWSY' ? 'Buồn ngủ' : 'Rời khung hình'})
+              AI: {focusStats.behaviorText} · Tập trung {focusStats.scorePct}%
             </span>
           )}
           {peerRecording && <span className="rounded-full bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700">Giáo viên đang ghi hình</span>}

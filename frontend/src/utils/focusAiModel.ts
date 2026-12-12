@@ -1,5 +1,13 @@
 export type FocusClassName = 'FOCUSED' | 'DISTRACTED' | 'DROWSY' | 'ABSENT';
 
+export type FocusBehaviorCode =
+  | 'FOCUSED'
+  | 'SMILING'
+  | 'YAWNING'
+  | 'EYES_CLOSED'
+  | 'LOOKING_AWAY'
+  | 'ABSENT';
+
 export interface FocusFeatureVector {
   ear_left: number;
   ear_right: number;
@@ -9,6 +17,7 @@ export interface FocusFeatureVector {
   roll_deg: number;
   gaze_offset: number;
   face_detected: number;
+  smile_score?: number;
 }
 
 interface DenseLayer {
@@ -32,8 +41,11 @@ export interface FocusWeightsFile {
 
 export interface FocusPrediction {
   label: FocusClassName;
+  behaviorCode: FocusBehaviorCode;
+  behaviorText: string;
   confidence: number;
   probabilities: Record<FocusClassName, number>;
+  features: FocusFeatureVector;
 }
 
 interface LandmarkPoint {
@@ -106,10 +118,37 @@ export function predictFocusFromFeatures(
     ABSENT: activations[3] ?? 0,
   };
 
+  const label = model.classes[bestIdx] ?? 'FOCUSED';
+  const earAvg = (features.ear_left + features.ear_right) / 2;
+  const smileScore = features.smile_score ?? 0;
+
+  let behaviorCode: FocusBehaviorCode = 'FOCUSED';
+  let behaviorText = 'Đang tập trung';
+
+  if (features.face_detected === 0 || label === 'ABSENT') {
+    behaviorCode = 'ABSENT';
+    behaviorText = 'Rời khung hình';
+  } else if (features.mar >= 0.42) {
+    behaviorCode = 'YAWNING';
+    behaviorText = 'Đang ngáp';
+  } else if (earAvg < 0.21 || label === 'DROWSY') {
+    behaviorCode = 'EYES_CLOSED';
+    behaviorText = 'Đang nhắm mắt / Buồn ngủ';
+  } else if (Math.abs(features.yaw_deg) >= 18 || Math.abs(features.pitch_deg) >= 16 || label === 'DISTRACTED') {
+    behaviorCode = 'LOOKING_AWAY';
+    behaviorText = 'Đang quay đi / Nhìn chỗ khác';
+  } else if (smileScore >= 0.40) {
+    behaviorCode = 'SMILING';
+    behaviorText = 'Đang cười';
+  }
+
   return {
-    label: model.classes[bestIdx] ?? 'FOCUSED',
+    label,
+    behaviorCode,
+    behaviorText,
     confidence: activations[bestIdx] ?? 0,
     probabilities,
+    features,
   };
 }
 
@@ -185,6 +224,17 @@ export function extractFeaturesFromLandmarks(lm?: LandmarkPoint[]): FocusFeature
     gaze_offset = Math.abs(lm[468].x - eyeMidX) / eyeWidth;
   }
 
+  // Smile detection: mouth width relative to face width + mouth corners raised above mouth center
+  let smile_score = 0;
+  const mouthCenter = lm[13] && lm[14] ? { x: (lm[13].x + lm[14].x) / 2, y: (lm[13].y + lm[14].y) / 2 } : null;
+  if (mouthLeft && mouthRight && leftCheek && rightCheek && mouthCenter) {
+    const faceWidth = Math.abs(rightCheek.x - leftCheek.x) || 1e-5;
+    const mouthWidthRatio = dist(mouthLeft, mouthRight) / faceWidth;
+    const cornerAvgY = (mouthLeft.y + mouthRight.y) / 2;
+    const cornerLift = (mouthCenter.y - cornerAvgY) / faceWidth;
+    smile_score = Math.max(0, Math.min(1, (mouthWidthRatio - 0.34) * 4.5 + Math.max(0, cornerLift) * 8.0));
+  }
+
   return {
     ear_left,
     ear_right,
@@ -194,6 +244,7 @@ export function extractFeaturesFromLandmarks(lm?: LandmarkPoint[]): FocusFeature
     roll_deg,
     gaze_offset,
     face_detected: 1,
+    smile_score,
   };
 }
 
