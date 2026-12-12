@@ -6,6 +6,7 @@ import { SidebarNavGroup, SidebarSubItem } from '../../components/common/Sidebar
 import { EduConnectSlideViewer } from '../../components/common/EduConnectSlideViewer';
 import { EduConnectExerciseViewer, type ExerciseSubmitResult } from '../../components/common/EduConnectExerciseViewer';
 import { LiveClassroom, type CallEndSummary } from '../../components/classroom/LiveClassroom';
+import { FocusAiPreviewModal } from '../../components/classroom/FocusAiPreviewModal';
 import { CallHistoryPanel, type CallHistoryEntry } from '../../components/classroom/CallHistoryPanel';
 import { compareClassSessions, describeClassSession, isUpcomingClassroomSession, isWithinClassroomWindow, type ClassroomSession } from '../../components/classroom/classSession';
 import { WeeklyCalendarGrid } from '../../components/schedule/WeeklyCalendarGrid';
@@ -566,10 +567,22 @@ function Dashboard({
     );
   }
 
+  const [showFocusAiTest, setShowFocusAiTest] = useState(false);
+
   return <div className="space-y-5">
-    <h1 className="text-[22px] font-bold text-[#1E293B]">
-      Xin chào, <span className="text-[#267B75]">{studentName}</span>
-    </h1>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h1 className="text-[22px] font-bold text-[#1E293B]">
+        Xin chào, <span className="text-[#267B75]">{studentName}</span>
+      </h1>
+      <button
+        type="button"
+        onClick={() => setShowFocusAiTest(true)}
+        className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#267B75]/30 bg-[#E7F2F0] px-4 text-[12.5px] font-bold text-[#267B75] transition hover:bg-[#267B75] hover:text-white"
+      >
+        Test AI Tập trung (Camera)
+      </button>
+    </div>
+    {showFocusAiTest && <FocusAiPreviewModal onClose={() => setShowFocusAiTest(false)} />}
 
     <div className="grid grid-cols-[minmax(0,1.55fr)_330px] gap-5 max-xl:grid-cols-1">
       <div className="space-y-5">
