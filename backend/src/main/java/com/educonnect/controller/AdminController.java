@@ -11,6 +11,7 @@ import com.educonnect.dto.admin.UpdateAdminUserRequest;
 import com.educonnect.dto.admin.UpdateCourseRequest;
 import com.educonnect.entity.*;
 import com.educonnect.repository.CourseLevelRepository;
+import com.educonnect.repository.CourseOrderRepository;
 import com.educonnect.repository.CourseRepository;
 import com.educonnect.repository.LessonRepository;
 import com.educonnect.repository.LevelLessonRepository;
@@ -20,6 +21,7 @@ import com.educonnect.repository.EnrollmentRepository;
 import com.educonnect.repository.ScheduleBookingHistoryRepository;
 import com.educonnect.repository.ClassSessionRepository;
 import com.educonnect.util.ScheduleDay;
+import com.educonnect.service.EmailService;
 import com.educonnect.service.ScheduleService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -30,8 +32,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -58,6 +62,8 @@ public class AdminController {
     private final ScheduleBookingHistoryRepository bookingHistoryRepository;
     private final ClassSessionRepository classSessionRepository;
     private final ScheduleService scheduleService;
+    private final CourseOrderRepository courseOrderRepository;
+    private final EmailService emailService;
 
     public record EnrollStudentRequest(UUID studentId) {}
 
@@ -72,7 +78,9 @@ public class AdminController {
         EnrollmentRepository enrollmentRepository,
         ScheduleBookingHistoryRepository bookingHistoryRepository,
         ClassSessionRepository classSessionRepository,
-        ScheduleService scheduleService
+        ScheduleService scheduleService,
+        CourseOrderRepository courseOrderRepository,
+        EmailService emailService
     ) {
         this.userRepository = userRepository;
         this.courseRepository = courseRepository;
@@ -85,6 +93,8 @@ public class AdminController {
         this.bookingHistoryRepository = bookingHistoryRepository;
         this.classSessionRepository = classSessionRepository;
         this.scheduleService = scheduleService;
+        this.courseOrderRepository = courseOrderRepository;
+        this.emailService = emailService;
     }
 
     @PostMapping("/courses/{courseId}/enrollments")
@@ -745,6 +755,89 @@ public class AdminController {
             slot.getPaymentRef(),
             slot.getPaymentAmount()
         );
+    }
+
+    @GetMapping("/orders")
+    public List<CourseOrder> listCourseOrders() {
+        return courseOrderRepository.findAllByOrderByCreatedAtDesc();
+    }
+
+    @PostMapping("/orders/{orderId}/approve")
+    @Transactional
+    public ResponseEntity<CourseOrder> approveCourseOrder(@PathVariable UUID orderId) {
+        CourseOrder order = courseOrderRepository.findById(orderId).orElse(null);
+        if (order == null) {
+            return ResponseEntity.notFound().build();
+        }
+        if ("APPROVED".equals(order.getStatus())) {
+            return ResponseEntity.ok(order);
+        }
+
+        String email = order.getEmail().trim().toLowerCase();
+        User student = userRepository.findByEmail(email).orElse(null);
+        String displayPassword;
+        if (student == null) {
+            String tempPassword = "Edu@" + (100000 + new SecureRandom().nextInt(900000));
+            student = new User();
+            student.setFullName(order.getFullName());
+            student.setEmail(email);
+            student.setPhone(order.getPhone());
+            student.setRole(UserRole.STUDENT);
+            student.setActive(true);
+            student.setPasswordHash(passwordEncoder.encode(tempPassword));
+            student = userRepository.save(student);
+            displayPassword = tempPassword;
+        } else {
+            student.setActive(true);
+            student = userRepository.save(student);
+            displayPassword = "(Đã có tài khoản - dùng mật khẩu cũ)";
+        }
+
+        if (order.getCourseId() != null) {
+            Course course = courseRepository.findById(order.getCourseId()).orElse(null);
+            if (course != null) {
+                User finalStudent = student;
+                enrollmentRepository.findByStudentIdAndCourseId(finalStudent.getId(), course.getId())
+                    .ifPresentOrElse(
+                        existing -> {
+                            existing.reactivate();
+                            enrollmentRepository.save(existing);
+                        },
+                        () -> enrollmentRepository.save(new Enrollment(finalStudent, course))
+                    );
+            }
+        }
+
+        order.setStatus("APPROVED");
+        order.setApprovedAt(OffsetDateTime.now());
+        order.setProvisionedEmail(student.getEmail());
+        order.setProvisionedPassword(displayPassword);
+        CourseOrder savedOrder = courseOrderRepository.save(order);
+
+        emailService.sendEmail(
+            student.getEmail(),
+            "[EduConnect] Tài khoản học viên của bạn đã được cấp!",
+            "Chào " + student.getFullName() + ",\n\n"
+                + "Quản trị viên EduConnect đã duyệt đơn mua khóa học \"" + order.getCourseTitle() + "\" và kích hoạt tài khoản học viên cho bạn.\n\n"
+                + "Thông tin đăng nhập:\n"
+                + "- Link đăng nhập: http://localhost:5173/login\n"
+                + "- Email: " + student.getEmail() + "\n"
+                + "- Mật khẩu: " + displayPassword + "\n\n"
+                + "Chúc bạn có những giờ học hiệu quả cùng EduConnect!"
+        );
+
+        return ResponseEntity.ok(savedOrder);
+    }
+
+    @PostMapping("/orders/{orderId}/reject")
+    @Transactional
+    public ResponseEntity<CourseOrder> rejectCourseOrder(@PathVariable UUID orderId) {
+        CourseOrder order = courseOrderRepository.findById(orderId).orElse(null);
+        if (order == null) {
+            return ResponseEntity.notFound().build();
+        }
+        order.setStatus("REJECTED");
+        return ResponseEntity.ok(courseOrderRepository.save(order));
     }
 
     private String blankToNull(String value) {

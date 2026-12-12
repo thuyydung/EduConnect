@@ -127,7 +127,7 @@ export function EduConnectExerciseViewer({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-lg bg-[#0B58A6] px-4 py-2 text-xs font-semibold text-white hover:bg-[#084681]"
+                  className="rounded-lg bg-[#267B75] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D625D]"
                 >
                   Quay lại danh sách
                 </button>
@@ -151,7 +151,7 @@ export function EduConnectExerciseViewer({
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                       ex.phase === 'PRE_CLASS'
-                        ? 'bg-[#EBF4FF] text-[#0B58A6]'
+                        ? 'bg-[#E7F2F0] text-[#267B75]'
                         : 'bg-emerald-50 text-emerald-700'
                     }`}
                   >
@@ -181,7 +181,7 @@ export function EduConnectExerciseViewer({
                           const isCorrect = optIdx === q.correctIndex;
 
                           let boxClass =
-                            'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#0B58A6]/50 hover:bg-[#EBF4FF]/40';
+                            'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#267B75]/50 hover:bg-[#E7F2F0]/40';
                           let badgeClass = 'bg-slate-200 text-slate-700';
 
                           if (showAnswers) {
@@ -198,8 +198,8 @@ export function EduConnectExerciseViewer({
                             }
                           } else if (isSelected) {
                             boxClass =
-                              'border-[#0B58A6] bg-[#EBF4FF] font-semibold text-[#0B58A6]';
-                            badgeClass = 'bg-[#0B58A6] text-white';
+                              'border-[#267B75] bg-[#E7F2F0] font-semibold text-[#267B75]';
+                            badgeClass = 'bg-[#267B75] text-white';
                           }
 
                           return (
@@ -244,7 +244,7 @@ export function EduConnectExerciseViewer({
               type="button"
               disabled={submitting || answeredCount < totalCount}
               onClick={handleSubmit}
-              className="rounded-lg bg-[#0B58A6] px-6 py-2.5 text-xs font-bold text-white transition hover:bg-[#084681] disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-lg bg-[#267B75] px-6 py-2.5 text-xs font-bold text-white transition hover:bg-[#1D625D] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {submitting ? 'Đang nộp...' : 'Nộp bài'}
             </button>

@@ -68,6 +68,25 @@ public class StudentController {
     public record StudentSubmissionItem(UUID id, UUID lessonId, int attemptNo, String answersJson, String fileUrl, java.math.BigDecimal score, String feedback, OffsetDateTime submittedAt) {}
     public record SupportMessageRequest(@NotBlank String content, String attachmentUrl) {}
     public record SupportMessageItem(UUID id, UUID senderId, String content, String attachmentUrl, OffsetDateTime createdAt) {}
+    public record CatalogLessonOutline(UUID id, String unitTitle, String title, int orderIndex) {}
+    public record CatalogCourseItem(
+        UUID id,
+        String title,
+        String description,
+        String thumbnailUrl,
+        String levelName,
+        LocalDate startDate,
+        LocalDate endDate,
+        UUID teacherId,
+        String teacherName,
+        int totalSessions,
+        int lessonCount,
+        int totalSlotCount,
+        int availableSlotCount,
+        int enrolledCount,
+        boolean enrolled,
+        List<CatalogLessonOutline> lessonOutline
+    ) {}
 
     public StudentController(
         ScheduleSlotRepository scheduleSlotRepository,
@@ -144,6 +163,55 @@ public class StudentController {
                 );
             })
             .toList();
+    }
+
+    @GetMapping("/courses/catalog")
+    @Transactional(readOnly = true)
+    public List<CatalogCourseItem> listCourseCatalog(@AuthenticationPrincipal JwtClaims claims) {
+        List<Course> allCourses = courseRepository.findAll();
+        List<UUID> courseIds = allCourses.stream().map(Course::getId).toList();
+        if (courseIds.isEmpty()) return List.of();
+        Map<UUID, List<Lesson>> lessonsByCourse = lessonRepository.findByCourseIdInOrderByCourseIdAscOrderIndexAsc(courseIds)
+            .stream().collect(java.util.stream.Collectors.groupingBy(l -> l.getCourse().getId()));
+        List<ScheduleSlot> allSlots = scheduleSlotRepository.findAll();
+        Map<UUID, Long> totalSlotCounts = allSlots.stream()
+            .collect(java.util.stream.Collectors.groupingBy(s -> s.getCourse().getId(), java.util.stream.Collectors.counting()));
+        Map<UUID, Long> availableSlotCounts = allSlots.stream()
+            .filter(s -> s.getStatus() == ScheduleStatus.AVAILABLE)
+            .collect(java.util.stream.Collectors.groupingBy(s -> s.getCourse().getId(), java.util.stream.Collectors.counting()));
+        Map<UUID, Long> enrolledCounts = allSlots.stream()
+            .filter(s -> s.getStudent() != null && (s.getStatus() == ScheduleStatus.BOOKED || s.getStatus() == ScheduleStatus.COMPLETED))
+            .collect(java.util.stream.Collectors.groupingBy(
+                s -> s.getCourse().getId(),
+                java.util.stream.Collectors.mapping(s -> s.getStudent().getId(), java.util.stream.Collectors.collectingAndThen(java.util.stream.Collectors.toSet(), set -> (long) set.size()))
+            ));
+        java.util.Set<UUID> enrolledIds = enrollmentRepository.findActiveCoursesByStudentId(claims.userId())
+            .stream().map(Course::getId).collect(java.util.stream.Collectors.toSet());
+        scheduleSlotRepository.findByStudentId(claims.userId()).stream()
+            .filter(s -> s.getStatus() == ScheduleStatus.BOOKED || s.getStatus() == ScheduleStatus.COMPLETED)
+            .forEach(s -> enrolledIds.add(s.getCourse().getId()));
+
+        return allCourses.stream().map(c -> {
+            List<Lesson> lessons = lessonsByCourse.getOrDefault(c.getId(), List.of());
+            return new CatalogCourseItem(
+                c.getId(),
+                c.getTitle(),
+                c.getDescription(),
+                c.getThumbnailUrl(),
+                c.getLevelName(),
+                c.getStartDate(),
+                c.getEndDate(),
+                c.getTeacher() != null ? c.getTeacher().getId() : null,
+                c.getTeacher() != null ? c.getTeacher().getFullName() : "Chưa phân công",
+                c.getTotalSessions(),
+                lessons.size(),
+                totalSlotCounts.getOrDefault(c.getId(), 0L).intValue(),
+                availableSlotCounts.getOrDefault(c.getId(), 0L).intValue(),
+                enrolledCounts.getOrDefault(c.getId(), 0L).intValue(),
+                enrolledIds.contains(c.getId()),
+                lessons.stream().map(l -> new CatalogLessonOutline(l.getId(), l.getUnitTitle(), l.getTitle(), l.getOrderIndex())).toList()
+            );
+        }).toList();
     }
 
     @GetMapping("/schedules/available")

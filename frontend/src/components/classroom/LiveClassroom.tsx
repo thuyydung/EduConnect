@@ -68,7 +68,7 @@ const SAMPLE_QUIZZES: QuizQuestionPayload[] = [
   },
 ];
 
-const PEN_COLORS = ['#0B58A6', '#EF4444', '#10B981', '#F59E0B'];
+const PEN_COLORS = ['#267B75', '#EF4444', '#10B981', '#F59E0B'];
 
 export function LiveClassroom({
   roomId,
@@ -806,7 +806,7 @@ export function LiveClassroom({
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5">
         <div>
           <div className="flex items-center gap-2.5">
-            <span className="rounded-full bg-[#EBF4FF] px-2.5 py-0.5 text-xs font-semibold text-[#0B58A6]">
+            <span className="rounded-full bg-[#E7F2F0] px-2.5 py-0.5 text-xs font-semibold text-[#267B75]">
               Phòng học 1:1
             </span>
             <h2 className="text-base font-bold text-[#1E293B]">{courseTitle}</h2>
@@ -945,7 +945,7 @@ export function LiveClassroom({
                 <button
                   type="button"
                   onClick={() => setDrawMode(false)}
-                  className="rounded-lg bg-[#0B58A6] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#084681]"
+                  className="rounded-lg bg-[#267B75] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#1D625D]"
                 >
                   Xong
                 </button>
@@ -967,7 +967,7 @@ export function LiveClassroom({
                 {activeQuiz ? (
                   <div className="mx-auto w-full max-w-2xl rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-xs">
                     <div className="flex items-center justify-between">
-                      <span className="rounded-full bg-[#EBF4FF] px-3 py-1 text-xs font-semibold text-[#0B58A6]">
+                      <span className="rounded-full bg-[#E7F2F0] px-3 py-1 text-xs font-semibold text-[#267B75]">
                         Câu hỏi tương tác trực tiếp
                       </span>
                       {studentAnswer && role === 'TEACHER' && activeQuiz.correctIndex != null && (
@@ -978,7 +978,7 @@ export function LiveClassroom({
                           {studentAnswer.studentName}: {studentAnswer.selectedIndex === activeQuiz.correctIndex ? 'Chính xác!' : 'Chưa đúng'}
                         </span>
                       )}
-                      {studentAnswer && role === 'STUDENT' && <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">Đã gửi câu trả lời</span>}
+                      {studentAnswer && role === 'STUDENT' && <span className="rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-700">Đã gửi câu trả lời</span>}
                     </div>
                     <h3 className="mt-4 text-lg font-bold text-[#1E293B]">{activeQuiz.question}</h3>
                     <div className="mt-5 grid grid-cols-1 gap-3">
@@ -998,10 +998,10 @@ export function LiveClassroom({
                                   ? 'border-red-400 bg-red-50 font-semibold text-red-800'
                                   : showResult && isCorrect && role === 'TEACHER'
                                     ? 'border-emerald-400 bg-emerald-50/50'
-                                    : 'border-[#E2E8F0] bg-white hover:border-[#0B58A6] hover:bg-[#EBF4FF]/40'
+                                    : 'border-[#E2E8F0] bg-white hover:border-[#267B75] hover:bg-[#E7F2F0]/40'
                               }`}
                           >
-                            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#F1F5F9] text-xs font-bold text-[#0B58A6]">
+                            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#F1F5F9] text-xs font-bold text-[#267B75]">
                               {String.fromCharCode(65 + idx)}
                             </span>
                             <span className="flex-1">{opt}</span>
@@ -1028,7 +1028,7 @@ export function LiveClassroom({
                           key={q.id}
                           type="button"
                           onClick={() => handlePushQuiz(q)}
-                          className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#0B58A6] hover:bg-[#EBF4FF]"
+                          className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#267B75] hover:bg-[#E7F2F0]"
                         >
                           Câu mẫu #{idx + 1}
                         </button>
@@ -1039,7 +1039,7 @@ export function LiveClassroom({
                         value={customQuestion}
                         onChange={(e) => setCustomQuestion(e.target.value)}
                         placeholder="Hoặc nhập câu hỏi mới..."
-                        className="col-span-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-xs outline-none focus:border-[#0B58A6]"
+                        className="col-span-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-xs outline-none focus:border-[#267B75]"
                       />
                       {customOptions.map((opt, idx) => (
                         <div key={idx} className="flex items-center gap-1.5">
@@ -1054,12 +1054,12 @@ export function LiveClassroom({
                             value={opt}
                             onChange={(e) => setCustomOptions((prev) => prev.map((v, i) => (i === idx ? e.target.value : v)))}
                             placeholder={`Đáp án ${String.fromCharCode(65 + idx)}`}
-                            className="w-full rounded-lg border border-[#E2E8F0] px-2.5 py-1.5 text-xs outline-none focus:border-[#0B58A6]"
+                            className="w-full rounded-lg border border-[#E2E8F0] px-2.5 py-1.5 text-xs outline-none focus:border-[#267B75]"
                           />
                         </div>
                       ))}
                       <div className="col-span-full flex justify-end">
-                        <button type="submit" className="rounded-lg bg-[#0B58A6] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#084681]">
+                        <button type="submit" className="rounded-lg bg-[#267B75] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#1D625D]">
                           Đẩy câu hỏi lên màn hình
                         </button>
                       </div>
@@ -1092,7 +1092,7 @@ export function LiveClassroom({
               <button
                 type="button"
                 onClick={toggleScreenShare}
-                className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${screenSharing ? 'bg-[#EBF4FF] text-[#0B58A6]' : 'bg-[#F1F5F9] text-[#1E293B] hover:bg-slate-200'
+                className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${screenSharing ? 'bg-[#E7F2F0] text-[#267B75]' : 'bg-[#F1F5F9] text-[#1E293B] hover:bg-slate-200'
                   }`}
               >
                 {screenSharing ? '🖥️ Dừng' : '🖥️ Chia sẻ'}
@@ -1101,7 +1101,7 @@ export function LiveClassroom({
                 type="button"
                 title="Bật/tắt bảng chọn đáp án tương tác"
                 onClick={() => { setShowQuizPanel((v) => !v); setDrawMode(false); }}
-                className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${showQuizPanel ? 'bg-[#0B58A6] text-white' : 'bg-[#F1F5F9] text-[#1E293B] hover:bg-slate-200'
+                className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${showQuizPanel ? 'bg-[#267B75] text-white' : 'bg-[#F1F5F9] text-[#1E293B] hover:bg-slate-200'
                   }`}
               >
                 📝 Đáp án {activeQuiz && !showQuizPanel ? '•' : ''}
@@ -1110,7 +1110,7 @@ export function LiveClassroom({
                 type="button"
                 title="Bật/tắt bút vẽ trực tiếp lên màn hình"
                 onClick={() => { setDrawMode((v) => !v); setShowQuizPanel(false); }}
-                className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${drawMode ? 'bg-[#0B58A6] text-white' : 'bg-[#F1F5F9] text-[#1E293B] hover:bg-slate-200'
+                className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${drawMode ? 'bg-[#267B75] text-white' : 'bg-[#F1F5F9] text-[#1E293B] hover:bg-slate-200'
                   }`}
               >
                 ✏️ Vẽ
@@ -1119,7 +1119,7 @@ export function LiveClassroom({
                 type="button"
                 title="Mở/đóng khung trò chuyện"
                 onClick={() => setShowChat((v) => !v)}
-                className={`relative rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${showChat ? 'bg-[#0B58A6] text-white' : 'bg-[#F1F5F9] text-[#1E293B] hover:bg-slate-200'
+                className={`relative rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${showChat ? 'bg-[#267B75] text-white' : 'bg-[#F1F5F9] text-[#1E293B] hover:bg-slate-200'
                   }`}
               >
                 💬 Chat
@@ -1147,7 +1147,7 @@ export function LiveClassroom({
                   type="button"
                   title={item.label}
                   onClick={() => handleReaction(item.emoji, item.label)}
-                  className="flex h-7 items-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 text-xs transition hover:scale-105 hover:border-[#0B58A6] hover:bg-[#EBF4FF]"
+                  className="flex h-7 items-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 text-xs transition hover:scale-105 hover:border-[#267B75] hover:bg-[#E7F2F0]"
                 >
                   <span>{item.emoji}</span>
                 </button>
@@ -1170,7 +1170,7 @@ export function LiveClassroom({
           <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-3.5">
             <div>
               <h3 className="text-sm font-bold text-[#1E293B]">Trò chuyện trong lớp</h3>
-              <p className="text-[11px] text-[#64748B]">Đồng bộ thời gian thực qua WebSocket</p>
+              <p className="text-[11px] text-[#64748B]">Lớp học trực tuyến thời gian thực</p>
             </div>
             <button
               type="button"
@@ -1196,7 +1196,7 @@ export function LiveClassroom({
                     </span>
                     <div
                       className={`max-w-[85%] break-words rounded-2xl px-3.5 py-2 text-xs leading-5 ${isSelf
-                          ? 'rounded-br-xs bg-[#0B58A6] text-white'
+                          ? 'rounded-br-xs bg-[#267B75] text-white'
                           : 'rounded-bl-xs bg-[#F1F5F9] text-[#1E293B]'
                         }`}
                     >
@@ -1212,11 +1212,11 @@ export function LiveClassroom({
               value={chatDraft}
               onChange={(e) => setChatDraft(e.target.value)}
               placeholder="Nhập tin nhắn..."
-              className="min-w-0 flex-1 rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs outline-none focus:border-[#0B58A6]"
+              className="min-w-0 flex-1 rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs outline-none focus:border-[#267B75]"
             />
             <button
               type="submit"
-              className="rounded-xl bg-[#0B58A6] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#084681]"
+              className="rounded-xl bg-[#267B75] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1D625D]"
             >
               Gửi
             </button>

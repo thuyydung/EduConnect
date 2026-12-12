@@ -71,7 +71,7 @@ export default function LoginPage() {
       <div className="mb-4 w-full max-w-[460px]">
         <Link
           to="/"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B58A6] hover:underline"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#267B75] hover:underline"
         >
           ← Quay lại Trang chủ &amp; Khóa học Demo
         </Link>
@@ -79,7 +79,7 @@ export default function LoginPage() {
       <div className="w-full max-w-[460px] rounded-2xl border border-[#E2E8F0] bg-white p-8 shadow-sm">
         <div className="mb-6 flex items-center justify-between border-b border-[#E2E8F0] pb-5">
           <EduConnectLogo subtitle="Nền tảng học trực tuyến 1:1" />
-          <span className="rounded-full bg-[#EBF4FF] px-3 py-1 text-xs font-semibold text-[#0B58A6]">
+          <span className="rounded-full bg-[#E7F2F0] px-3 py-1 text-xs font-semibold text-[#267B75]">
             {mode === 'login' ? 'Đăng nhập' : 'Đăng ký'}
           </span>
         </div>
@@ -89,7 +89,7 @@ export default function LoginPage() {
             type="button"
             onClick={() => switchMode('login')}
             className={`rounded-md py-2 transition ${
-              mode === 'login' ? 'bg-white text-[#0B58A6] shadow-xs' : 'text-[#64748B] hover:text-[#1E293B]'
+              mode === 'login' ? 'bg-white text-[#267B75] shadow-xs' : 'text-[#64748B] hover:text-[#1E293B]'
             }`}
           >
             Đăng nhập
@@ -98,7 +98,7 @@ export default function LoginPage() {
             type="button"
             onClick={() => switchMode('register')}
             className={`rounded-md py-2 transition ${
-              mode === 'register' ? 'bg-white text-[#0B58A6] shadow-xs' : 'text-[#64748B] hover:text-[#1E293B]'
+              mode === 'register' ? 'bg-white text-[#267B75] shadow-xs' : 'text-[#64748B] hover:text-[#1E293B]'
             }`}
           >
             Đăng ký tài khoản
@@ -111,7 +111,7 @@ export default function LoginPage() {
             <select
               value={role}
               onChange={(e) => setRole(e.target.value as UserRole)}
-              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-[#1E293B] outline-none focus:border-[#0B58A6]"
+              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-[#1E293B] outline-none focus:border-[#267B75]"
             >
               {activeRoleOptions.map((item) => (
                 <option key={item.value} value={item.value}>
@@ -136,7 +136,7 @@ export default function LoginPage() {
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Nhập họ và tên"
-                  className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm outline-none placeholder:text-[#94A3B8] focus:border-[#0B58A6]"
+                  className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm outline-none placeholder:text-[#94A3B8] focus:border-[#267B75]"
                 />
               </label>
 
@@ -147,7 +147,7 @@ export default function LoginPage() {
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="Nhập số điện thoại"
-                  className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm outline-none placeholder:text-[#94A3B8] focus:border-[#0B58A6]"
+                  className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm outline-none placeholder:text-[#94A3B8] focus:border-[#267B75]"
                 />
               </label>
             </>
@@ -161,7 +161,7 @@ export default function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="Nhập địa chỉ email"
-              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm outline-none placeholder:text-[#94A3B8] focus:border-[#0B58A6]"
+              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm outline-none placeholder:text-[#94A3B8] focus:border-[#267B75]"
             />
           </label>
 
@@ -174,7 +174,7 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder={mode === 'register' ? 'Tối thiểu 6 ký tự' : 'Nhập mật khẩu'}
-              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm outline-none placeholder:text-[#94A3B8] focus:border-[#0B58A6]"
+              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm outline-none placeholder:text-[#94A3B8] focus:border-[#267B75]"
             />
           </label>
 
@@ -187,7 +187,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="mt-2 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-[#0B58A6] px-4 text-sm font-semibold text-white transition hover:bg-[#084681] disabled:cursor-not-allowed disabled:opacity-60"
+            className="mt-2 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-[#267B75] px-4 text-sm font-semibold text-white transition hover:bg-[#1D625D] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSubmitting
               ? 'Đang xử lý...'
@@ -198,7 +198,7 @@ export default function LoginPage() {
         </form>
 
         <p className="mt-6 border-t border-[#E2E8F0] pt-4 text-center text-xs text-[#64748B]">
-          EduConnect · Kết nối trực tiếp với Backend Java Spring Boot &amp; WebSocket
+          EduConnect · Nền tảng học trực tuyến 1:1
         </p>
       </div>
     </div>

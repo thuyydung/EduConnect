@@ -312,13 +312,30 @@ public class DataSeeder {
                 ensureThreeStandardSlots(scheduleSlotRepository, standardCourses.get(i), teacher, days.get(i));
             }
 
-            // Ensure every course has a thumbnail_url image
+            // Use the shared IELTS artwork for every course thumbnail.
             for (Course c : courseRepository.findAll()) {
-                if (c.getThumbnailUrl() == null || c.getThumbnailUrl().isBlank()) {
-                    c.setThumbnailUrl(resolveCourseThumbnail(c));
-                    courseRepository.save(c);
-                }
+                c.setThumbnailUrl(sharedCourseThumbnail());
+                courseRepository.save(c);
             }
+
+            // Seed 5 additional courses inspired by "Khóa học tiếng anh Introduction" (36 sessions, 12 lessons, 3 slots/week 09:00-10:30)
+            User teacherDung = userRepository.findByEmail("dung@gmail.com").orElse(teacher);
+            User teacherMinhAnh = seedUser(userRepository, passwordEncoder, "Cô Minh Anh", "minhanh.teacher@educonnect.vn", "0902000011", UserRole.TEACHER);
+            User teacherHoangNam = seedUser(userRepository, passwordEncoder, "Thầy Hoàng Nam", "hoangnam.teacher@educonnect.vn", "0902000012", UserRole.TEACHER);
+            User teacherThaoNguyen = seedUser(userRepository, passwordEncoder, "Cô Thảo Nguyên", "thaonguyen.teacher@educonnect.vn", "0902000013", UserRole.TEACHER);
+
+            seedFiveMorningCourses(
+                courseRepository,
+                lessonRepository,
+                scheduleSlotRepository,
+                List.of(
+                    new MorningCourseSpec("Khóa học tiếng Anh Foundation (3.5 - 4.5)", "Xây dựng nền tảng ngữ pháp, phát âm và phản xạ giao tiếp 1:1 theo lộ trình 36 buổi.", teacherDung, foundation, sharedCourseThumbnail(), List.of("MONDAY", "WEDNESDAY", "FRIDAY")),
+                    new MorningCourseSpec("Khóa học tiếng Anh Preparation (4.5 - 5.5)", "Luyện chiến lược 4 kỹ năng Reading, Listening, Speaking, Writing chuẩn band 5.5.", teacherDung, preparation, sharedCourseThumbnail(), List.of("TUESDAY", "THURSDAY", "SATURDAY")),
+                    new MorningCourseSpec("Khóa học tiếng Anh Intensive (5.5 - 6.5)", "Tăng tốc giải đề thực chiến và chấm chữa chi tiết 1:1 hướng tới band 6.5.", teacherMinhAnh, intensive, sharedCourseThumbnail(), List.of("MONDAY", "WEDNESDAY", "FRIDAY")),
+                    new MorningCourseSpec("Khóa học tiếng Anh Master (7.0+)", "Hoàn thiện tư duy học thuật, collocation nâng cao và phản biện Speaking Part 3.", teacherHoangNam, master, sharedCourseThumbnail(), List.of("MONDAY", "WEDNESDAY", "FRIDAY")),
+                    new MorningCourseSpec("Khóa học Giao tiếp & Phát âm Thực chiến", "Chuẩn hóa bảng âm IPA, nối âm, ngữ điệu và phản xạ hội thoại công việc hàng ngày.", teacherThaoNguyen, intro, sharedCourseThumbnail(), List.of("TUESDAY", "THURSDAY", "SATURDAY"))
+                )
+            );
 
             // Submissions
             if (submissionRepository.count() == 0) {
@@ -364,16 +381,95 @@ public class DataSeeder {
         });
     }
 
-    private String resolveCourseThumbnail(Course c) {
-        String title = c.getTitle() == null ? "" : c.getTitle().toLowerCase();
-        String level = c.getLevelName() == null ? "" : c.getLevelName().toLowerCase();
-        if (title.contains("business")) return "/images/courses/business.svg";
-        if (title.contains("pronunciation") || title.contains("speaking")) return "/images/courses/pronunciation.svg";
-        if (level.contains("intro") || title.contains("intro")) return "/images/courses/introduction.svg";
-        if (level.contains("master") || title.contains("master")) return "/images/courses/master.svg";
-        if (level.contains("intensive") || title.contains("intensive")) return "/images/courses/intensive.svg";
-        if (level.contains("prep") || title.contains("prep")) return "/images/courses/preparation.svg";
-        return "/images/courses/foundation.svg";
+    private record MorningCourseSpec(
+        String title,
+        String description,
+        User teacher,
+        CourseLevel level,
+        String thumbnailUrl,
+        List<String> days
+    ) {}
+
+    private void seedFiveMorningCourses(
+        CourseRepository courseRepo,
+        LessonRepository lessonRepo,
+        ScheduleSlotRepository slotRepo,
+        List<MorningCourseSpec> specs
+    ) {
+        List<String> unitTopics = List.of(
+            "Unit 1: Greetings & Daily Routines",
+            "Unit 2: Family, Work & Study",
+            "Unit 3: Food, Travel & Culture",
+            "Unit 4: Technology & Media",
+            "Unit 5: Environment & Society",
+            "Unit 6: Review & Speaking Mock Test"
+        );
+        for (MorningCourseSpec spec : specs) {
+            Course course = courseRepo.findByTeacherId(spec.teacher().getId()).stream()
+                .filter(c -> spec.title().equalsIgnoreCase(c.getTitle()))
+                .findFirst()
+                .orElseGet(() -> {
+                    Course c = new Course();
+                    c.setTitle(spec.title());
+                    c.setDescription(spec.description());
+                    c.setTeacher(spec.teacher());
+                    c.setLevelId(spec.level().getId());
+                    c.setLevelName(spec.level().getName());
+                    c.setTotalSessions(36);
+                    c.setStartDate(LocalDate.now());
+                    c.setEndDate(LocalDate.now().plusMonths(3));
+                    c.setThumbnailUrl(spec.thumbnailUrl());
+                    return courseRepo.save(c);
+                });
+
+            if (lessonRepo.countByCourseId(course.getId()) == 0) {
+                for (int idx = 0; idx < unitTopics.size(); idx++) {
+                    String unit = unitTopics.get(idx);
+                    String lessonTitle = "Buổi " + (idx * 2 + 1) + ": Lý thuyết & Thực hành 1:1";
+                    String practiceTitle = "Buổi " + (idx * 2 + 2) + ": Luyện tập & Chữa bài";
+                    ensureLesson(
+                        lessonRepo, course, unit, lessonTitle, idx * 2 + 1,
+                        buildSlides(lessonTitle, spec.title(),
+                            List.of("Mục tiêu trọng tâm: " + unit, "Từ vựng & cấu trúc câu cốt lõi", "Thực hành hội thoại 1:1 với " + spec.teacher().getFullName()),
+                            List.of("Ôn tập ghi chú sau buổi học", "Hoàn thành bài tập trắc nghiệm đính kèm")),
+                        buildExercises("ex-" + idx + "-a", "PRE_CLASS", "Bài tập chuẩn bị " + unit,
+                            q("q1", "Choose the best response for " + unit + ":", List.of("Option A", "Option B (Correct)", "Option C", "Option D"), 1),
+                            q("q2", "Which structure is grammatically accurate?", List.of("He go daily", "He goes daily", "He going daily", "He gone daily"), 1))
+                    );
+                    ensureLesson(
+                        lessonRepo, course, unit, practiceTitle, idx * 2 + 2,
+                        buildSlides(practiceTitle, spec.title(),
+                            List.of("Chữa lỗi phát âm & ngữ pháp từ buổi trước", "Mở rộng ý trả lời tự nhiên", "Kiểm tra nhanh tiến độ"),
+                            List.of("Luyện nói lại các câu đã sửa", "Chuẩn bị cho Unit tiếp theo")),
+                        buildExercises("ex-" + idx + "-b", "POST_CLASS", "Bài tập củng cố " + unit,
+                            q("q3", "Select the correct collocation:", List.of("make a mistake", "do a mistake", "have a mistake", "take a mistake"), 0),
+                            q("q4", "They ____ practiced speaking for 30 minutes.", List.of("has", "have", "is", "was"), 1))
+                    );
+                }
+            }
+
+            List<ScheduleSlot> teacherSlots = slotRepo.findByTeacherId(spec.teacher().getId());
+            for (String day : spec.days()) {
+                boolean conflict = teacherSlots.stream().anyMatch(s ->
+                    (s.getStatus() == ScheduleStatus.AVAILABLE || s.getStatus() == ScheduleStatus.BOOKED)
+                        && day.equalsIgnoreCase(s.getDayOfWeek())
+                        && LocalTime.of(9, 0).equals(s.getStartTime())
+                );
+                if (!conflict) {
+                    ScheduleSlot slot = saveSlot(
+                        slotRepo, course, spec.teacher(), null, null,
+                        day, LocalTime.of(9, 0), LocalTime.of(10, 30),
+                        "Lịch cố định 3 buổi/tuần (09:00 - 10:30)",
+                        ScheduleStatus.AVAILABLE
+                    );
+                    teacherSlots.add(slot);
+                }
+            }
+        }
+    }
+
+    private String sharedCourseThumbnail() {
+        return "/images/courses/ielts-course.png";
     }
 
     private Course findOrCreateCourse(CourseRepository repo, String title, String desc, User teacher, CourseLevel level, int totalSessions) {

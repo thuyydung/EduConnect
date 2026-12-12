@@ -29,8 +29,8 @@ const JS_TODAY_VN = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Th�
 const STATUS_BADGE: Record<CalendarSlotStatus, { label: string; badge: string; card: string }> = {
   AVAILABLE: {
     label: 'Còn trống',
-    badge: 'bg-sky-100 text-sky-800',
-    card: 'border-sky-200 bg-[#F4F9FF]',
+    badge: 'bg-teal-100 text-teal-800',
+    card: 'border-teal-200 bg-[#F2F8F7]',
   },
   BOOKED: {
     label: 'Đã đặt',
@@ -89,7 +89,7 @@ export function WeeklyCalendarGrid<T extends CalendarSlotItem>({
 }) {
   return (
     <div className="overflow-x-auto">
-      <div className="grid min-w-[980px] grid-cols-7 divide-x divide-[#E2E8F0] border-t border-[#E2E8F0]">
+      <div className="grid min-w-[780px] grid-cols-7 divide-x divide-[#E2E8F0] border-t border-[#E2E8F0] xl:min-w-0">
         {WEEK_DAYS.map((day) => {
           const daySlots = slots
             .filter((s) => normalizeDay(s.dayOfWeek) === day)
@@ -100,15 +100,15 @@ export function WeeklyCalendarGrid<T extends CalendarSlotItem>({
             <div key={day} className="flex min-h-[260px] flex-col bg-white">
               <div
                 className={`flex items-center justify-between border-b border-[#E2E8F0] px-3 py-3 ${
-                  isToday ? 'bg-[#EBF4FF]' : 'bg-[#F8FAFC]'
+                  isToday ? 'bg-[#E7F2F0]' : 'bg-[#F8FAFC]'
                 }`}
               >
-                <span className={`text-xs font-bold ${isToday ? 'text-[#0B58A6]' : 'text-[#334155]'}`}>
+                <span className={`text-xs font-bold ${isToday ? 'text-[#267B75]' : 'text-[#334155]'}`}>
                   {SHORT_DAY_LABEL[day]}
                 </span>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                    daySlots.length > 0 ? 'bg-white text-[#0B58A6] shadow-2xs' : 'text-[#94A3B8]'
+                    daySlots.length > 0 ? 'bg-white text-[#267B75] shadow-2xs' : 'text-[#94A3B8]'
                   }`}
                 >
                   {daySlots.length}
@@ -129,7 +129,7 @@ export function WeeklyCalendarGrid<T extends CalendarSlotItem>({
                         className={`rounded-xl border p-2.5 shadow-2xs transition hover:shadow-sm ${style.card}`}
                       >
                         <div className="flex items-center justify-between gap-1">
-                          <span className="font-mono text-[11px] font-bold text-[#0B58A6]">
+                          <span className="font-mono text-[11px] font-bold text-[#267B75]">
                             {slot.startTime} - {slot.endTime}
                           </span>
                           <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${style.badge}`}>
