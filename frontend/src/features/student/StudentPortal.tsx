@@ -8,7 +8,7 @@ import { CallHistoryPanel, loadCallHistory, saveCallHistory, type CallHistoryEnt
 import { WeeklyCalendarGrid } from '../../components/schedule/WeeklyCalendarGrid';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiRequest } from '../../services/apiClient';
-import { expandCourseLessons, formatVnd, getCourseFee, safeParseJson, type EduSlide, type EduExercise } from '../../types/curriculum';
+import { expandCourseLessons, formatClassCode, formatVnd, getCourseFee, safeParseJson, type EduSlide, type EduExercise } from '../../types/curriculum';
 
 interface StudentLessonItem {
   id: string;
@@ -53,6 +53,19 @@ interface StudentScheduleSlot {
   note?: string;
   status: ScheduleStatus;
   approvalStatus?: string | null;
+  classCode?: string | null;
+  leaveRequested?: boolean;
+  leaveReason?: string | null;
+  reminded15m?: boolean;
+}
+
+interface StudentNotificationItem {
+  id: string;
+  type: string;
+  title: string;
+  message: string;
+  read: boolean;
+  createdAt: string;
 }
 
 const JS_DAY_TO_VN = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
@@ -164,8 +177,21 @@ function Sidebar({ page, setPage, onLogout }: { page: Page; setPage: (page: Page
   </aside>;
 }
 
-function Header({ title, onBack }: { title: string; onBack?: () => void }) {
+function Header({
+  title,
+  onBack,
+  notifications,
+  onMarkAllRead,
+}: {
+  title: string;
+  onBack?: () => void;
+  notifications: StudentNotificationItem[];
+  onMarkAllRead: () => void;
+}) {
   const { user } = useAuth();
+  const [notifOpen, setNotifOpen] = useState(false);
+  const unreadCount = notifications.filter(n => !n.read).length;
+
   return <header className="fixed left-[244px] right-0 top-0 z-10 flex h-[72px] items-center justify-between border-b border-[#E2E8F0] bg-white px-7">
     <div className="flex items-center gap-3">
       <button
@@ -179,8 +205,53 @@ function Header({ title, onBack }: { title: string; onBack?: () => void }) {
       </button>
       <h1 className="text-[20px] font-bold tracking-tight text-[#1E293B]">{title}</h1>
     </div>
-    <div className="flex items-center gap-5">
-      <button className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-[#E2E8F0] text-[#64748B] hover:bg-slate-50" aria-label="Thông báo"><Icon name="bell" size={20} /><span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-[#0B58A6] px-1 text-[10px] font-bold text-white">0</span></button>
+    <div className="relative flex items-center gap-5">
+      <button
+        type="button"
+        onClick={() => setNotifOpen(v => !v)}
+        className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-[#E2E8F0] text-[#64748B] hover:bg-slate-50"
+        aria-label={`Thông báo (${unreadCount} chưa đọc)`}
+      >
+        <Icon name="bell" size={20} />
+        <span className={`absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white px-1 text-[10px] font-bold text-white ${unreadCount > 0 ? 'bg-red-500' : 'bg-[#0B58A6]'}`}>
+          {unreadCount}
+        </span>
+      </button>
+      {notifOpen && (
+        <div className="absolute right-0 top-14 z-40 w-96 max-w-[calc(100vw-32px)] overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-2xl">
+          <div className="flex items-center justify-between border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
+            <span className="text-xs font-bold text-[#1E293B]">
+              Nhắc lịch học &amp; Thông báo ({notifications.length})
+            </span>
+            {unreadCount > 0 && (
+              <button
+                type="button"
+                onClick={onMarkAllRead}
+                className="text-[11px] font-semibold text-[#0B58A6] hover:underline"
+              >
+                Đánh dấu đã đọc
+              </button>
+            )}
+          </div>
+          <div className="max-h-80 divide-y divide-[#F1F5F9] overflow-y-auto">
+            {notifications.length === 0 ? (
+              <p className="p-6 text-center text-xs text-[#64748B]">
+                Chưa có nhắc nhở lịch học nào. Hệ thống sẽ tự động gửi nhắc nhở 15 phút trước giờ vào học.
+              </p>
+            ) : (
+              notifications.map(n => (
+                <div key={n.id} className={`p-4 text-xs ${n.read ? 'bg-white' : 'bg-[#EBF4FF]/60'}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-[#0B58A6]">{n.title}</span>
+                    {!n.read && <span className="h-2 w-2 rounded-full bg-[#0B58A6]" />}
+                  </div>
+                  <p className="mt-1 leading-5 text-[#334155]">{n.message}</p>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
       <div className="h-8 w-px bg-[#E2E8F0]" />
       <button className="flex items-center gap-3">
         <span className="flex h-10 w-10 items-center justify-center rounded-full border border-[#DCE5EE] bg-[#EBF4FF] text-[13px] font-bold text-[#0B58A6]">{(user?.fullName || 'H').charAt(0).toUpperCase()}</span>
@@ -295,7 +366,7 @@ function Dashboard({
   onEnterClassroom: (slot: StudentScheduleSlot) => void;
   mySlots: StudentScheduleSlot[];
   enrolledCourses: StudentCourseItem[];
-  onSendLeaveRequest: (summary: string) => void;
+  onSendLeaveRequest: (slotIds: string[], reason: string, summary: string) => void;
 }) {
   const bookedSlots = mySlots.filter(s => s.status === 'BOOKED');
   const now = new Date();
@@ -591,8 +662,18 @@ function Dashboard({
             onSubmit={(e) => {
               e.preventDefault();
               if (!leaveReason.trim()) return;
+              const chosenSlotIds = Array.from(
+                new Set(
+                  leaveSessions
+                    .filter(item => selectedLeaveDates.length === 0 || selectedLeaveDates.includes(item.key))
+                    .map(item => item.slot.id),
+                ),
+              );
+              const fallbackSlotIds = chosenSlotIds.length > 0 ? chosenSlotIds : bookedSlots.map(s => s.id);
               onSendLeaveRequest(
-                `Đã gửi yêu cầu xin nghỉ (${selectedLeaveDates.length || leaveSessions.length} buổi): "${leaveReason.trim()}".`,
+                fallbackSlotIds,
+                leaveReason.trim(),
+                `Đã gửi yêu cầu xin nghỉ (${selectedLeaveDates.length || leaveSessions.length || fallbackSlotIds.length} buổi): "${leaveReason.trim()}".`,
               );
               setLeaveModalOpen(false);
               setLeaveReason('');
@@ -933,6 +1014,9 @@ function Schedule({
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
+                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#334155]">
+                        {formatClassCode(group.courseId, group.slots[0]?.classCode)}
+                      </span>
                       <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
                         {formatVnd(getCourseFee(group.courseTitle))}
                       </span>
@@ -1693,6 +1777,7 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
   const [availableSlots, setAvailableSlots] = useState<StudentScheduleSlot[]>([]);
   const [mySlots, setMySlots] = useState<StudentScheduleSlot[]>([]);
   const [myCourses, setMyCourses] = useState<StudentCourseItem[]>([]);
+  const [notifications, setNotifications] = useState<StudentNotificationItem[]>([]);
   const [activeRoomSlot, setActiveRoomSlot] = useState<StudentScheduleSlot | null>(null);
   const [inCall, setInCall] = useState(false);
   const [callHistory, setCallHistory] = useState<CallHistoryEntry[]>(() =>
@@ -1703,14 +1788,16 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
 
   const loadSchedules = async () => {
     try {
-      const [avail, mine, coursesData] = await Promise.all([
+      const [avail, mine, coursesData, notifsData] = await Promise.all([
         apiRequest<StudentScheduleSlot[]>('/student/schedules/available'),
         apiRequest<StudentScheduleSlot[]>('/student/schedules/mine'),
         apiRequest<StudentCourseItem[]>('/student/courses'),
+        apiRequest<StudentNotificationItem[]>('/student/notifications').catch(() => [] as StudentNotificationItem[]),
       ]);
       setAvailableSlots(avail);
       setMySlots(mine);
       setMyCourses(coursesData);
+      setNotifications(notifsData);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Không tải được thời khóa biểu.');
     }
@@ -1718,7 +1805,35 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
 
   useEffect(() => {
     loadSchedules();
+    const timer = window.setInterval(() => {
+      apiRequest<StudentNotificationItem[]>('/student/notifications')
+        .then(setNotifications)
+        .catch(() => {});
+    }, 30_000);
+    return () => window.clearInterval(timer);
   }, []);
+
+  const handleMarkAllNotificationsRead = async () => {
+    try {
+      await apiRequest('/student/notifications/read-all', { method: 'PATCH' });
+      setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+    } catch {
+      // Ignore errors
+    }
+  };
+
+  const handleSendLeaveRequest = async (slotIds: string[], reason: string, summary: string) => {
+    try {
+      await apiRequest('/student/schedules/leave', {
+        method: 'POST',
+        body: JSON.stringify({ slotIds, reason }),
+      });
+      await loadSchedules();
+      setNotice(summary);
+    } catch {
+      setNotice(summary);
+    }
+  };
 
   const handleBookCourse = async (
     courseTitle: string,
@@ -1780,7 +1895,12 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
 
   return <div className={`bg-[#F4F7FA] text-[#1E293B] ${page === 'classroom' && inCall ? 'h-screen overflow-hidden' : 'min-h-screen'}`}>
     <Sidebar page={page} setPage={(next) => { if (next === 'classroom') setInCall(false); setPage(next); }} onLogout={onLogout} />
-    <Header title={pageTitles[page]} onBack={() => (page !== 'dashboard' ? setPage('dashboard') : window.history.back())} />
+    <Header
+      title={pageTitles[page]}
+      onBack={() => (page !== 'dashboard' ? setPage('dashboard') : window.history.back())}
+      notifications={notifications}
+      onMarkAllRead={handleMarkAllNotificationsRead}
+    />
     <main className={`ml-[244px] pt-[72px] ${page === 'classroom' && inCall ? 'h-screen overflow-hidden' : 'min-h-screen'}`}>
       <div className={page === 'classroom' && inCall ? 'h-full p-3' : 'p-6'}>
         {notice && (
@@ -1796,7 +1916,7 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
             onEnterClassroom={(slot) => { setActiveRoomSlot(slot); setInCall(true); setPage('classroom'); }}
             mySlots={approvedMySlots}
             enrolledCourses={myCourses.filter(c => c.enrolled)}
-            onSendLeaveRequest={(msg) => setNotice(msg)}
+            onSendLeaveRequest={handleSendLeaveRequest}
           />
         )}
         {page === 'schedule' && <Schedule studentName={user?.fullName || 'Học viên'} availableSlots={availableSlots} mySlots={approvedMySlots} pendingSlots={pendingMySlots} onBookCourse={handleBookCourse} onCancel={handleCancelBooking} busy={busy} />}

@@ -5,7 +5,7 @@ import { EduConnectSlideViewer } from '../../components/common/EduConnectSlideVi
 import { WeeklyCalendarGrid } from '../../components/schedule/WeeklyCalendarGrid'
 import { useAuth } from '../../contexts/AuthContext'
 import { apiRequest } from '../../services/apiClient'
-import { expandCourseLessons, formatVnd, getCourseFee, safeParseJson, type CourseLevel, type EduExercise, type EduSlide, type ExpandableLesson, type LevelLesson } from '../../types/curriculum'
+import { expandCourseLessons, formatClassCode, formatVnd, getCourseFee, safeParseJson, type CourseLevel, type EduExercise, type EduSlide, type ExpandableLesson, type LevelLesson } from '../../types/curriculum'
 import { AdminOverviewPanel } from './AdminOverviewPanel'
 import { LevelCurriculumPanel } from './LevelCurriculumPanel'
 
@@ -126,6 +126,10 @@ interface AdminScheduleSlot {
   approvalStatus?: string | null
   paymentRef?: string | null
   paymentAmount?: number | null
+  classCode?: string | null
+  leaveRequested?: boolean
+  leaveReason?: string | null
+  reminded15m?: boolean
 }
 
 const SCHEDULE_STATUS_LABEL: Record<ScheduleStatus, string> = {
@@ -165,8 +169,12 @@ function EmptyArt() {
 
 export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
   const { user: currentUser } = useAuth()
-  const [view, setView] = useState<'overview' | 'users' | 'levels' | 'courses' | 'schedules' | 'approvals'>('users')
+  const [view, setView] = useState<'overview' | 'users' | 'levels' | 'courses' | 'schedules' | 'approvals' | 'attendance'>('users')
   const [selectedApprovalKey, setSelectedApprovalKey] = useState<string | null>(null)
+  const [attendanceTab, setAttendanceTab] = useState<'first' | 'active' | 'leave'>('active')
+  const [attendanceSearch, setAttendanceSearch] = useState('')
+  const [techErrorIds, setTechErrorIds] = useState<string[]>([])
+  const [otherIssueIds, setOtherIssueIds] = useState<string[]>([])
   const [role, setRole] = useState<RoleLabel>('Học viên')
   const [modal, setModal] = useState(false)
   const [users, setUsers] = useState<AdminUser[]>([])
@@ -619,6 +627,16 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
     }
   }
 
+  const handleSendManualReminder = async (slot: AdminScheduleSlot) => {
+    try {
+      const updated = await apiRequest<AdminScheduleSlot>(`/admin/schedules/${slot.id}/remind`, { method: 'POST' })
+      setSchedules(prev => prev.map(s => (s.id === updated.id ? updated : s)))
+      setNotice(`Đã gửi nhắc nhở lịch học 15p cho học viên ${slot.studentName || ''} (Mã lớp: ${formatClassCode(slot.courseId, slot.classCode)}).`)
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Không gửi được nhắc lịch.')
+    }
+  }
+
   const handleCompleteCourseSlots = async (targetSlot: AdminScheduleSlot) => {
     const related = schedules.filter(
       s => s.courseId === targetSlot.courseId && s.studentId && s.studentId === targetSlot.studentId && s.status === 'BOOKED',
@@ -684,9 +702,10 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
       return aPending - bPending
     })
 
-  const menu: { label: string; icon: IconName; key: 'overview' | 'users' | 'levels' | 'courses' | 'schedules' | 'approvals'; role?: RoleLabel; badge?: number }[] = [
+  const menu: { label: string; icon: IconName; key: 'overview' | 'users' | 'levels' | 'courses' | 'schedules' | 'approvals' | 'attendance'; role?: RoleLabel; badge?: number }[] = [
     { label: 'Tổng quan', icon: 'grid', key: 'overview' },
     ...roles.map((r, i) => ({ label: `Quản lý ${r}`, icon: (['users', 'teacher', 'parents'] as IconName[])[i], key: 'users' as const, role: r })),
+    { label: 'Điểm danh chủ động', icon: 'shield', key: 'attendance' },
     { label: 'Duyệt khóa học', icon: 'check', key: 'approvals', badge: pendingApprovalGroups.length },
     { label: 'Quản lý Level & Slide', icon: 'file', key: 'levels' },
     { label: 'Quản lý Khóa học', icon: 'book', key: 'courses' },
@@ -702,7 +721,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
       <div className="mt-auto p-4"><div className="mb-5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 max-lg:hidden"><span className="mb-3 flex size-8 items-center justify-center rounded-lg bg-white text-[#0B58A6]"><Icon name="shield" size={19} /></span><p className="text-sm font-semibold">Không gian quản trị</p><p className="mt-1 text-[12px] leading-5 text-[#64748B]">Quản lý tập trung.<br />Kết nối hành trình học tập.</p></div><div className="mb-3 border-t border-[#E2E8F0]" /><button className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-[#EF4444] hover:bg-red-50" onClick={() => onLogout && onLogout()}><Icon name="logout" /><span className="max-lg:hidden">Đăng xuất</span></button></div>
     </aside>
     <div className="ml-[248px] max-lg:ml-[80px]">
-      <header className="sticky top-0 z-20 flex h-[72px] items-center justify-between border-b border-[#E2E8F0] bg-white px-9 max-md:px-5"><div className="flex items-center gap-3"><button type="button" onClick={() => { if (selectedApprovalKey) { setSelectedApprovalKey(null) } else if (view !== 'overview') { setView('overview') } else { window.history.back() } }} aria-label="Quay lại" title="Quay lại" className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] transition hover:bg-slate-50 hover:text-[#0B58A6]"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5m6-6-6 6 6 6" /></svg></button><h1 className="text-[20px] font-bold tracking-tight text-[#1E293B]">{view === 'approvals' ? 'Duyệt khóa học' : view === 'levels' ? 'Quản lý Level & Slide' : view === 'courses' ? 'Quản lý Khóa học' : view === 'schedules' ? 'Quản lý Thời gian biểu' : view === 'overview' ? 'Tổng quan' : `Quản lý ${role}`}</h1></div><div className="flex items-center gap-6"><div className="relative"><button onClick={() => setNotifications(!notifications)} aria-label="Thông báo, 0 thông báo" aria-expanded={notifications} className="relative flex size-11 items-center justify-center text-[#64748B]"><Icon name="bell" size={22} /><span className="absolute right-0 top-0 rounded-full border-2 border-white bg-[#0B58A6] px-1 text-[12px] leading-4 text-white">0</span></button>{notifications && <div className="absolute right-0 top-14 z-30 w-64 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-lg"><p className="font-semibold">Thông báo</p><p className="mt-4 text-sm text-[#64748B]">Chưa có thông báo</p></div>}</div><div className="h-8 border-l border-[#E2E8F0]" /><div className="flex items-center gap-3"><div className="flex size-10 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#EBF4FF] text-sm font-bold text-[#0B58A6]">{(currentUser?.fullName || 'A').charAt(0).toUpperCase()}</div><div className="max-sm:hidden"><p className="text-sm font-semibold">{currentUser?.fullName || 'Admin EduConnect'}</p><p className="mt-1 text-[12px] text-[#64748B]">{currentUser?.email || 'Quản trị viên'}</p></div></div></div></header>
+      <header className="sticky top-0 z-20 flex h-[72px] items-center justify-between border-b border-[#E2E8F0] bg-white px-9 max-md:px-5"><div className="flex items-center gap-3"><button type="button" onClick={() => { if (selectedApprovalKey) { setSelectedApprovalKey(null) } else if (view !== 'overview') { setView('overview') } else { window.history.back() } }} aria-label="Quay lại" title="Quay lại" className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] transition hover:bg-slate-50 hover:text-[#0B58A6]"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5m6-6-6 6 6 6" /></svg></button><h1 className="text-[20px] font-bold tracking-tight text-[#1E293B]">{view === 'attendance' ? 'Điểm danh chủ động' : view === 'approvals' ? 'Duyệt khóa học' : view === 'levels' ? 'Quản lý Level & Slide' : view === 'courses' ? 'Quản lý Khóa học' : view === 'schedules' ? 'Quản lý Thời gian biểu' : view === 'overview' ? 'Tổng quan' : `Quản lý ${role}`}</h1></div><div className="flex items-center gap-6"><div className="relative"><button onClick={() => setNotifications(!notifications)} aria-label="Thông báo, 0 thông báo" aria-expanded={notifications} className="relative flex size-11 items-center justify-center text-[#64748B]"><Icon name="bell" size={22} /><span className="absolute right-0 top-0 rounded-full border-2 border-white bg-[#0B58A6] px-1 text-[12px] leading-4 text-white">0</span></button>{notifications && <div className="absolute right-0 top-14 z-30 w-64 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-lg"><p className="font-semibold">Thông báo</p><p className="mt-4 text-sm text-[#64748B]">Chưa có thông báo</p></div>}</div><div className="h-8 border-l border-[#E2E8F0]" /><div className="flex items-center gap-3"><div className="flex size-10 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#EBF4FF] text-sm font-bold text-[#0B58A6]">{(currentUser?.fullName || 'A').charAt(0).toUpperCase()}</div><div className="max-sm:hidden"><p className="text-sm font-semibold">{currentUser?.fullName || 'Admin EduConnect'}</p><p className="mt-1 text-[12px] text-[#64748B]">{currentUser?.email || 'Quản trị viên'}</p></div></div></div></header>
       <main className="mx-auto max-w-[1600px] px-9 py-8 max-md:px-5">
         <div className="mb-7 flex flex-wrap items-center justify-between gap-4"><div><div className="mb-2 flex items-center gap-2 text-[12px] font-semibold tracking-[1.6px] text-[#0B58A6]"><span className="h-1 w-5 rounded bg-[#0B58A6]" />QUẢN TRỊ HỆ THỐNG</div><h1 className="text-[28px] font-bold tracking-[-0.8px]">{view === 'approvals' ? 'Duyệt khóa học học viên' : view === 'levels' ? 'Quản lý Level & Giáo trình Slide' : view === 'courses' ? 'Quản lý Khóa học' : view === 'schedules' ? 'Quản lý Thời gian biểu' : view === 'overview' ? 'Tổng quan hệ thống' : `Quản lý ${role}`}</h1><p className="mt-2 text-sm text-[#64748B]">{view === 'approvals' ? 'Kiểm tra thông tin khóa học, số tiền thanh toán MoMo, lộ trình học trước khi bấm duyệt cho học viên.' : view === 'levels' ? 'Thiết kế Level học, soạn Slide bài giảng theo format riêng của EduConnect và bộ bài tập Pre-class / Post-class.' : view === 'courses' ? 'Quản lý danh sách khóa học, giáo trình Level và phân công giáo viên.' : view === 'schedules' ? 'Điều phối toàn bộ khung giờ dạy cố định, theo dõi trạng thái đặt lịch và xử lý trùng lịch.' : view === 'overview' ? 'Thống kê tổng hợp toàn bộ tài khoản và khóa học trong hệ thống.' : `Theo dõi số liệu và quản lý danh sách tài khoản ${role.toLowerCase()}.`}</p></div><span className="flex items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] font-medium text-[#64748B]"><span className={`size-1.5 rounded-full ${loadError ? 'bg-red-500' : 'bg-[#10B981]'}`} />{loadError ? 'Mất kết nối Backend' : 'Kết nối Supabase'}</span></div>
         {loadError && (
@@ -711,7 +730,193 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
             <button type="button" onClick={loadAdminData} className="rounded-lg border border-red-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100">Thử tải lại</button>
           </div>
         )}
-        {view === 'approvals' ? (
+        {view === 'attendance' ? (
+          (() => {
+            const bookedWithStudents = schedules.filter(
+              s => (s.status === 'BOOKED' || s.status === 'COMPLETED') && s.studentId && s.approvalStatus !== 'PENDING',
+            )
+            const leaveRows = bookedWithStudents.filter(s => s.leaveRequested)
+            const tabRows =
+              attendanceTab === 'leave'
+                ? leaveRows
+                : attendanceTab === 'first'
+                  ? bookedWithStudents.slice(0, Math.min(bookedWithStudents.length, 5))
+                  : bookedWithStudents
+            const rows = tabRows.filter(s => {
+              const code = formatClassCode(s.courseId, s.classCode).toLowerCase()
+              const q = attendanceSearch.toLowerCase().trim()
+              if (!q) return true
+              return (
+                (s.studentName || '').toLowerCase().includes(q) ||
+                code.includes(q) ||
+                s.courseTitle.toLowerCase().includes(q) ||
+                s.teacherName.toLowerCase().includes(q)
+              )
+            })
+
+            return (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setAttendanceTab('first')}
+                      className={`rounded-lg px-3.5 py-2 text-xs font-bold transition ${
+                        attendanceTab === 'first' ? 'bg-[#1E293B] text-white' : 'bg-[#F1F5F9] text-[#475569] hover:bg-slate-200'
+                      }`}
+                    >
+                      BUỔI HỌC ĐẦU ({Math.min(bookedWithStudents.length, 5)})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAttendanceTab('active')}
+                      className={`rounded-lg px-3.5 py-2 text-xs font-bold transition ${
+                        attendanceTab === 'active' ? 'bg-[#1E293B] text-white' : 'bg-[#F1F5F9] text-[#475569] hover:bg-slate-200'
+                      }`}
+                    >
+                      ĐANG HỌC CHỦ ĐỘNG ({bookedWithStudents.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAttendanceTab('leave')}
+                      className={`rounded-lg px-3.5 py-2 text-xs font-bold transition ${
+                        attendanceTab === 'leave' ? 'bg-[#1E293B] text-white' : 'bg-[#F1F5F9] text-[#475569] hover:bg-slate-200'
+                      }`}
+                    >
+                      XIN NGHỈ ({leaveRows.length})
+                    </button>
+                  </div>
+                  <label className="relative block min-w-[260px]">
+                    <Icon name="search" size={16} className="absolute left-3 top-2.5 text-[#94A3B8]" />
+                    <input
+                      value={attendanceSearch}
+                      onChange={e => setAttendanceSearch(e.target.value)}
+                      placeholder="Tìm kiếm theo Học viên, Classcode..."
+                      className="h-9 w-full rounded-lg border border-[#D7E0EA] bg-white pl-9 pr-3 text-xs outline-none focus:border-[#0B58A6]"
+                    />
+                  </label>
+                </div>
+
+                <section className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[980px] border-collapse text-left text-xs">
+                      <thead className="bg-[#0F172A] text-white">
+                        <tr>
+                          <th className="px-4 py-3 font-semibold">Học viên</th>
+                          <th className="px-4 py-3 font-semibold">Classcode</th>
+                          <th className="px-4 py-3 font-semibold">Thời gian</th>
+                          <th className="px-4 py-3 font-semibold">Giáo viên</th>
+                          <th className="px-4 py-3 font-semibold">Môn học</th>
+                          <th className="px-3 py-3 text-center font-semibold">Sĩ số</th>
+                          <th className="px-3 py-3 text-center font-semibold">Classin</th>
+                          <th className="px-3 py-3 text-center font-semibold">Lỗi KT</th>
+                          <th className="px-3 py-3 text-center font-semibold">Nghỉ ĐX</th>
+                          <th className="px-3 py-3 text-center font-semibold">Khác</th>
+                          <th className="px-4 py-3 text-center font-semibold">Hành động</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.length === 0 ? (
+                          <tr>
+                            <td colSpan={11} className="px-6 py-10 text-center text-sm text-[#64748B]">
+                              Chưa có dữ liệu điểm danh học viên nào.
+                            </td>
+                          </tr>
+                        ) : (
+                          rows.map(s => {
+                            const student = users.find(u => u.id === s.studentId)
+                            const sid = (s.studentId || '').slice(0, 6).toUpperCase()
+                            const code = formatClassCode(s.courseId, s.classCode)
+                            const techChecked = techErrorIds.includes(s.id)
+                            const otherChecked = otherIssueIds.includes(s.id)
+                            return (
+                              <tr key={s.id} className="border-b border-[#E2E8F0] hover:bg-slate-50/80">
+                                <td className="px-4 py-3">
+                                  <p className="font-bold text-[#1E293B]">{s.studentName}</p>
+                                  <p className="text-[11px] text-[#64748B]">SID: {sid}</p>
+                                  {student?.phone && <p className="text-[11px] text-[#64748B]">SĐT: {student.phone}</p>}
+                                </td>
+                                <td className="px-4 py-3 font-mono font-semibold text-[#0B58A6]">{code}</td>
+                                <td className="px-4 py-3">
+                                  <p className="font-semibold text-[#1E293B]">{s.startTime} - {s.endTime}</p>
+                                  <p className="text-[11px] text-[#64748B]">{s.dayOfWeek}</p>
+                                </td>
+                                <td className="px-4 py-3 font-medium text-[#1E293B]">{s.teacherName}</td>
+                                <td className="px-4 py-3">{s.courseTitle}</td>
+                                <td className="px-3 py-3 text-center font-semibold">1/1</td>
+                                <td className="px-3 py-3 text-center">
+                                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-emerald-100 font-bold text-emerald-700" title="Đã kết nối lớp 1:1">
+                                    ✓
+                                  </span>
+                                </td>
+                                <td className="px-3 py-3 text-center">
+                                  <input
+                                    type="checkbox"
+                                    aria-label={`Lỗi kỹ thuật ${s.studentName}`}
+                                    checked={techChecked}
+                                    onChange={() =>
+                                      setTechErrorIds(prev =>
+                                        prev.includes(s.id) ? prev.filter(id => id !== s.id) : [...prev, s.id],
+                                      )
+                                    }
+                                    className="h-4 w-4 accent-[#0B58A6]"
+                                  />
+                                </td>
+                                <td className="px-3 py-3 text-center">
+                                  <div className="flex flex-col items-center">
+                                    <input
+                                      type="checkbox"
+                                      aria-label={`Nghỉ đột xuất / Xin nghỉ ${s.studentName}`}
+                                      checked={Boolean(s.leaveRequested)}
+                                      readOnly
+                                      title={s.leaveReason || 'Học viên xin nghỉ sẽ tự động tích'}
+                                      className="h-4 w-4 accent-amber-600"
+                                    />
+                                    {s.leaveRequested && (
+                                      <span className="mt-0.5 text-[10px] font-semibold text-amber-700" title={s.leaveReason || ''}>
+                                        Xin nghỉ
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="px-3 py-3 text-center">
+                                  <input
+                                    type="checkbox"
+                                    aria-label={`Khác ${s.studentName}`}
+                                    checked={otherChecked}
+                                    onChange={() =>
+                                      setOtherIssueIds(prev =>
+                                        prev.includes(s.id) ? prev.filter(id => id !== s.id) : [...prev, s.id],
+                                      )
+                                    }
+                                    className="h-4 w-4 accent-[#0B58A6]"
+                                  />
+                                </td>
+                                <td className="px-4 py-3 text-center">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSendManualReminder(s)}
+                                    className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold transition ${
+                                      s.reminded15m
+                                        ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                        : 'bg-[#0B58A6] text-white hover:bg-[#084783]'
+                                    }`}
+                                  >
+                                    {s.reminded15m ? 'Đã nhắc 15p · Gửi lại' : 'Gửi nhắc 15p'}
+                                  </button>
+                                </td>
+                              </tr>
+                            )
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </div>
+            )
+          })()
+        ) : view === 'approvals' ? (
           (() => {
             const activeApproval = allEnrollmentGroups.find(g => g.key === selectedApprovalKey)
             if (activeApproval) {
@@ -1434,6 +1639,9 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                           <Icon name="book" size={20} />
                         </span>
                         <div className="flex items-center gap-1.5">
+                          <span className="rounded-full bg-slate-100 px-2.5 py-1 font-mono text-[11px] font-semibold text-[#334155]">
+                            {formatClassCode(c.id)}
+                          </span>
                           {c.levelName && (
                             <span className="rounded-full bg-[#EBF4FF] px-2.5 py-1 text-[11px] font-semibold text-[#0B58A6]">
                               {c.levelName}

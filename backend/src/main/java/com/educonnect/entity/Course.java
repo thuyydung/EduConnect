@@ -38,6 +38,9 @@ public class Course {
     @Column(name = "end_date")
     private LocalDate endDate;
 
+    @Column(name = "class_code", length = 30)
+    private String classCode;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt = OffsetDateTime.now();
 
@@ -58,5 +61,10 @@ public class Course {
     public void setStartDate(LocalDate startDate) { this.startDate = startDate; }
     public LocalDate getEndDate() { return endDate; }
     public void setEndDate(LocalDate endDate) { this.endDate = endDate; }
+    public String getClassCode() {
+        if (classCode != null && !classCode.isBlank()) return classCode;
+        return id != null ? "EC.2026." + id.toString().substring(0, 4).toUpperCase() : "EC.2026.0001";
+    }
+    public void setClassCode(String classCode) { this.classCode = classCode; }
     public OffsetDateTime getCreatedAt() { return createdAt; }
 }

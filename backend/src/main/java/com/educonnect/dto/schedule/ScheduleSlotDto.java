@@ -20,7 +20,11 @@ public record ScheduleSlotDto(
     ScheduleStatus status,
     String approvalStatus,
     String paymentRef,
-    Long paymentAmount
+    Long paymentAmount,
+    String classCode,
+    boolean leaveRequested,
+    String leaveReason,
+    boolean reminded15m
 ) {
     public static ScheduleSlotDto from(ScheduleSlot slot) {
         return new ScheduleSlotDto(
@@ -38,7 +42,11 @@ public record ScheduleSlotDto(
             slot.getStatus(),
             slot.getApprovalStatus(),
             slot.getPaymentRef(),
-            slot.getPaymentAmount()
+            slot.getPaymentAmount(),
+            slot.getCourse().getClassCode(),
+            slot.isLeaveRequested(),
+            slot.getLeaveReason(),
+            slot.isReminded15m()
         );
     }
 }

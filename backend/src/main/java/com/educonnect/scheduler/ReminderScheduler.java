@@ -1,20 +1,89 @@
 package com.educonnect.scheduler;
 
+import com.educonnect.entity.Notification;
+import com.educonnect.entity.NotificationType;
+import com.educonnect.entity.ScheduleSlot;
+import com.educonnect.entity.ScheduleStatus;
+import com.educonnect.repository.NotificationRepository;
+import com.educonnect.repository.ScheduleSlotRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.DayOfWeek;
+import java.time.Duration;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.List;
 
 @Component
 public class ReminderScheduler {
 
     private static final Logger log = LoggerFactory.getLogger(ReminderScheduler.class);
+    private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+
+    private final ScheduleSlotRepository scheduleSlotRepository;
+    private final NotificationRepository notificationRepository;
+
+    public ReminderScheduler(
+        ScheduleSlotRepository scheduleSlotRepository,
+        NotificationRepository notificationRepository
+    ) {
+        this.scheduleSlotRepository = scheduleSlotRepository;
+        this.notificationRepository = notificationRepository;
+    }
 
     /**
      * Checks upcoming 1:1 sessions every minute to trigger 15-minute reminders.
      */
     @Scheduled(fixedRate = 60_000)
+    @Transactional
     public void checkUpcomingClasses() {
-        log.debug("Checking upcoming classes for 15-minute reminder notifications");
+        ZonedDateTime nowVn = ZonedDateTime.now(VN_ZONE);
+        DayOfWeek today = nowVn.getDayOfWeek();
+        LocalTime currentTime = nowVn.toLocalTime();
+
+        List<ScheduleSlot> bookedSlots = scheduleSlotRepository.findAllByOrderByCreatedAtDesc();
+        for (ScheduleSlot slot : bookedSlots) {
+            if (slot.getStatus() != ScheduleStatus.BOOKED) continue;
+            if ("PENDING".equals(slot.getApprovalStatus())) continue;
+            if (slot.isReminded15m() || slot.getStudent() == null) continue;
+            if (!matchesDayOfWeek(slot.getDayOfWeek(), today)) continue;
+
+            long minutesUntilStart = Duration.between(currentTime, slot.getStartTime()).toMinutes();
+            if (minutesUntilStart >= 0 && minutesUntilStart <= 15) {
+                Notification notification = new Notification();
+                notification.setUser(slot.getStudent());
+                notification.setType(NotificationType.CLASS_REMINDER_15M);
+                notification.setTitle("Nhắc lịch học sắp tới (15 phút)");
+                notification.setMessage(
+                    "Lớp [" + slot.getCourse().getClassCode() + "] "
+                        + slot.getCourse().getTitle()
+                        + " với GV " + slot.getTeacher().getFullName()
+                        + " sẽ bắt đầu lúc " + slot.getStartTime().toString().substring(0, 5) + "."
+                );
+                notificationRepository.save(notification);
+                slot.setReminded15m(true);
+                scheduleSlotRepository.save(slot);
+                log.info("Sent 15-minute reminder for slot {} to student {}", slot.getId(), slot.getStudent().getEmail());
+            }
+        }
+    }
+
+    private boolean matchesDayOfWeek(String vnDay, DayOfWeek day) {
+        if (vnDay == null) return false;
+        String d = vnDay.trim().toLowerCase();
+        return switch (day) {
+            case MONDAY -> d.contains("hai") || d.contains("2");
+            case TUESDAY -> d.contains("ba") || d.contains("3");
+            case WEDNESDAY -> d.contains("tư") || d.contains("tu") || d.contains("4");
+            case THURSDAY -> d.contains("năm") || d.contains("nam") || d.contains("5");
+            case FRIDAY -> d.contains("sáu") || d.contains("sau") || d.contains("6");
+            case SATURDAY -> d.contains("bảy") || d.contains("bay") || d.contains("7");
+            case SUNDAY -> d.contains("chủ nhật") || d.contains("chu nhat") || d.contains("cn");
+        };
     }
 }

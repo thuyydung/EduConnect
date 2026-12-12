@@ -4,11 +4,13 @@ import com.educonnect.dto.course.StudentCourseResponse;
 import com.educonnect.dto.schedule.ScheduleSlotDto;
 import com.educonnect.entity.Course;
 import com.educonnect.entity.Lesson;
+import com.educonnect.entity.Notification;
 import com.educonnect.entity.ScheduleSlot;
 import com.educonnect.entity.ScheduleStatus;
 import com.educonnect.entity.User;
 import com.educonnect.repository.CourseRepository;
 import com.educonnect.repository.LessonRepository;
+import com.educonnect.repository.NotificationRepository;
 import com.educonnect.repository.ScheduleSlotRepository;
 import com.educonnect.repository.UserRepository;
 import com.educonnect.security.JwtService.JwtClaims;
@@ -32,17 +34,20 @@ public class StudentController {
     private final UserRepository userRepository;
     private final CourseRepository courseRepository;
     private final LessonRepository lessonRepository;
+    private final NotificationRepository notificationRepository;
 
     public StudentController(
         ScheduleSlotRepository scheduleSlotRepository,
         UserRepository userRepository,
         CourseRepository courseRepository,
-        LessonRepository lessonRepository
+        LessonRepository lessonRepository,
+        NotificationRepository notificationRepository
     ) {
         this.scheduleSlotRepository = scheduleSlotRepository;
         this.userRepository = userRepository;
         this.courseRepository = courseRepository;
         this.lessonRepository = lessonRepository;
+        this.notificationRepository = notificationRepository;
     }
 
     @GetMapping("/courses")
@@ -176,7 +181,70 @@ public class StudentController {
         slot.setApprovalStatus(null);
         slot.setPaymentRef(null);
         slot.setPaymentAmount(null);
+        slot.setLeaveRequested(false);
+        slot.setLeaveReason(null);
+        slot.setReminded15m(false);
         ScheduleSlot saved = scheduleSlotRepository.save(slot);
         return ResponseEntity.ok(ScheduleSlotDto.from(saved));
+    }
+
+    public record LeaveRequestBody(List<UUID> slotIds, String reason) {}
+
+    @PostMapping("/schedules/leave")
+    @Transactional
+    public ResponseEntity<?> requestLeave(
+        @AuthenticationPrincipal JwtClaims claims,
+        @RequestBody LeaveRequestBody body
+    ) {
+        List<ScheduleSlot> mySlots = scheduleSlotRepository.findByStudentIdOrderByCreatedAtDesc(claims.userId());
+        String reason = body.reason() != null ? body.reason().trim() : "";
+        int updated = 0;
+        for (ScheduleSlot slot : mySlots) {
+            if (slot.getStatus() != ScheduleStatus.BOOKED) continue;
+            if (body.slotIds() == null || body.slotIds().isEmpty() || body.slotIds().contains(slot.getId())) {
+                slot.setLeaveRequested(true);
+                slot.setLeaveReason(reason);
+                scheduleSlotRepository.save(slot);
+                updated++;
+            }
+        }
+        return ResponseEntity.ok(Map.of("updated", updated, "status", "LEAVE_RECORDED"));
+    }
+
+    public record StudentNotificationDto(
+        UUID id,
+        String type,
+        String title,
+        String message,
+        boolean read,
+        String createdAt
+    ) {}
+
+    @GetMapping("/notifications")
+    @Transactional(readOnly = true)
+    public List<StudentNotificationDto> listNotifications(@AuthenticationPrincipal JwtClaims claims) {
+        return notificationRepository.findByUserIdOrderByCreatedAtDesc(claims.userId()).stream()
+            .map(n -> new StudentNotificationDto(
+                n.getId(),
+                n.getType().name(),
+                n.getTitle(),
+                n.getMessage(),
+                n.isRead(),
+                n.getCreatedAt().toString()
+            ))
+            .toList();
+    }
+
+    @PatchMapping("/notifications/read-all")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> markAllNotificationsRead(@AuthenticationPrincipal JwtClaims claims) {
+        List<Notification> list = notificationRepository.findByUserIdOrderByCreatedAtDesc(claims.userId());
+        for (Notification n : list) {
+            if (!n.isRead()) {
+                n.setRead(true);
+                notificationRepository.save(n);
+            }
+        }
+        return ResponseEntity.ok(Map.of("status", "OK"));
     }
 }

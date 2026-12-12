@@ -161,3 +161,9 @@ export function getCourseFee(titleOrLevel?: string | null): number {
 export function formatVnd(amount: number): string {
   return `${amount.toLocaleString('vi-VN')} đ`;
 }
+
+export function formatClassCode(courseId: string, classCode?: string | null): string {
+  if (classCode && classCode.trim()) return classCode.trim();
+  const short = (courseId || '0001').replace(/[^a-zA-Z0-9]/g, '').slice(0, 4).toUpperCase() || '0001';
+  return `EC.2026.${short}`;
+}

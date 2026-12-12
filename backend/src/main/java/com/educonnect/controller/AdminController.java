@@ -14,6 +14,7 @@ import com.educonnect.repository.CourseLevelRepository;
 import com.educonnect.repository.CourseRepository;
 import com.educonnect.repository.LessonRepository;
 import com.educonnect.repository.LevelLessonRepository;
+import com.educonnect.repository.NotificationRepository;
 import com.educonnect.repository.ScheduleSlotRepository;
 import com.educonnect.repository.UserRepository;
 import jakarta.validation.Valid;
@@ -48,6 +49,7 @@ public class AdminController {
     private final LessonRepository lessonRepository;
     private final CourseLevelRepository courseLevelRepository;
     private final LevelLessonRepository levelLessonRepository;
+    private final NotificationRepository notificationRepository;
     private final PasswordEncoder passwordEncoder;
 
     public AdminController(
@@ -57,6 +59,7 @@ public class AdminController {
         LessonRepository lessonRepository,
         CourseLevelRepository courseLevelRepository,
         LevelLessonRepository levelLessonRepository,
+        NotificationRepository notificationRepository,
         PasswordEncoder passwordEncoder
     ) {
         this.userRepository = userRepository;
@@ -65,6 +68,7 @@ public class AdminController {
         this.lessonRepository = lessonRepository;
         this.courseLevelRepository = courseLevelRepository;
         this.levelLessonRepository = levelLessonRepository;
+        this.notificationRepository = notificationRepository;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -601,6 +605,30 @@ public class AdminController {
         return ResponseEntity.ok(toScheduleResponse(scheduleSlotRepository.save(slot)));
     }
 
+    @PostMapping("/schedules/{id}/remind")
+    @Transactional
+    public ResponseEntity<?> sendManualReminder(@PathVariable UUID id) {
+        ScheduleSlot slot = scheduleSlotRepository.findById(id).orElse(null);
+        if (slot == null || slot.getStudent() == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("message", "Không tìm thấy lịch học có học viên để gửi nhắc nhở."));
+        }
+        Notification notification = new Notification();
+        notification.setUser(slot.getStudent());
+        notification.setType(NotificationType.CLASS_REMINDER_15M);
+        notification.setTitle("Nhắc lịch học sắp tới (15 phút)");
+        notification.setMessage(
+            "Lớp [" + slot.getCourse().getClassCode() + "] "
+                + slot.getCourse().getTitle()
+                + " với GV " + slot.getTeacher().getFullName()
+                + " (" + slot.getDayOfWeek() + ", " + slot.getStartTime().toString().substring(0, 5)
+                + " - " + slot.getEndTime().toString().substring(0, 5) + ") sắp bắt đầu."
+        );
+        notificationRepository.save(notification);
+        slot.setReminded15m(true);
+        return ResponseEntity.ok(toScheduleResponse(scheduleSlotRepository.save(slot)));
+    }
+
     @PatchMapping("/schedules/{id}/cancel")
     @Transactional
     public ResponseEntity<?> cancelScheduleSlot(@PathVariable UUID id) {
@@ -695,7 +723,11 @@ public class AdminController {
             slot.getStatus(),
             slot.getApprovalStatus(),
             slot.getPaymentRef(),
-            slot.getPaymentAmount()
+            slot.getPaymentAmount(),
+            slot.getCourse().getClassCode(),
+            slot.isLeaveRequested(),
+            slot.getLeaveReason(),
+            slot.isReminded15m()
         );
     }
 

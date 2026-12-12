@@ -19,5 +19,9 @@ public record AdminScheduleSlotResponse(
     ScheduleStatus status,
     String approvalStatus,
     String paymentRef,
-    Long paymentAmount
+    Long paymentAmount,
+    String classCode,
+    boolean leaveRequested,
+    String leaveReason,
+    boolean reminded15m
 ) {}

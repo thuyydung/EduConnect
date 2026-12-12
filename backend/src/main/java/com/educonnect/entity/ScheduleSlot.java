@@ -54,6 +54,12 @@ public class ScheduleSlot {
     @Column(name = "payment_amount")
     private Long paymentAmount;
 
+    @Column(name = "leave_requested", nullable = false)
+    private boolean leaveRequested = false;
+
+    @Column(name = "leave_reason", columnDefinition = "TEXT")
+    private String leaveReason;
+
     @Column(name = "reminded_15m", nullable = false)
     private boolean reminded15m = false;
 
@@ -83,6 +89,10 @@ public class ScheduleSlot {
     public void setPaymentRef(String paymentRef) { this.paymentRef = paymentRef; }
     public Long getPaymentAmount() { return paymentAmount; }
     public void setPaymentAmount(Long paymentAmount) { this.paymentAmount = paymentAmount; }
+    public boolean isLeaveRequested() { return leaveRequested; }
+    public void setLeaveRequested(boolean leaveRequested) { this.leaveRequested = leaveRequested; }
+    public String getLeaveReason() { return leaveReason; }
+    public void setLeaveReason(String leaveReason) { this.leaveReason = leaveReason; }
     public boolean isReminded15m() { return reminded15m; }
     public void setReminded15m(boolean reminded15m) { this.reminded15m = reminded15m; }
     public OffsetDateTime getCreatedAt() { return createdAt; }
