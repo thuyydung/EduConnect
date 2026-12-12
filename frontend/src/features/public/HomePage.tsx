@@ -473,12 +473,13 @@ export default function HomePage() {
                 >
                   Đăng nhập
                 </Link>
-                <Link
-                  to="/login?mode=register"
+                <button
+                  type="button"
+                  onClick={() => setChatOpen(true)}
                   className="inline-flex min-h-9 items-center justify-center rounded-lg bg-[#0B58A6] px-3.5 text-sm font-semibold text-white transition hover:bg-[#084681]"
                 >
-                  Đăng ký
-                </Link>
+                  Tư vấn ngay
+                </button>
               </>
             )}
           </div>
