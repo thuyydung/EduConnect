@@ -23,7 +23,7 @@ public class TelegramNotificationService {
     @Value("${app.telegram.bot-token:}")
     private String botToken;
 
-    @Value("${app.telegram.bot-username:EduConnectReminderBot}")
+    @Value("${app.telegram.bot-username:educonnect_nhaclich_bot}")
     private String botUsername;
 
     private volatile String resolvedBotUsername;

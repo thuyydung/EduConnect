@@ -1755,7 +1755,7 @@ function InputField({ label, placeholder, type = 'text', icon }: { label: string
 
 function Settings({ onNotice }: { onNotice: (msg: string) => void }) {
   const [connected, setConnected] = useState(false);
-  const [botUsername, setBotUsername] = useState('EduConnectReminderBot');
+  const [botUsername, setBotUsername] = useState('educonnect_nhaclich_bot');
   const [studentUserId, setStudentUserId] = useState('');
   const [syncingTg, setSyncingTg] = useState(false);
 
