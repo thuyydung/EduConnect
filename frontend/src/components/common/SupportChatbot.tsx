@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { apiRequest } from '../../services/apiClient';
 import type { ClassroomSession } from '../classroom/classSession';
 
+export type ChatbotVariant = 'STUDENT' | 'PUBLIC' | 'TEACHER' | 'PARENT';
+
 export interface ChatbotScheduleSlot {
   id: string;
   courseTitle: string;
@@ -17,6 +19,7 @@ export interface ChatbotCourseInfo {
   teacherName: string;
   completedLessons?: number;
   totalSessions?: number;
+  fee?: number;
 }
 
 interface BotAction {
@@ -33,21 +36,44 @@ interface ChatItem {
 }
 
 interface BotContextData {
+  variant: ChatbotVariant;
   mySlots: ChatbotScheduleSlot[];
   pendingSlots: ChatbotScheduleSlot[];
   upcomingSessions: ClassroomSession[];
   enrolledCourses: ChatbotCourseInfo[];
+  publicCourses: ChatbotCourseInfo[];
   availableCourseCount: number;
 }
 
-const QUICK_TOPICS = [
-  'Hôm nay tôi có lịch học không?',
-  'Buổi học tiếp theo khi nào?',
-  'Tôi đang học khóa nào?',
-  'Cách vào Phòng học 1:1?',
-  'Mua thêm khóa học & Thanh toán',
-  'Gặp nhân viên Admin',
-];
+const QUICK_TOPICS_BY_VARIANT: Record<ChatbotVariant, string[]> = {
+  STUDENT: [
+    'Hôm nay tôi có lịch học không?',
+    'Buổi học tiếp theo khi nào?',
+    'Tôi đang học khóa nào?',
+    'Cách vào Phòng học 1:1?',
+    'Mua thêm khóa học & Thanh toán',
+    'Gặp nhân viên Admin',
+  ],
+  PUBLIC: [
+    'Học thử Demo miễn phí thế nào?',
+    'Học phí các khóa 1:1 bao nhiêu?',
+    'Thanh toán & cấp tài khoản ra sao?',
+    'Lịch học có linh hoạt không?',
+    'Tư vấn chọn lộ trình phù hợp',
+  ],
+  TEACHER: [
+    'Cách mở Phòng dạy 1:1?',
+    'Quản lý lịch dạy tuần',
+    'Ghi hình buổi dạy (Record)',
+    'Duyệt đơn xin nghỉ của học viên',
+  ],
+  PARENT: [
+    'Xem tiến độ học tập của con',
+    'Xem điểm bài tập & nhận xét',
+    'Nhận thông báo điểm tự động',
+    'Liên hệ tư vấn trung tâm',
+  ],
+};
 
 const WEEKDAY_VN_NAMES = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
 
@@ -92,8 +118,114 @@ function nowTime() {
   return new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 }
 
+function resolvePublicReply(q: string, publicCourses: ChatbotCourseInfo[]): { text: string; action?: BotAction; escalate?: boolean } {
+  if (q.includes('demo') || q.includes('hoc thu') || q.includes('xem thu')) {
+    return {
+      text: 'Bạn có thể xem bài giảng & học thử Demo **miễn phí ngay trên trang chủ** (mục **Khóa học & Demo**). Bấm vào bất kỳ khóa học nào để xem slide, video bài giảng và làm thử bài tập!',
+      action: { label: 'Xem Khóa học Demo →', target: '#demo-courses' },
+    };
+  }
+  if (q.includes('khoa hoc') || q.includes('danh sach') || q.includes('co nhung khoa') || q.includes('hoc gi') || q.includes('hoc phi') || q.includes('gia') || q.includes('bao nhieu') || q.includes('tien')) {
+    if (publicCourses.length > 0) {
+      const top = publicCourses
+        .slice(0, 4)
+        .map(c => `• **${c.title}** (GV: ${c.teacherName}${c.fee ? ` · ${c.fee.toLocaleString('vi-VN')} đ` : ''})`)
+        .join('\n');
+      return {
+        text: `Hiện EduConnect đang mở **${publicCourses.length} khóa học 1:1 trực tuyến**, nổi bật:\n${top}`,
+        action: { label: 'Xem tất cả khóa học →', target: '#demo-courses' },
+      };
+    }
+    return {
+      text: 'Học phí các khóa **1:1 trực tuyến** dao động từ **4.500.000 đ** (Introduction) đến **5.400.000 – 8.500.000 đ** (Foundation / Intensive / Master), tùy lộ trình.',
+      action: { label: 'Xem bảng khóa học →', target: '#demo-courses' },
+    };
+  }
+  if (q.includes('giao vien') || q.includes('thay') || q.includes('co ')) {
+    return {
+      text: 'Đội ngũ giáo viên tại EduConnect (Cô Thùy Dung, Cô Hồng Nhung, Thầy Minh Khang, Thầy Đức Huy, Cô Lan Anh...) đều có IELTS 8.0–8.5+ và giảng dạy trực tiếp 1:1 theo lộ trình cá nhân.',
+      action: { label: 'Xem đội ngũ giáo viên →', target: '#teachers' },
+    };
+  }
+  if (q.includes('thanh toan') || q.includes('stripe') || q.includes('tai khoan') || q.includes('dang ky') || q.includes('mua')) {
+    return {
+      text: 'Quy trình đăng ký rất đơn giản:\n1. Chọn khóa học & lịch cố định phù hợp ngay trên trang chủ.\n2. Thanh toán an toàn qua **Stripe**.\n3. Sau khi Admin duyệt, **tài khoản & mật khẩu đăng nhập** sẽ được gửi tự động về Email của bạn.',
+      action: { label: 'Đăng ký ngay →', target: '#demo-courses' },
+    };
+  }
+  if (q.includes('lich') || q.includes('linh hoat') || q.includes('gio hoc')) {
+    return {
+      text: 'Các lớp 1:1 tại EduConnect có nhiều khung giờ cố định hàng tuần (sáng, chiều, tối các ngày trong tuần và cuối tuần). Bạn có thể chọn khung giờ phù hợp nhất trước khi thanh toán.',
+      action: { label: 'Xem khung giờ mở lớp →', target: '#demo-courses' },
+    };
+  }
+  if (q.includes('tu van') || q.includes('lo trinh') || q.includes('chon') || q.includes('admin') || q.includes('lien he')) {
+    return {
+      text: 'Mình đã ghi nhận yêu cầu tư vấn của bạn! Bạn hãy để lại **SĐT hoặc Email** cùng trình độ hiện tại ngay ở ô phía trên, tư vấn viên EduConnect sẽ liên hệ xếp lộ trình 1:1 phù hợp nhất cho bạn.',
+      escalate: true,
+    };
+  }
+  return {
+    text: 'Chào bạn! Bạn có thể hỏi mình về **Các khóa học & Học phí**, **Học thử Demo**, **Đội ngũ giáo viên**, **Lịch học** hoặc **Cách thanh toán & cấp tài khoản** nhé!',
+    escalate: true,
+  };
+}
+
+function resolveTeacherReply(q: string): { text: string; action?: BotAction } {
+  if (q.includes('phong day') || q.includes('vao lop') || q.includes('call') || q.includes('record') || q.includes('ghi hinh')) {
+    return {
+      text: 'Để bắt đầu buổi dạy:\n1. Vào mục **Phòng dạy 1:1**.\n2. Phòng mở trước giờ học **15 phút**.\n3. Trong lúc gọi, bấm **⏺️ Ghi hình** để lưu video Record tự động vào lịch sử buổi dạy.',
+      action: { label: 'Mở Phòng dạy 1:1 →', target: 'classroom' },
+    };
+  }
+  if (q.includes('lich') || q.includes('ca day')) {
+    return {
+      text: 'Bạn có thể mở thêm khung giờ dạy trống hoặc kiểm tra lịch đã được học viên đặt tại mục **Lịch dạy & Ca mở**.',
+      action: { label: 'Mở Lịch dạy →', target: 'schedule' },
+    };
+  }
+  if (q.includes('nghi') || q.includes('duyet') || q.includes('danh gia') || q.includes('diem danh')) {
+    return {
+      text: 'Các đơn xin nghỉ phép của học viên và đánh giá sau buổi học nằm trong mục **Đơn nghỉ & Đánh giá** để bạn duyệt nhanh.',
+      action: { label: 'Xem Đơn nghỉ & Đánh giá →', target: 'reviews' },
+    };
+  }
+  return {
+    text: 'Chào thầy/cô! Mình hỗ trợ tra cứu nhanh về **Phòng dạy 1:1**, **Mở ca dạy**, **Ghi hình Record** và **Duyệt đơn xin nghỉ của học viên**. Thầy/cô chọn nhanh chủ đề bên dưới nhé!',
+  };
+}
+
+function resolveParentReply(q: string): { text: string; action?: BotAction } {
+  if (q.includes('tien do') || q.includes('ket qua') || q.includes('tong quan')) {
+    return {
+      text: 'Phụ huynh có thể xem tổng quan chuyên cần, biểu đồ tiến độ và nhận xét mới nhất từ giáo viên ngay tại mục **Tổng quan học tập**.',
+      action: { label: 'Xem Tổng quan →', target: 'overview' },
+    };
+  }
+  if (q.includes('diem') || q.includes('bai tap') || q.includes('nhan xet')) {
+    return {
+      text: 'Toàn bộ điểm số bài tập, số lần nộp và nhận xét chi tiết của giáo viên được cập nhật tại mục **Điểm & Bài tập**.',
+      action: { label: 'Xem Điểm & Bài tập →', target: 'submissions' },
+    };
+  }
+  if (q.includes('thong bao') || q.includes('email') || q.includes('tai khoan')) {
+    return {
+      text: 'Phụ huynh có thể bật nhận thông báo tự động khi con có điểm mới và cập nhật thông tin liên hệ trong mục **Cài đặt tài khoản**.',
+      action: { label: 'Mở Cài đặt tài khoản →', target: 'settings' },
+    };
+  }
+  return {
+    text: 'Xin chào Quý phụ huynh! Mình hỗ trợ hướng dẫn xem **Tiến độ học tập**, **Điểm bài tập & Nhận xét giáo viên** và **Thông báo tự động** của con.',
+  };
+}
+
 function resolveBotReply(raw: string, ctx: BotContextData): { text: string; action?: BotAction; escalate?: boolean } {
   const q = normalizeVi(raw);
+
+  if (ctx.variant === 'PUBLIC') return resolvePublicReply(q, ctx.publicCourses);
+  if (ctx.variant === 'TEACHER') return resolveTeacherReply(q);
+  if (ctx.variant === 'PARENT') return resolveParentReply(q);
+
   const now = new Date();
   const todayIdx = now.getDay();
   const todayIso = toIsoDateLocal(now);
@@ -102,7 +234,6 @@ function resolveBotReply(raw: string, ctx: BotContextData): { text: string; acti
   const tomorrowIdx = tomorrow.getDay();
   const tomorrowIso = toIsoDateLocal(tomorrow);
 
-  // 1. Hôm nay / Ngày mai có lịch học không?
   if (q.includes('hom nay') || q.includes('ngay mai') || q.includes('bua nay')) {
     const isTomorrow = q.includes('ngay mai');
     const targetIdx = isTomorrow ? tomorrowIdx : todayIdx;
@@ -147,7 +278,6 @@ function resolveBotReply(raw: string, ctx: BotContextData): { text: string; acti
     };
   }
 
-  // 2. Buổi học tiếp theo / sắp tới / mấy giờ học
   if (q.includes('tiep theo') || q.includes('sap toi') || q.includes('may gio') || q.includes('khi nao hoc')) {
     if (ctx.upcomingSessions.length > 0) {
       const top3 = ctx.upcomingSessions
@@ -174,7 +304,6 @@ function resolveBotReply(raw: string, ctx: BotContextData): { text: string; acti
     };
   }
 
-  // 3. Khóa học của tôi / đang học khóa nào / tiến độ
   if (q.includes('dang hoc') || q.includes('khoa nao') || q.includes('khoa hoc cua toi') || q.includes('tien do') || q.includes('so huu')) {
     if (ctx.enrolledCourses.length === 0) {
       return {
@@ -191,7 +320,6 @@ function resolveBotReply(raw: string, ctx: BotContextData): { text: string; acti
     };
   }
 
-  // 4. Chờ duyệt / đơn đăng ký
   if (q.includes('cho duyet') || q.includes('duyet')) {
     if (ctx.pendingSlots.length > 0) {
       const list = ctx.pendingSlots.map(p => `${p.courseTitle} (${formatDayShort(p.dayOfWeek)} ${p.startTime.slice(0, 5)}–${p.endTime.slice(0, 5)})`).join(', ');
@@ -205,7 +333,6 @@ function resolveBotReply(raw: string, ctx: BotContextData): { text: string; acti
     };
   }
 
-  // 5. Gặp Admin / nhân viên
   if (q.includes('admin') || q.includes('nhan vien') || q.includes('tu van vien') || q.includes('nguoi that') || q.includes('khieu nai')) {
     return {
       text: 'Mình đã chuyển tiếp tin nhắn này tới hộp thư hỗ trợ của **Admin EduConnect**. Bạn cũng có thể bấm nút bên dưới để trao đổi trực tiếp trong mục **Yêu cầu hỗ trợ**.',
@@ -214,7 +341,6 @@ function resolveBotReply(raw: string, ctx: BotContextData): { text: string; acti
     };
   }
 
-  // 6. Phòng học 1:1 / mic / camera / record
   if (q.includes('phong hoc') || q.includes('vao lop') || q.includes('call') || q.includes('video') || q.includes('record') || q.includes('mic') || q.includes('camera')) {
     return {
       text: 'Để vào học trực tuyến 1:1:\n1. Mở mục **Phòng học 1:1** ở menu bên trái.\n2. Nút **Vào học ngay** sẽ tự động sáng lên trước giờ bắt đầu **15 phút**.\n3. Video ghi hình buổi học sẽ tự lưu tại **Lịch sử buổi học & Record**.',
@@ -222,7 +348,6 @@ function resolveBotReply(raw: string, ctx: BotContextData): { text: string; acti
     };
   }
 
-  // 7. Mua thêm khóa học / Stripe
   if (q.includes('mua') || q.includes('thanh toan') || q.includes('stripe') || q.includes('hoc phi') || q.includes('gia') || q.includes('khoa moi')) {
     return {
       text: `Hiện đang có **${ctx.availableCourseCount} khóa học** mở bán kèm lịch cố định hàng tuần. Bạn có thể chọn khóa và thanh toán nhanh qua **Stripe** tại mục **Mua thêm khóa học**.`,
@@ -230,7 +355,6 @@ function resolveBotReply(raw: string, ctx: BotContextData): { text: string; acti
     };
   }
 
-  // 8. Lịch học nói chung / xin nghỉ / đổi lịch
   if (q.includes('lich') || q.includes('thoi khoa bieu') || q.includes('huy khoa') || q.includes('xin nghi') || q.includes('doi lich')) {
     const summary = ctx.mySlots.length > 0
       ? `Bạn hiện có **${ctx.mySlots.length} buổi/tuần**:\n${ctx.mySlots.map(s => `• **${formatDayShort(s.dayOfWeek)} · ${s.startTime.slice(0, 5)}–${s.endTime.slice(0, 5)}** — ${s.courseTitle}`).join('\n')}`
@@ -241,7 +365,6 @@ function resolveBotReply(raw: string, ctx: BotContextData): { text: string; acti
     };
   }
 
-  // 9. Tài khoản / mật khẩu / ảnh đại diện
   if (q.includes('tai khoan') || q.includes('mat khau') || q.includes('anh') || q.includes('avatar') || q.includes('email') || q.includes('sdt')) {
     return {
       text: 'Bạn có thể đổi ảnh đại diện, cập nhật họ tên, số điện thoại và mật khẩu tại mục **Cài đặt tài khoản**.',
@@ -262,34 +385,66 @@ function resolveBotReply(raw: string, ctx: BotContextData): { text: string; acti
 }
 
 export function SupportChatbot({
+  variant = 'STUDENT',
   userName,
   mySlots = [],
   pendingSlots = [],
   upcomingSessions = [],
   enrolledCourses = [],
+  publicCourses = [],
   availableCourseCount = 0,
+  externalOpen,
+  initialPrompt,
+  onOpenChange,
   onNavigate,
 }: {
+  variant?: ChatbotVariant;
   userName?: string;
   mySlots?: ChatbotScheduleSlot[];
   pendingSlots?: ChatbotScheduleSlot[];
   upcomingSessions?: ClassroomSession[];
   enrolledCourses?: ChatbotCourseInfo[];
+  publicCourses?: ChatbotCourseInfo[];
   availableCourseCount?: number;
+  externalOpen?: boolean;
+  initialPrompt?: string;
+  onOpenChange?: (open: boolean) => void;
   onNavigate?: (page: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = externalOpen !== undefined ? externalOpen : internalOpen;
+  const setOpen = (next: boolean) => {
+    setInternalOpen(next);
+    onOpenChange?.(next);
+  };
+
+  const getWelcomeText = () => {
+    if (variant === 'PUBLIC') {
+      return 'Xin chào! Mình là **Trợ lý CSKH EduConnect**. Bạn cần tìm hiểu về **học thử Demo**, **học phí 1:1**, **lịch học** hay **thanh toán Stripe**? Chọn nhanh bên dưới hoặc nhắn câu hỏi nhé!';
+    }
+    if (variant === 'TEACHER') {
+      return `Xin chào ${userName || 'Thầy/Cô'}! Mình là **Trợ lý EduConnect**. Thầy/Cô cần hỗ trợ về **Phòng dạy 1:1**, **Mở ca dạy** hay **Đơn xin nghỉ**?`;
+    }
+    if (variant === 'PARENT') {
+      return `Xin chào Quý phụ huynh ${userName || ''}! Mình có thể hướng dẫn xem **Tiến độ học tập**, **Điểm bài tập** hoặc kết nối trung tâm.`;
+    }
+    return `Xin chào ${userName || 'bạn'}! Mình là **Trợ lý CSKH EduConnect**. Bạn có thể hỏi trực tiếp *"Hôm nay tôi có lịch học không?"*, *"Buổi học tiếp theo khi nào?"* hoặc chọn nhanh bên dưới nhé!`;
+  };
+
   const [typing, setTyping] = useState(false);
   const [input, setInput] = useState('');
+  const [contactName, setContactName] = useState('');
+  const [contactInfo, setContactInfo] = useState('');
   const [messages, setMessages] = useState<ChatItem[]>([
-    {
-      id: 'welcome',
-      sender: 'bot',
-      text: `Xin chào ${userName || 'bạn'}! Mình là **Trợ lý CSKH EduConnect**. Bạn có thể hỏi trực tiếp *"Hôm nay tôi có lịch học không?"*, *"Buổi học tiếp theo khi nào?"* hoặc chọn nhanh bên dưới nhé!`,
-      time: 'Trợ lý 24/7',
-    },
+    { id: 'welcome', sender: 'bot', text: getWelcomeText(), time: 'Trợ lý 24/7' },
   ]);
   const listRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (initialPrompt && open) {
+      setInput(initialPrompt);
+    }
+  }, [initialPrompt, open]);
 
   useEffect(() => {
     if (open && listRef.current) {
@@ -312,18 +467,32 @@ export function SupportChatbot({
     setTyping(true);
 
     const reply = resolveBotReply(trimmed, {
+      variant,
       mySlots,
       pendingSlots,
       upcomingSessions,
       enrolledCourses,
+      publicCourses,
       availableCourseCount,
     });
 
     if (reply.escalate) {
-      apiRequest('/student/support/messages', {
-        method: 'POST',
-        body: JSON.stringify({ content: `[Chatbot CSKH] ${trimmed}` }),
-      }).catch(() => {});
+      if (variant === 'PUBLIC') {
+        apiRequest('/public/inquiries', {
+          method: 'POST',
+          body: JSON.stringify({
+            fullName: contactName.trim() || 'Khách truy cập',
+            contact: contactInfo.trim() || 'Chưa cung cấp',
+            courseTitle: 'Tư vấn chung',
+            message: trimmed,
+          }),
+        }).catch(() => {});
+      } else if (variant === 'STUDENT') {
+        apiRequest('/student/support/messages', {
+          method: 'POST',
+          body: JSON.stringify({ content: `[Chatbot CSKH] ${trimmed}` }),
+        }).catch(() => {});
+      }
     }
 
     setTimeout(() => {
@@ -348,12 +517,7 @@ export function SupportChatbot({
 
   const resetChat = () => {
     setMessages([
-      {
-        id: `welcome-${Date.now()}`,
-        sender: 'bot',
-        text: `Xin chào ${userName || 'bạn'}! Mình là **Trợ lý CSKH EduConnect**. Bạn có thể hỏi trực tiếp *"Hôm nay tôi có lịch học không?"*, *"Buổi học tiếp theo khi nào?"* hoặc chọn nhanh bên dưới nhé!`,
-        time: 'Trợ lý 24/7',
-      },
+      { id: `welcome-${Date.now()}`, sender: 'bot', text: getWelcomeText(), time: 'Trợ lý 24/7' },
     ]);
   };
 
@@ -372,6 +536,8 @@ export function SupportChatbot({
       </p>
     ));
 
+  const quickTopics = QUICK_TOPICS_BY_VARIANT[variant];
+
   return (
     <>
       {!open && (
@@ -389,7 +555,9 @@ export function SupportChatbot({
             <path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z" />
             <path d="M8 9h8M8 13h5" />
           </svg>
-          <span className="text-[13px] font-bold">CSKH 24/7</span>
+          <span className="text-[13px] font-bold">
+            {variant === 'PUBLIC' ? 'Chat tư vấn 24/7' : 'CSKH 24/7'}
+          </span>
         </button>
       )}
 
@@ -404,7 +572,7 @@ export function SupportChatbot({
                 <h3 className="text-[14px] font-bold leading-tight">Trợ lý CSKH EduConnect</h3>
                 <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-emerald-100">
                   <span className="h-2 w-2 rounded-full bg-emerald-300" />
-                  Tra cứu trực tiếp · Hỗ trợ 24/7
+                  {variant === 'PUBLIC' ? 'Tư vấn tự động 24/7' : 'Tra cứu trực tiếp · Hỗ trợ 24/7'}
                 </p>
               </div>
             </div>
@@ -427,6 +595,23 @@ export function SupportChatbot({
               </button>
             </div>
           </div>
+
+          {variant === 'PUBLIC' && (
+            <div className="grid grid-cols-2 gap-2 border-b border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
+              <input
+                value={contactName}
+                onChange={e => setContactName(e.target.value)}
+                placeholder="Họ tên (không bắt buộc)"
+                className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11.5px] outline-none focus:border-[#176B63]"
+              />
+              <input
+                value={contactInfo}
+                onChange={e => setContactInfo(e.target.value)}
+                placeholder="SĐT hoặc Email"
+                className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11.5px] outline-none focus:border-[#176B63]"
+              />
+            </div>
+          )}
 
           <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto bg-[#F8FAFC] p-4">
             {messages.map(m => (
@@ -467,7 +652,7 @@ export function SupportChatbot({
 
           <div className="shrink-0 border-t border-[#EDF1F5] bg-white px-3 pt-2 pb-1">
             <div className="flex gap-1.5 overflow-x-auto pb-1.5">
-              {QUICK_TOPICS.map(topic => (
+              {quickTopics.map(topic => (
                 <button
                   key={topic}
                   type="button"
@@ -485,7 +670,7 @@ export function SupportChatbot({
               type="text"
               value={input}
               onChange={e => setInput(e.target.value)}
-              placeholder="Hỏi lịch học hôm nay, khóa học..."
+              placeholder={variant === 'PUBLIC' ? 'Hỏi học phí, học thử Demo, lịch học...' : 'Nhập câu hỏi cần hỗ trợ...'}
               className="h-10 flex-1 rounded-xl border border-[#D7E0EA] bg-[#F8FAFC] px-3.5 text-[12.5px] text-[#1E293B] outline-none placeholder:text-[#94A3B8] focus:border-[#176B63] focus:bg-white"
             />
             <button
