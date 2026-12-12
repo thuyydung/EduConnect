@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useEffect, useState, type ChangeEvent, type ClipboardEvent } from 'react';
 import {
   analyzeAndSolveDocument,
   checkLocalQwenReady,
@@ -37,10 +37,57 @@ export function DocumentAiSolverPanel() {
   const [error, setError] = useState('');
   const [result, setResult] = useState<DocumentAnalysisResult | null>(null);
   const [qwenReady, setQwenReady] = useState<boolean | null>(null);
+  const [ocrProgress, setOcrProgress] = useState<number | null>(null);
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
   useEffect(() => {
     void checkLocalQwenReady().then(setQwenReady);
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (previewImageUrl) URL.revokeObjectURL(previewImageUrl);
+    };
+  }, [previewImageUrl]);
+
+  const runAnalysis = async (textToAnalyze: string) => {
+    if (!textToAnalyze.trim()) {
+      setError('Vui lòng tải tài liệu hoặc nhập nội dung bài tập tiếng Anh trước.');
+      return;
+    }
+    setError('');
+    setAnalyzing(true);
+    try {
+      const analysis = await analyzeAndSolveDocument(textToAnalyze);
+      setResult(analysis);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không phân tích được tài liệu.');
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  const processImageFile = async (file: File) => {
+    setError('');
+    if (previewImageUrl) URL.revokeObjectURL(previewImageUrl);
+    setPreviewImageUrl(URL.createObjectURL(file));
+    setScanningOcr(true);
+    setOcrProgress(0);
+    try {
+      const extracted = await scanImageWithOcr(file, pct => setOcrProgress(pct));
+      if (!extracted) {
+        setError('Không đọc được chữ từ ảnh. Hãy chọn ảnh rõ nét hơn hoặc dán trực tiếp nội dung.');
+        return;
+      }
+      setInputText(extracted);
+      await runAnalysis(extracted);
+    } catch {
+      setError('Không khởi tạo được OCR từ ảnh. Bạn vẫn có thể dán trực tiếp đề bài hoặc tải file .txt.');
+    } finally {
+      setScanningOcr(false);
+      setOcrProgress(null);
+    }
+  };
 
   const handleFileUpload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -49,47 +96,40 @@ export function DocumentAiSolverPanel() {
     setError('');
 
     if (file.type.startsWith('text/') || file.name.toLowerCase().endsWith('.txt')) {
+      if (previewImageUrl) {
+        URL.revokeObjectURL(previewImageUrl);
+        setPreviewImageUrl(null);
+      }
       const text = await file.text();
       setInputText(text);
+      await runAnalysis(text);
       return;
     }
 
     if (file.type.startsWith('image/')) {
-      setScanningOcr(true);
-      try {
-        const extracted = await scanImageWithOcr(file);
-        if (!extracted) {
-          setError('Không đọc được chữ từ ảnh. Hãy chọn ảnh rõ nét hơn hoặc dán trực tiếp nội dung.');
-        } else {
-          setInputText(extracted);
-        }
-      } catch {
-        setError('Không khởi tạo được OCR từ ảnh. Bạn vẫn có thể dán trực tiếp đề bài hoặc tải file .txt.');
-      } finally {
-        setScanningOcr(false);
-      }
+      await processImageFile(file);
       return;
     }
 
     setError('Định dạng chưa hỗ trợ. Vui lòng chọn ảnh (.png, .jpg) hoặc tệp văn bản (.txt).');
   };
 
-  const handleAnalyze = async () => {
-    if (!inputText.trim()) {
-      setError('Vui lòng tải tài liệu hoặc nhập nội dung bài tập tiếng Anh trước.');
-      return;
-    }
-    setError('');
-    setAnalyzing(true);
-    try {
-      const analysis = await analyzeAndSolveDocument(inputText);
-      setResult(analysis);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không phân tích được tài liệu.');
-    } finally {
-      setAnalyzing(false);
+  const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
+    const items = event.clipboardData?.items;
+    if (!items) return;
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          event.preventDefault();
+          void processImageFile(file);
+          return;
+        }
+      }
     }
   };
+
+  const handleAnalyze = () => runAnalysis(inputText);
 
   return (
     <div className="space-y-5">
@@ -109,11 +149,14 @@ export function DocumentAiSolverPanel() {
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[1.05fr_1.25fr]">
-        <div className="space-y-4 rounded-2xl border border-[#DCE9E7] bg-white p-5">
+        <div
+          onPaste={handlePaste}
+          className="space-y-4 rounded-2xl border border-[#DCE9E7] bg-white p-5"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-[#1E293B]">1. Nhập hoặc Quét tài liệu</h3>
+            <h3 className="text-sm font-bold text-[#1E293B]">1. Nhập, Dán ảnh (Ctrl+V) hoặc Quét tài liệu</h3>
             <label className="cursor-pointer rounded-lg border border-[#267B75]/30 bg-[#E7F2F0] px-3 py-1.5 text-xs font-semibold text-[#267B75] hover:bg-[#267B75] hover:text-white">
-              {scanningOcr ? 'Đang quét OCR...' : 'Tải ảnh đề / .txt'}
+              {scanningOcr ? `Đang quét ảnh${ocrProgress != null ? ` (${ocrProgress}%)` : '...'}` : 'Tải ảnh đề / .txt'}
               <input
                 type="file"
                 accept="image/*,.txt"
@@ -137,11 +180,30 @@ export function DocumentAiSolverPanel() {
             ))}
           </div>
 
+          {previewImageUrl && (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-[#DCE9E7] bg-[#F8FAFC] p-2.5">
+              <div className="flex items-center gap-3">
+                <img src={previewImageUrl} alt="Ảnh đề vừa tải/dán" className="h-14 w-20 rounded-lg object-cover border border-slate-200" />
+                <div className="text-xs text-slate-600">
+                  <p className="font-semibold text-[#1E293B]">Ảnh bài tập đã nhận</p>
+                  <p className="text-[11px]">{scanningOcr ? `Đang quét chữ OCR (${ocrProgress ?? 0}%)...` : 'Đã trích xuất văn bản xuống ô bên dưới'}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => { URL.revokeObjectURL(previewImageUrl); setPreviewImageUrl(null); }}
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Xóa ảnh
+              </button>
+            </div>
+          )}
+
           <textarea
-            rows={10}
+            rows={9}
             value={inputText}
             onChange={e => setInputText(e.target.value)}
-            placeholder="Dán đề thi, bài tập trắc nghiệm tiếng Anh (A/B/C/D) hoặc tải ảnh chụp bài tập..."
+            placeholder="Dán trực tiếp ảnh chụp đề bài (Ctrl+V), dán văn bản, hoặc tải ảnh/file .txt..."
             className="w-full rounded-xl border border-[#D7E0EA] bg-[#FAFCFE] p-3.5 text-[13px] leading-relaxed text-[#1E293B] outline-none focus:border-[#267B75]"
           />
 

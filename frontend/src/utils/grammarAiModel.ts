@@ -500,15 +500,28 @@ export async function analyzeAndSolveDocument(text: string): Promise<DocumentAna
   };
 }
 
-export async function scanImageWithOcr(file: File): Promise<string> {
+export async function scanImageWithOcr(
+  file: File,
+  onProgress?: (progressPct: number) => void,
+): Promise<string> {
   const tesseractUrl = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.esm.min.js';
   const mod = (await import(/* @vite-ignore */ tesseractUrl)) as {
-    createWorker: (langs: string) => Promise<{
+    createWorker: (
+      langs: string,
+      oem?: number,
+      options?: { logger?: (m: { status?: string; progress?: number }) => void },
+    ) => Promise<{
       recognize: (img: File) => Promise<{ data: { text: string } }>;
       terminate: () => Promise<void>;
     }>;
   };
-  const worker = await mod.createWorker('eng');
+  const worker = await mod.createWorker('eng', 1, {
+    logger: (m) => {
+      if (m.status === 'recognizing text' && typeof m.progress === 'number') {
+        onProgress?.(Math.round(m.progress * 100));
+      }
+    },
+  });
   try {
     const result = await worker.recognize(file);
     return (result.data.text || '').trim();
