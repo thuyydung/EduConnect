@@ -1438,7 +1438,7 @@ function Courses({
         </button>
         <button
           type="button"
-          onClick={() => setActiveTab('catalog')}
+          onClick={() => { setActiveTab('catalog'); if (catalog.length === 0) loadCourseData(); }}
           className={`rounded-lg px-4 py-2 text-[13px] font-semibold transition ${activeTab === 'catalog' ? 'bg-[#267B75] text-white shadow-xs' : 'text-[#64748B] hover:text-[#1E293B]'}`}
         >
           Khám phá &amp; Mua khóa học ({catalog.length})
