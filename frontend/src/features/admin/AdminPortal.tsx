@@ -851,8 +851,8 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                                       className="h-4 w-4 accent-amber-600"
                                     />
                                     {s.leaveRequested && (
-                                      <span className="mt-0.5 text-[10px] font-semibold text-amber-700" title={s.leaveReason || ''}>
-                                        Xin nghỉ
+                                      <span className="mt-1 max-w-[160px] rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800" title={s.leaveReason || ''}>
+                                        {s.leaveReason ? s.leaveReason : 'Đã xin nghỉ'}
                                       </span>
                                     )}
                                   </div>

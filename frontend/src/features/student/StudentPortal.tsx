@@ -662,18 +662,19 @@ function Dashboard({
             onSubmit={(e) => {
               e.preventDefault();
               if (!leaveReason.trim()) return;
-              const chosenSlotIds = Array.from(
-                new Set(
-                  leaveSessions
-                    .filter(item => selectedLeaveDates.length === 0 || selectedLeaveDates.includes(item.key))
-                    .map(item => item.slot.id),
-                ),
+              const matchedSessions = leaveSessions.filter(
+                item => selectedLeaveDates.length === 0 || selectedLeaveDates.includes(item.key),
               );
+              const chosenSlotIds = Array.from(new Set(matchedSessions.map(item => item.slot.id)));
               const fallbackSlotIds = chosenSlotIds.length > 0 ? chosenSlotIds : bookedSlots.map(s => s.id);
+              const dateLabels = Array.from(new Set(matchedSessions.map(item => item.dateStr))).join(', ');
+              const fullReason = dateLabels
+                ? `Ngày ${dateLabels}: ${leaveReason.trim()}`
+                : leaveReason.trim();
               onSendLeaveRequest(
                 fallbackSlotIds,
-                leaveReason.trim(),
-                `Đã gửi yêu cầu xin nghỉ (${selectedLeaveDates.length || leaveSessions.length || fallbackSlotIds.length} buổi): "${leaveReason.trim()}".`,
+                fullReason,
+                `Đã gửi yêu cầu xin nghỉ (${matchedSessions.length || fallbackSlotIds.length} buổi): "${fullReason}".`,
               );
               setLeaveModalOpen(false);
               setLeaveReason('');
