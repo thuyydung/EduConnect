@@ -51,13 +51,17 @@ CREATE TABLE IF NOT EXISTS enrollments (
     enrolled_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT uq_enrollment_student_course UNIQUE (student_id, course_id)
 );
+ALTER TABLE enrollments ALTER COLUMN id SET DEFAULT gen_random_uuid();
+ALTER TABLE enrollments ALTER COLUMN status SET DEFAULT 'ACTIVE';
+ALTER TABLE enrollments ALTER COLUMN enrolled_at SET DEFAULT NOW();
 CREATE INDEX IF NOT EXISTS ix_enrollments_course ON enrollments(course_id, status);
 
 -- Preserve compatibility with existing data: only booked students are enrolled automatically.
-INSERT INTO enrollments(student_id, course_id)
-SELECT DISTINCT student_id, course_id FROM schedule_slots
+INSERT INTO enrollments(id, student_id, course_id, status, enrolled_at)
+SELECT DISTINCT gen_random_uuid(), student_id, course_id, 'ACTIVE', NOW() FROM schedule_slots
 WHERE student_id IS NOT NULL AND status IN ('BOOKED', 'COMPLETED')
-ON CONFLICT (student_id, course_id) DO NOTHING;
+  AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.student_id = schedule_slots.student_id AND e.course_id = schedule_slots.course_id)
+ON CONFLICT DO NOTHING;
 
 ALTER TABLE schedule_slots ADD COLUMN IF NOT EXISTS lesson_id UUID REFERENCES lessons(id) ON DELETE SET NULL;
 ALTER TABLE schedule_slots ADD COLUMN IF NOT EXISTS record_url TEXT;
@@ -90,9 +94,11 @@ CREATE TABLE IF NOT EXISTS schedule_booking_history (
     action VARCHAR(20) NOT NULL CHECK (action IN ('BOOKED', 'CANCELLED')),
     occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE schedule_booking_history ALTER COLUMN id SET DEFAULT gen_random_uuid();
+ALTER TABLE schedule_booking_history ALTER COLUMN occurred_at SET DEFAULT NOW();
 CREATE INDEX IF NOT EXISTS ix_booking_history_student ON schedule_booking_history(student_id, occurred_at DESC);
-INSERT INTO schedule_booking_history(schedule_slot_id, student_id, action, occurred_at)
-SELECT id, student_id, 'BOOKED', created_at FROM schedule_slots
+INSERT INTO schedule_booking_history(id, schedule_slot_id, student_id, action, occurred_at)
+SELECT gen_random_uuid(), id, student_id, 'BOOKED', created_at FROM schedule_slots
 WHERE student_id IS NOT NULL AND status IN ('BOOKED', 'COMPLETED')
   AND NOT EXISTS (SELECT 1 FROM schedule_booking_history h WHERE h.schedule_slot_id = schedule_slots.id AND h.student_id = schedule_slots.student_id AND h.action = 'BOOKED');
 
@@ -125,6 +131,9 @@ CREATE TABLE IF NOT EXISTS class_sessions (
     CHECK (end_time > start_time),
     UNIQUE(schedule_slot_id, session_date)
 );
+ALTER TABLE class_sessions ALTER COLUMN id SET DEFAULT gen_random_uuid();
+ALTER TABLE class_sessions ALTER COLUMN status SET DEFAULT 'SCHEDULED';
+ALTER TABLE class_sessions ALTER COLUMN created_at SET DEFAULT NOW();
 ALTER TABLE class_sessions ADD COLUMN IF NOT EXISTS reminded_15m BOOLEAN NOT NULL DEFAULT FALSE;
 CREATE INDEX IF NOT EXISTS ix_class_sessions_student_date ON class_sessions(student_id, session_date);
 
@@ -141,11 +150,12 @@ WITH candidates AS (
           WHEN 'MONDAY' THEN 1 WHEN 'TUESDAY' THEN 2 WHEN 'WEDNESDAY' THEN 3 WHEN 'THURSDAY' THEN 4
           WHEN 'FRIDAY' THEN 5 WHEN 'SATURDAY' THEN 6 WHEN 'SUNDAY' THEN 7 ELSE 0 END)
 )
-INSERT INTO class_sessions(schedule_slot_id, course_id, lesson_id, student_id, session_date, start_time, end_time)
-SELECT c.slot_id, c.course_id, COALESCE(c.lesson_id, l.id), c.student_id, c.session_date, c.start_time, c.end_time
+INSERT INTO class_sessions(id, schedule_slot_id, course_id, lesson_id, student_id, session_date, start_time, end_time, status, created_at)
+SELECT gen_random_uuid(), c.slot_id, c.course_id, COALESCE(c.lesson_id, l.id), c.student_id, c.session_date, c.start_time, c.end_time, 'SCHEDULED', NOW()
 FROM candidates c LEFT JOIN LATERAL (
     SELECT lesson.id FROM lessons lesson WHERE lesson.course_id = c.course_id ORDER BY lesson.order_index, lesson.id
     OFFSET (c.session_no - 1) LIMIT 1
 ) l ON TRUE
 WHERE c.session_no <= c.total_sessions
-ON CONFLICT (schedule_slot_id, session_date) DO NOTHING;
+  AND NOT EXISTS (SELECT 1 FROM class_sessions cs WHERE cs.schedule_slot_id = c.slot_id AND cs.session_date = c.session_date)
+ON CONFLICT DO NOTHING;
