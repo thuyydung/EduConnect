@@ -423,7 +423,7 @@ export async function checkLocalQwenReady(): Promise<boolean> {
 export async function analyzeAndSolveDocument(text: string): Promise<DocumentAnalysisResult> {
   try {
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 60_000);
+    const timer = window.setTimeout(() => controller.abort(), 90_000);
     const qwenRes = await fetch('/local-ai/solve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

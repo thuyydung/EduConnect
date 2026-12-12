@@ -35,35 +35,19 @@ def get_llm() -> Llama:
         if not Path(MODEL_PATH).exists():
             _load_error = f"Model file not found: {MODEL_PATH}"
             raise FileNotFoundError(_load_error)
-        threads = max(2, min(8, (os.cpu_count() or 4) - 1))
+        threads = max(4, os.cpu_count() or 6)
         _llm = Llama(
             model_path=MODEL_PATH,
-            n_ctx=2048,
+            n_ctx=1024,
+            n_batch=512,
             n_threads=threads,
             verbose=False,
         )
         return _llm
 
 
-SYSTEM_PROMPT = """Bạn là gia sư tiếng Anh chuyên nghiệp của nền tảng EduConnect 1:1.
-Nhiệm vụ: Phân tích tài liệu hoặc đề bài tiếng Anh học viên gửi lên và trả về DUY NHẤT một JSON hợp lệ (không thêm chữ ngoài JSON) theo đúng cấu trúc sau:
-{
-  "docType": "EXERCISE" hoặc "THEORY_NOTE",
-  "overallTopicLabelVi": "Tên chủ điểm ngữ pháp chính bằng tiếng Việt",
-  "summaryNote": "Tóm tắt ngắn gọn kết quả phân tích bằng tiếng Việt",
-  "questions": [
-    {
-      "index": 1,
-      "rawText": "Nguyên văn câu hỏi",
-      "topicLabelVi": "Chủ điểm ngữ pháp của câu (tiếng Việt)",
-      "predictedAnswer": "Đáp án đúng (ví dụ: A. a)",
-      "cues": ["Dấu hiệu nhận biết 1", "Dấu hiệu nhận biết 2"],
-      "formula": "Công thức ngữ pháp áp dụng",
-      "explanation": "Giải thích chi tiết, dễ hiểu bằng tiếng Việt vì sao chọn đáp án này và loại các đáp án khác."
-    }
-  ]
-}
-Lưu ý: Nếu có câu hỏi trắc nghiệm (A/B/C/D), điền khuyết, sửa lỗi sai hoặc viết lại câu, hãy giải từng câu chính xác."""
+SYSTEM_PROMPT = """Bạn là gia sư tiếng Anh EduConnect. Hãy phân tích và trả về DUY NHẤT JSON hợp lệ:
+{"docType":"EXERCISE","overallTopicLabelVi":"Chủ điểm","summaryNote":"Tóm tắt ngắn tiếng Việt","questions":[{"index":1,"rawText":"Câu hỏi","topicLabelVi":"Chủ điểm câu","predictedAnswer":"Đáp án (vd: A. a)","cues":["Dấu hiệu ngắn"],"formula":"Công thức","explanation":"Giải thích ngắn gọn bằng tiếng Việt"}]}"""
 
 
 def extract_json_object(raw_text: str) -> dict:
@@ -85,8 +69,8 @@ def solve_with_qwen(text: str) -> dict:
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": f"Hãy phân tích và giải chi tiết tài liệu/bài tập sau:\n\n{text[:3000]}"},
             ],
-            temperature=0.15,
-            max_tokens=900,
+            temperature=0.1,
+            max_tokens=320,
         )
     content = response["choices"][0]["message"]["content"]
     try:
