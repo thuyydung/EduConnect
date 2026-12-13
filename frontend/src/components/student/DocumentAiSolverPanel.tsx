@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent, type ClipboardEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type ClipboardEvent } from 'react';
 import {
   analyzeAndSolveDocument,
   checkLocalQwenReady,
@@ -8,6 +8,9 @@ import {
 
 export function DocumentAiSolverPanel() {
   const [inputText, setInputText] = useState('');
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const [scanningOcr, setScanningOcr] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState('');
@@ -111,6 +114,58 @@ export function DocumentAiSolverPanel() {
 
   const handleAnalyze = () => runAnalysis(inputText);
 
+  const stopStream = () => {
+    streamRef.current?.getTracks().forEach(t => t.stop());
+    streamRef.current = null;
+  };
+
+  const closeScanner = () => {
+    stopStream();
+    setScannerOpen(false);
+  };
+
+  const openScanner = async () => {
+    setError('');
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError('Trình duyệt không hỗ trợ camera. Hãy dùng nút "Tải ảnh" thay thế.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false,
+      });
+      streamRef.current = stream;
+      setScannerOpen(true);
+      setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          void videoRef.current.play().catch(() => undefined);
+        }
+      }, 50);
+    } catch {
+      setError('Không mở được camera. Hãy cho phép quyền camera cho trang web rồi thử lại.');
+    }
+  };
+
+  const captureScan = async () => {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const blob: Blob | null = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    closeScanner();
+    if (!blob) {
+      setError('Không chụp được ảnh từ camera.');
+      return;
+    }
+    await processImageFile(new File([blob], 'scan.png', { type: 'image/png' }));
+  };
+
+  useEffect(() => () => stopStream(), []);
+
   return (
     <div className="space-y-5">
       <div className="rounded-2xl border border-[#DCE9E7] bg-gradient-to-r from-[#267B75] to-[#1D625D] p-6 text-white shadow-sm">
@@ -137,27 +192,42 @@ export function DocumentAiSolverPanel() {
             <h3 className="text-sm font-bold text-[#1E293B]">1. Nhập, Dán ảnh (Ctrl+V) hoặc Quét tài liệu</h3>
             <div className="flex flex-wrap gap-2">
               <label className="cursor-pointer rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-[#267B75] hover:text-[#267B75]">
-                Tải ảnh / file .txt
+                Tải ảnh / PDF / Word / .txt
                 <input
                   type="file"
-                  accept="image/*,.txt"
+                  accept="image/*,.pdf,.docx,.txt"
                   className="hidden"
                   onChange={handleFileUpload}
                   disabled={scanningOcr}
                 />
               </label>
-              <label className="cursor-pointer rounded-lg border border-[#267B75]/30 bg-[#E7F2F0] px-3 py-1.5 text-xs font-semibold text-[#267B75] hover:bg-[#267B75] hover:text-white">
-                {scanningOcr ? `Đang quét tài liệu${ocrProgress != null ? ` (${ocrProgress}%)` : '...'}` : 'Quét tài liệu (Ảnh / PDF / Word)'}
-                <input
-                  type="file"
-                  accept="image/*,.pdf,.docx"
-                  className="hidden"
-                  onChange={handleFileUpload}
-                  disabled={scanningOcr}
-                />
-              </label>
+              <button
+                type="button"
+                onClick={() => void openScanner()}
+                disabled={scanningOcr}
+                className="rounded-lg border border-[#267B75]/30 bg-[#E7F2F0] px-3 py-1.5 text-xs font-semibold text-[#267B75] hover:bg-[#267B75] hover:text-white disabled:opacity-50"
+              >
+                {scanningOcr ? `Đang quét tài liệu${ocrProgress != null ? ` (${ocrProgress}%)` : '...'}` : '📷 Quét tài liệu (Camera)'}
+              </button>
             </div>
           </div>
+
+          {scannerOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+              <div className="w-full max-w-2xl space-y-3 rounded-2xl bg-white p-4 shadow-2xl">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-sm font-bold text-[#1E293B]">Quét tài liệu bằng camera</h4>
+                  <button type="button" onClick={closeScanner} className="text-xs font-semibold text-slate-500 hover:text-slate-800">Đóng</button>
+                </div>
+                <video ref={videoRef} autoPlay playsInline muted className="aspect-video w-full rounded-xl bg-black object-contain" />
+                <p className="text-[11px] text-slate-500">Đặt đề bài vào giữa khung hình, đủ sáng và rõ chữ rồi bấm chụp.</p>
+                <div className="flex justify-end gap-2">
+                  <button type="button" onClick={closeScanner} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600">Hủy</button>
+                  <button type="button" onClick={() => void captureScan()} className="rounded-lg bg-[#267B75] px-4 py-2 text-xs font-bold text-white hover:bg-[#1D625D]">Chụp &amp; quét</button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {previewImageUrl && (
             <div className="flex items-center justify-between gap-3 rounded-xl border border-[#DCE9E7] bg-[#F8FAFC] p-2.5">
