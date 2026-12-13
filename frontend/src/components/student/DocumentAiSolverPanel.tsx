@@ -9,6 +9,7 @@ import {
 export function DocumentAiSolverPanel() {
   const [inputText, setInputText] = useState('');
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [cameraFacing, setCameraFacing] = useState<'environment' | 'user'>('environment');
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [scanningOcr, setScanningOcr] = useState(false);
@@ -124,6 +125,31 @@ export function DocumentAiSolverPanel() {
     setScannerOpen(false);
   };
 
+  const startStream = async (facing: 'environment' | 'user') => {
+    stopStream();
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { exact: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false,
+      });
+    } catch {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false,
+      });
+    }
+    streamRef.current = stream;
+    setCameraFacing(facing);
+    setScannerOpen(true);
+    setTimeout(() => {
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        void videoRef.current.play().catch(() => undefined);
+      }
+    }, 50);
+  };
+
   const openScanner = async () => {
     setError('');
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -131,20 +157,17 @@ export function DocumentAiSolverPanel() {
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-        audio: false,
-      });
-      streamRef.current = stream;
-      setScannerOpen(true);
-      setTimeout(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          void videoRef.current.play().catch(() => undefined);
-        }
-      }, 50);
+      await startStream('environment');
     } catch {
       setError('Không mở được camera. Hãy cho phép quyền camera cho trang web rồi thử lại.');
+    }
+  };
+
+  const switchCamera = async () => {
+    try {
+      await startStream(cameraFacing === 'environment' ? 'user' : 'environment');
+    } catch {
+      setError('Không đổi được camera.');
     }
   };
 
@@ -221,9 +244,14 @@ export function DocumentAiSolverPanel() {
                 </div>
                 <video ref={videoRef} autoPlay playsInline muted className="aspect-video w-full rounded-xl bg-black object-contain" />
                 <p className="text-[11px] text-slate-500">Đặt đề bài vào giữa khung hình, đủ sáng và rõ chữ rồi bấm chụp.</p>
-                <div className="flex justify-end gap-2">
-                  <button type="button" onClick={closeScanner} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600">Hủy</button>
-                  <button type="button" onClick={() => void captureScan()} className="rounded-lg bg-[#267B75] px-4 py-2 text-xs font-bold text-white hover:bg-[#1D625D]">Chụp &amp; quét</button>
+                <div className="flex items-center justify-between gap-2">
+                  <button type="button" onClick={() => void switchCamera()} className="rounded-lg border border-[#267B75]/30 bg-[#E7F2F0] px-3 py-2 text-xs font-semibold text-[#267B75]">
+                    🔄 Đổi camera ({cameraFacing === 'environment' ? 'đang dùng camera sau' : 'đang dùng camera trước'})
+                  </button>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={closeScanner} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600">Hủy</button>
+                    <button type="button" onClick={() => void captureScan()} className="rounded-lg bg-[#267B75] px-4 py-2 text-xs font-bold text-white hover:bg-[#1D625D]">Chụp &amp; quét</button>
+                  </div>
                 </div>
               </div>
             </div>
