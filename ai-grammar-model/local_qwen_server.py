@@ -159,31 +159,55 @@ def extract_text_from_upload(file_name: str, mime_type: str, data_base64: str) -
     if lower_name.endswith(".txt") or mime_type.startswith("text/"):
         return raw_bytes.decode("utf-8", errors="ignore").strip()
 
-    # Image OCR via Pillow normalization + Windows built-in OCR engine
-    img = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
-    if img.width < 800:
-        scale = max(2, int(900 / max(1, img.width)))
-        img = img.resize((img.width * scale, img.height * scale), Image.Resampling.LANCZOS)
+    # Image OCR: build several enhanced variants, keep the best OCR result
+    from PIL import ImageFilter, ImageOps, ImageStat
+
+    img = Image.open(io.BytesIO(raw_bytes))
+    img = ImageOps.exif_transpose(img).convert("RGB")
+    target_w = 2000
+    if img.width != target_w and img.width < 2400:
+        ratio = target_w / max(1, img.width)
+        img = img.resize((int(img.width * ratio), int(img.height * ratio)), Image.Resampling.LANCZOS)
+
+    gray = ImageOps.autocontrast(ImageOps.grayscale(img), cutoff=2)
+    gray = gray.filter(ImageFilter.SHARPEN)
+    variants = [gray]
+    if ImageStat.Stat(gray).mean[0] < 110:  # dark background (screen photo / dark theme)
+        variants.insert(0, ImageOps.invert(gray))
+    else:
+        variants.append(ImageOps.invert(gray))
+    variants.append(gray.point(lambda p: 255 if p > 140 else 0))
+
+    def score(text: str) -> int:
+        words = re.findall(r"[A-Za-z]{2,}", text)
+        return sum(len(w) for w in words)
 
     script_path = Path(__file__).resolve().parent / "win_ocr.ps1"
-    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
-        tmp_path = tmp.name
-    try:
-        img.save(tmp_path, format="PNG")
-        proc = subprocess.run(
-            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script_path), "-ImagePath", tmp_path],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="ignore",
-            timeout=20,
-        )
-        return (proc.stdout or "").strip()
-    finally:
+    best = ""
+    for variant in variants:
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
+            tmp_path = tmp.name
         try:
-            os.remove(tmp_path)
-        except OSError:
+            variant.convert("RGB").save(tmp_path, format="PNG")
+            proc = subprocess.run(
+                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script_path), "-ImagePath", tmp_path],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="ignore",
+                timeout=30,
+            )
+            text = (proc.stdout or "").strip()
+            if score(text) > score(best):
+                best = text
+        except subprocess.TimeoutExpired:
             pass
+        finally:
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+    return best
 
 
 class Handler(BaseHTTPRequestHandler):
