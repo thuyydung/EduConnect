@@ -6,7 +6,6 @@ import { SupportChatbot } from '../../components/common/SupportChatbot';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiRequest } from '../../services/apiClient';
 import { formatVnd, getCourseFee } from '../../types/curriculum';
-import type { UserRole } from '../../types/auth';
 
 interface PublicLevel {
   id: string;
@@ -48,13 +47,6 @@ interface ChatMessage {
   text: string;
   time: string;
 }
-
-const ROLE_HOME: Record<UserRole, string> = {
-  STUDENT: '/student',
-  TEACHER: '/teacher',
-  ADMIN: '/admin',
-  PARENT: '/parent',
-};
 
 const FALLBACK_DEMO_LEVELS: PublicLevel[] = [
   {
@@ -314,7 +306,7 @@ const STUDENT_TESTIMONIALS = [
 ];
 
 export default function HomePage() {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, logout } = useAuth();
   const [catalog, setCatalog] = useState<PublicCatalog>({ levels: [], courses: [] });
   const [loading, setLoading] = useState(true);
   const [selectedLevel, setSelectedLevel] = useState<string>('');
@@ -547,30 +539,28 @@ export default function HomePage() {
           </nav>
 
           <div className="flex items-center gap-2.5">
-            {isAuthenticated && user ? (
-              <Link
-                to={ROLE_HOME[user.role]}
-                className="inline-flex min-h-10 items-center justify-center rounded-xl bg-[#267B75] px-4 text-sm font-semibold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#1D625D] hover:shadow-md"
-              >
-                Vào lớp học
-              </Link>
-            ) : (
-              <>
-                <Link
-                  to="/login"
-                  className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[#DCE9E7] bg-white px-4 text-sm font-semibold text-[#334155] transition hover:border-[#B7D7D3] hover:bg-[#F8FBFA]"
-                >
-                  Đăng nhập
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => setChatOpen(true)}
-                  className="inline-flex min-h-10 items-center justify-center rounded-xl bg-[#267B75] px-4 text-sm font-semibold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#1D625D] hover:shadow-md"
-                >
-                  Tư vấn ngay
-                </button>
-              </>
-            )}
+            <Link
+              to="/login"
+              onClick={() => {
+                if (isAuthenticated) {
+                  logout();
+                }
+              }}
+              className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[#DCE9E7] bg-white px-4 text-sm font-semibold text-[#334155] transition hover:border-[#B7D7D3] hover:bg-[#F8FBFA]"
+            >
+              Đăng nhập
+            </Link>
+            <Link
+              to="/login?mode=register"
+              onClick={() => {
+                if (isAuthenticated) {
+                  logout();
+                }
+              }}
+              className="inline-flex min-h-10 items-center justify-center rounded-xl bg-[#267B75] px-4 text-sm font-semibold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#1D625D] hover:shadow-md"
+            >
+              Đăng ký
+            </Link>
           </div>
         </header>
       </div>
