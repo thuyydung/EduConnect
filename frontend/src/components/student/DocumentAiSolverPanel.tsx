@@ -6,32 +6,8 @@ import {
   type DocumentAnalysisResult,
 } from '../../utils/grammarAiModel';
 
-const SAMPLE_WORKSHEETS = [
-  {
-    label: 'Đề mẫu 1: Thì & Bị động',
-    content: `1. She usually ____ to school by bus every morning. A. go B. goes C. is going D. went
-2. By the time we arrived at the station, the train ____ already ____. A. has/left B. had/left C. was/leaving D. will/leave
-3. This historic bridge ____ in 1995 by local engineers. A. built B. was built C. has built D. is building
-4. The report must ____ before Friday afternoon. A. submit B. be submitted C. submitted D. be submitting`,
-  },
-  {
-    label: 'Đề mẫu 2: Điều kiện & Tường thuật',
-    content: `1. If I ____ you, I would practice speaking English every day. A. am B. was C. were D. will be
-2. If she had studied harder, she ____ the scholarship last year. A. would pass B. would have passed C. will pass D. passed
-3. She said that she ____ to Ho Chi Minh City the next day. A. will go B. would go C. goes D. went
-4. The teacher told us ____ our cameras during the 1:1 lesson. A. turn on B. to turn on C. turning on D. turned on`,
-  },
-  {
-    label: 'Đề mẫu 3: Mệnh đề QH & Giới từ',
-    content: `1. The woman ____ lives next door is a famous IELTS teacher. A. which B. who C. whom D. whose
-2. The student ____ essay won first prize is from Hanoi. A. who B. which C. whose D. whom
-3. My English class starts ____ 7:30 p.m. ____ Mondays and Wednesdays. A. in/on B. at/on C. on/at D. at/in
-4. Neither the teacher nor the students ____ in the classroom right now. A. is B. are C. was D. has`,
-  },
-];
-
 export function DocumentAiSolverPanel() {
-  const [inputText, setInputText] = useState(SAMPLE_WORKSHEETS[0].content);
+  const [inputText, setInputText] = useState('');
   const [scanningOcr, setScanningOcr] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState('');
@@ -159,29 +135,28 @@ export function DocumentAiSolverPanel() {
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-[#1E293B]">1. Nhập, Dán ảnh (Ctrl+V) hoặc Quét tài liệu</h3>
-            <label className="cursor-pointer rounded-lg border border-[#267B75]/30 bg-[#E7F2F0] px-3 py-1.5 text-xs font-semibold text-[#267B75] hover:bg-[#267B75] hover:text-white">
-              {scanningOcr ? `Đang quét tài liệu${ocrProgress != null ? ` (${ocrProgress}%)` : '...'}` : 'Quét tài liệu (Ảnh / PDF / Word)'}
-              <input
-                type="file"
-                accept="image/*,.pdf,.docx,.txt"
-                className="hidden"
-                onChange={handleFileUpload}
-                disabled={scanningOcr}
-              />
-            </label>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {SAMPLE_WORKSHEETS.map(sample => (
-              <button
-                key={sample.label}
-                type="button"
-                onClick={() => { setInputText(sample.content); setError(''); }}
-                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-[#267B75] hover:text-[#267B75]"
-              >
-                {sample.label}
-              </button>
-            ))}
+            <div className="flex flex-wrap gap-2">
+              <label className="cursor-pointer rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-[#267B75] hover:text-[#267B75]">
+                Tải ảnh / file .txt
+                <input
+                  type="file"
+                  accept="image/*,.txt"
+                  className="hidden"
+                  onChange={handleFileUpload}
+                  disabled={scanningOcr}
+                />
+              </label>
+              <label className="cursor-pointer rounded-lg border border-[#267B75]/30 bg-[#E7F2F0] px-3 py-1.5 text-xs font-semibold text-[#267B75] hover:bg-[#267B75] hover:text-white">
+                {scanningOcr ? `Đang quét tài liệu${ocrProgress != null ? ` (${ocrProgress}%)` : '...'}` : 'Quét tài liệu (Ảnh / PDF / Word)'}
+                <input
+                  type="file"
+                  accept="image/*,.pdf,.docx"
+                  className="hidden"
+                  onChange={handleFileUpload}
+                  disabled={scanningOcr}
+                />
+              </label>
+            </div>
           </div>
 
           {previewImageUrl && (
