@@ -17,7 +17,19 @@ import java.util.stream.Collectors;
 public class GlobalApiExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, String>> constraintConflict(DataIntegrityViolationException ex) {
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", "Thao tác xung đột với dữ liệu hiện có hoặc một lịch vừa được đặt."));
+        Throwable root = ex.getMostSpecificCause();
+        String raw = root != null && root.getMessage() != null ? root.getMessage().toLowerCase() : "";
+        String msg;
+        if (raw.contains("value too long") || raw.contains("character varying")) {
+            msg = "Dữ liệu vượt quá độ dài cột trong database (nếu đang lưu ảnh đại diện, hãy khởi động lại backend để cập nhật cột avatar_url TEXT).";
+        } else if (raw.contains("foreign key") || raw.contains("violates foreign key") || raw.contains("still referenced")) {
+            msg = "Không thể thực hiện vì dữ liệu đang được liên kết với buổi học, khóa học hoặc học viên khác.";
+        } else if (raw.contains("duplicate key") || raw.contains("unique constraint")) {
+            msg = "Dữ liệu bị trùng (email, mã lớp hoặc khung giờ đã tồn tại).";
+        } else {
+            msg = "Thao tác xung đột với dữ liệu hiện có hoặc một lịch vừa được đặt.";
+        }
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", msg));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

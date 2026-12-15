@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { apiRequest } from '../services/apiClient';
 import type { AuthState, AuthUser, LoginCredentials, RegisterCredentials } from '../types/auth';
 
@@ -77,6 +77,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(user));
     setAuth(prev => ({ ...prev, user }));
   };
+
+  useEffect(() => {
+    if (!auth.token) return;
+    let active = true;
+    apiRequest<AuthUser>('/auth/me')
+      .then((me) => {
+        if (!active || !me) return;
+        localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(me));
+        setAuth(prev => (prev.token ? { ...prev, user: me } : prev));
+      })
+      .catch(() => { /* ignore transient offline errors */ });
+    return () => { active = false; };
+  }, [auth.token]);
 
   return (
     <AuthContext.Provider value={{ ...auth, login, register, logout, updateUser }}>

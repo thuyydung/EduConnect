@@ -21,6 +21,8 @@ public class SchemaMigrationRunner implements CommandLineRunner {
         String[] statements = {
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_chat_id VARCHAR(64)",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_verified_at TIMESTAMPTZ",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT",
+            "ALTER TABLE users ALTER COLUMN avatar_url TYPE TEXT",
             "ALTER TABLE courses ADD COLUMN IF NOT EXISTS class_code VARCHAR(30)",
             "ALTER TABLE schedule_slots ADD COLUMN IF NOT EXISTS approval_status VARCHAR(20)",
             "ALTER TABLE schedule_slots ADD COLUMN IF NOT EXISTS payment_ref VARCHAR(150)",
