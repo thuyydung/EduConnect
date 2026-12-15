@@ -177,23 +177,40 @@ function resolvePublicReply(q: string, publicCourses: ChatbotCourseInfo[]): { te
 function resolveTeacherReply(q: string, ctx: BotContextData): { text: string; action?: BotAction } {
   const now = new Date();
   const todayIso = toIsoDateLocal(now);
+  const todayIdx = now.getDay();
   const tomorrow = new Date(now);
   tomorrow.setDate(now.getDate() + 1);
   const tomorrowIso = toIsoDateLocal(tomorrow);
+  const tomorrowIdx = tomorrow.getDay();
 
   if (q.includes('hom nay') || q.includes('ngay mai') || q.includes('tiep theo') || q.includes('sap toi') || q.includes('day khong')) {
     const isTomorrow = q.includes('ngay mai');
     const targetIso = isTomorrow ? tomorrowIso : todayIso;
-    const labelDay = isTomorrow ? `Ngày mai (${targetIso})` : `Hôm nay (${todayIso})`;
+    const targetIdx = isTomorrow ? tomorrowIdx : todayIdx;
+    const labelDay = isTomorrow
+      ? `Ngày mai (${WEEKDAY_VN_NAMES[targetIdx]}, ${targetIso})`
+      : `Hôm nay (${WEEKDAY_VN_NAMES[targetIdx]}, ${todayIso})`;
     const matches = ctx.upcomingSessions.filter(s => s.sessionDate === targetIso);
-    if (matches.length > 0 && !q.includes('tiep theo') && !q.includes('sap toi')) {
-      const lines = matches
-        .map(s => `• **${s.startTime.slice(0, 5)} – ${s.endTime.slice(0, 5)}**: ${s.courseTitle}${s.studentName ? ` (HV: ${s.studentName})` : ''}`)
-        .join('\n');
-      return {
-        text: `${labelDay} thầy/cô có **${matches.length} buổi dạy**:\n${lines}`,
-        action: { label: 'Mở Phòng dạy 1:1 →', target: 'classroom' },
-      };
+    const weeklyMatches = ctx.mySlots.filter(s => getDayIndex(s.dayOfWeek) === targetIdx);
+    if (!q.includes('tiep theo') && !q.includes('sap toi')) {
+      if (matches.length > 0) {
+        const lines = matches
+          .map(s => `• **${s.startTime.slice(0, 5)} – ${s.endTime.slice(0, 5)}**: ${s.courseTitle}${s.studentName ? ` (HV: ${s.studentName})` : ''}`)
+          .join('\n');
+        return {
+          text: `${labelDay} thầy/cô có **${matches.length} buổi dạy**:\n${lines}`,
+          action: { label: 'Mở Phòng dạy 1:1 →', target: 'classroom' },
+        };
+      }
+      if (weeklyMatches.length > 0) {
+        const lines = weeklyMatches
+          .map(s => `• **${s.startTime.slice(0, 5)} – ${s.endTime.slice(0, 5)}**: ${s.courseTitle}`)
+          .join('\n');
+        return {
+          text: `${labelDay} thầy/cô có **${weeklyMatches.length} ca dạy cố định**:\n${lines}`,
+          action: { label: 'Mở Phòng dạy 1:1 →', target: 'classroom' },
+        };
+      }
     }
     if (ctx.upcomingSessions.length > 0) {
       const top3 = ctx.upcomingSessions
@@ -204,6 +221,18 @@ function resolveTeacherReply(q: string, ctx: BotContextData): { text: string; ac
         text: q.includes('hom nay') || q.includes('ngay mai')
           ? `${labelDay} thầy/cô **không có lịch dạy nào**.\nCác buổi dạy sắp tới:\n${top3}`
           : `Các buổi dạy 1:1 sắp tới của thầy/cô:\n${top3}`,
+        action: { label: 'Mở Phòng dạy 1:1 →', target: 'classroom' },
+      };
+    }
+    if (ctx.mySlots.length > 0) {
+      const list = ctx.mySlots
+        .slice(0, 5)
+        .map(s => `• **${formatDayShort(s.dayOfWeek)} · ${s.startTime.slice(0, 5)}–${s.endTime.slice(0, 5)}** — ${s.courseTitle}`)
+        .join('\n');
+      return {
+        text: q.includes('hom nay') || q.includes('ngay mai')
+          ? `${labelDay} thầy/cô **không có ca dạy nào**.\nLịch dạy cố định hàng tuần:\n${list}`
+          : `Lịch dạy cố định hàng tuần của thầy/cô:\n${list}`,
         action: { label: 'Mở Phòng dạy 1:1 →', target: 'classroom' },
       };
     }
@@ -531,8 +560,10 @@ export function SupportChatbot({
   }, [messages, typing, open]);
 
   const buildContextSummary = () => {
-    const todayIso = toIsoDateLocal(new Date());
-    const parts: string[] = [`Ngày hôm nay: ${todayIso}`];
+    const now = new Date();
+    const todayIso = toIsoDateLocal(now);
+    const todayVn = WEEKDAY_VN_NAMES[now.getDay()];
+    const parts: string[] = [`Ngày hôm nay: ${todayVn}, ${todayIso}`];
     if (variant === 'PUBLIC') {
       if (publicCourses.length > 0) {
         parts.push(`Khóa học đang mở (${publicCourses.length}): ${publicCourses.slice(0, 8).map(c => `${c.title} (GV: ${c.teacherName}${c.fee ? `, ${c.fee.toLocaleString('vi-VN')}đ` : ''})`).join('; ')}`);
@@ -545,13 +576,16 @@ export function SupportChatbot({
       if (averageScore) parts.push(`Điểm bài tập TB: ${averageScore}`);
     }
     if (enrolledCourses.length > 0) {
-      parts.push(`Khóa học đang học: ${enrolledCourses.map(c => `${c.title} (GV: ${c.teacherName}, ${c.completedLessons ?? 0}/${c.totalSessions ?? 0} buổi)`).join('; ')}`);
+      const courseLabel = variant === 'TEACHER' ? 'Khóa học phụ trách' : 'Khóa học đang học';
+      parts.push(`${courseLabel}: ${enrolledCourses.map(c => `${c.title} (GV: ${c.teacherName}, ${c.completedLessons ?? 0}/${c.totalSessions ?? 0} buổi)`).join('; ')}`);
     }
     if (mySlots.length > 0) {
       parts.push(`Lịch cố định tuần: ${mySlots.map(s => `${formatDayShort(s.dayOfWeek)} ${s.startTime.slice(0, 5)}-${s.endTime.slice(0, 5)} (${s.courseTitle})`).join('; ')}`);
     }
     if (upcomingSessions.length > 0) {
-      parts.push(`Các buổi học sắp tới: ${upcomingSessions.slice(0, 5).map(s => `${s.sessionDate} ${s.startTime.slice(0, 5)}-${s.endTime.slice(0, 5)} (${s.courseTitle})`).join('; ')}`);
+      parts.push(`Các buổi học sắp tới: ${upcomingSessions.slice(0, 5).map(s => `${s.sessionDate} ${s.startTime.slice(0, 5)}-${s.endTime.slice(0, 5)} (${s.courseTitle}${s.studentName ? ` - HV: ${s.studentName}` : ''})`).join('; ')}`);
+    } else if (mySlots.length > 0) {
+      parts.push('Chưa có buổi học cụ thể sắp tới (đối chiếu lịch cố định tuần ở trên theo thứ hôm nay).');
     } else {
       parts.push('Không có buổi học sắp tới.');
     }
@@ -674,20 +708,27 @@ export function SupportChatbot({
         <button
           type="button"
           onClick={() => setOpen(true)}
+          title="Mở Trợ lý CSKH EduConnect 24/7"
           aria-label="Mở Trợ lý CSKH EduConnect"
-          className="fixed bottom-16 right-5 z-40 flex items-center gap-2.5 rounded-full bg-gradient-to-r from-[#0F6352] to-[#176B63] px-4 py-3 text-white shadow-[0_10px_26px_rgba(15,99,82,0.35)] transition hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(15,99,82,0.45)]"
+          className="group fixed bottom-16 right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-[#0F6352] to-[#094D3E] text-white shadow-[0_10px_28px_rgba(15,99,82,0.4)] ring-4 ring-white/85 transition duration-200 hover:-translate-y-1 hover:scale-105 hover:shadow-[0_14px_34px_rgba(15,99,82,0.5)]"
         >
-          <span className="relative flex h-2.5 w-2.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-75" />
-            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-300" />
+          <span className="absolute -right-0.5 -top-0.5 flex h-3.5 w-3.5">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+            <span className="relative inline-flex h-3.5 w-3.5 rounded-full border-2 border-white bg-emerald-400" />
           </span>
-          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z" />
-            <path d="M8 9h8M8 13h5" />
+          {/* Cute EduConnect Owl-Bot Mascot */}
+          <svg viewBox="0 0 48 48" className="h-9 w-9 transition-transform duration-200 group-hover:scale-110" fill="none" aria-hidden="true">
+            <path d="M12 15L9 8L17 12" fill="#FDE68A" />
+            <path d="M36 15L39 8L31 12" fill="#FDE68A" />
+            <circle cx="24" cy="25" r="14" fill="#FFFFFF" />
+            <ellipse cx="18.5" cy="24" rx="4.2" ry="4.5" fill="#0F6352" />
+            <ellipse cx="29.5" cy="24" rx="4.2" ry="4.5" fill="#0F6352" />
+            <circle cx="19.8" cy="22.8" r="1.4" fill="#FFFFFF" />
+            <circle cx="30.8" cy="22.8" r="1.4" fill="#FFFFFF" />
+            <path d="M22 28.5L24 31.5L26 28.5Z" fill="#F59E0B" />
+            <circle cx="14.5" cy="28.5" r="2" fill="#FCA5A5" opacity="0.7" />
+            <circle cx="33.5" cy="28.5" r="2" fill="#FCA5A5" opacity="0.7" />
           </svg>
-          <span className="text-[13px] font-bold">
-            {variant === 'PUBLIC' ? 'Chat tư vấn 24/7' : 'CSKH 24/7'}
-          </span>
         </button>
       )}
 

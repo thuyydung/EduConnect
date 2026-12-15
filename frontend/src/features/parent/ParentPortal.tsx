@@ -18,6 +18,11 @@ interface AttendanceItem {
   id: string;
   slotId: string;
   present: boolean;
+  excused?: boolean;
+  score?: number | null;
+  notes?: string | null;
+  sessionDate?: string | null;
+  courseTitle?: string | null;
   recordedAt: string;
 }
 
@@ -304,10 +309,12 @@ export default function ParentPortal({ onLogout }: { onLogout?: () => void }) {
   const progressPct = totalSessionsSum > 0 ? `${Math.round((completedSum / totalSessionsSum) * 100)}%` : '--%';
 
   const gradedFiltered = filteredSubmissions.filter(s => s.score != null);
+  const gradedSessionScores = filteredAttendance.filter(a => a.score != null).map(a => Number(a.score));
+  const combinedScores = [...gradedFiltered.map(s => Number(s.score)), ...gradedSessionScores];
   const avgScoreText = isUnfiltered && summary && summary.averageScore != null
     ? Number(summary.averageScore).toFixed(1)
-    : gradedFiltered.length
-      ? (gradedFiltered.reduce((sum, s) => sum + Number(s.score), 0) / gradedFiltered.length).toFixed(1)
+    : combinedScores.length
+      ? (combinedScores.reduce((sum, sc) => sum + sc, 0) / combinedScores.length).toFixed(1)
       : '--';
 
   const completedText = isUnfiltered && summary ? String(summary.completedSessions) : String(completedSum);
@@ -315,7 +322,28 @@ export default function ParentPortal({ onLogout }: { onLogout?: () => void }) {
     ? String(summary.scheduledSessions)
     : String(filteredCourses.reduce((sum, c) => sum + (c.scheduledSessions || 0), 0));
 
-  const feedbackItems = filteredSubmissions.filter(s => s.feedback && s.feedback.trim().length > 0);
+  const feedbackItems = [
+    ...filteredSubmissions
+      .filter(s => s.feedback && s.feedback.trim().length > 0)
+      .map(s => ({
+        id: `sub-${s.id}`,
+        lessonTitle: s.lessonTitle,
+        courseTitle: s.courseTitle,
+        score: s.score,
+        feedback: s.feedback || '',
+        createdAt: s.submittedAt,
+      })),
+    ...filteredAttendance
+      .filter(a => (a.notes && a.notes.trim().length > 0) || a.score != null)
+      .map(a => ({
+        id: `att-${a.id}`,
+        lessonTitle: a.sessionDate ? `Buổi học ${a.sessionDate}` : 'Nhận xét buổi học 1:1',
+        courseTitle: a.courseTitle || 'Lớp học 1:1',
+        score: a.score ?? null,
+        feedback: a.notes?.trim() || (a.score != null ? `Điểm đánh giá buổi học: ${Number(a.score).toFixed(1)}/10` : ''),
+        createdAt: a.recordedAt,
+      })),
+  ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   const chartSubmissions = [...gradedFiltered].reverse().slice(-8);
 
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -883,8 +911,10 @@ export default function ParentPortal({ onLogout }: { onLogout?: () => void }) {
                         ) : (
                           filteredSubmissions.map(s => (
                             <tr key={s.id} className="hover:bg-[#FAFDFC]">
-                              <td className="px-4 py-3.5 font-medium text-[#475569]">
-                                {new Date(s.submittedAt).toLocaleDateString('vi-VN')}
+                              <td className="px-4 py-3.5">
+                                <span className="inline-flex rounded-full bg-[#FDF3E7] px-2.5 py-0.5 text-[11px] font-bold text-[#8A4B08]">
+                                  {new Date(s.submittedAt).toLocaleDateString('vi-VN')}
+                                </span>
                               </td>
                               <td className="px-4 py-3.5">
                                 <p className="font-bold text-[#1E293B]">{s.courseTitle}</p>
@@ -900,8 +930,20 @@ export default function ParentPortal({ onLogout }: { onLogout?: () => void }) {
                                   {s.score == null ? 'Chờ chấm' : 'Đã chấm'}
                                 </span>
                               </td>
-                              <td className="px-4 py-3.5 font-extrabold text-[#0F6352]">
-                                {s.score == null ? '—' : Number(s.score).toFixed(1)}
+                              <td className="px-4 py-3.5">
+                                {s.score == null ? (
+                                  <span className="text-slate-400">—</span>
+                                ) : (
+                                  <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11.5px] font-extrabold ${
+                                    Number(s.score) >= 8
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : Number(s.score) >= 5
+                                        ? 'bg-[#FDF3E7] text-[#8A4B08]'
+                                        : 'bg-rose-50 text-rose-700'
+                                  }`}>
+                                    {Number(s.score).toFixed(1)}
+                                  </span>
+                                )}
                               </td>
                               <td className="max-w-[240px] truncate px-4 py-3.5 text-[#475569]">
                                 {s.feedback || '—'}

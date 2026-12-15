@@ -257,19 +257,19 @@ export function AdminOverviewPanel({
                 <span className="flex items-center gap-2.5 text-sm font-medium">
                   <span className="size-3 rounded-full bg-[#267B75]" />Học viên
                 </span>
-                <span className="text-sm font-bold text-[#0F2742]">{students.length} ({studentPct}%)</span>
+                <span className="rounded-full bg-[#E7F2F0] px-2.5 py-0.5 text-xs font-bold text-[#0F6352]">{students.length} ({studentPct}%)</span>
               </div>
               <div className="flex items-center justify-between rounded-xl border border-[#E8EFEE] bg-[#FAFCFB] px-4 py-3">
                 <span className="flex items-center gap-2.5 text-sm font-medium">
                   <span className="size-3 rounded-full bg-[#75AAA4]" />Giáo viên
                 </span>
-                <span className="text-sm font-bold text-[#0F2742]">{teachers.length} ({teacherPct}%)</span>
+                <span className="rounded-full bg-[#FDF3E7] px-2.5 py-0.5 text-xs font-bold text-[#8A4B08]">{teachers.length} ({teacherPct}%)</span>
               </div>
               <div className="flex items-center justify-between rounded-xl border border-[#E8EFEE] bg-[#FAFCFB] px-4 py-3">
                 <span className="flex items-center gap-2.5 text-sm font-medium">
                   <span className="size-3 rounded-full bg-[#B7D7D3]" />Phụ huynh
                 </span>
-                <span className="text-sm font-bold text-[#0F2742]">{parents.length} ({parentPct}%)</span>
+                <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-bold text-sky-700">{parents.length} ({parentPct}%)</span>
               </div>
             </div>
           </div>

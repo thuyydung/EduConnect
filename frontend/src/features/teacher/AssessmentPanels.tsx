@@ -39,9 +39,9 @@ interface Submission {
   fileUrl: string | null
 }
 
-const card = 'min-w-0 self-start rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-700'
-const field = 'mt-1.5 block w-full rounded-xl border border-slate-200 p-3 text-sm font-normal text-slate-700 disabled:bg-slate-50'
-const primary = 'min-h-11 rounded-xl bg-[#267B75] px-5 text-sm font-semibold text-white hover:bg-[#1D625D] disabled:opacity-60'
+const card = 'min-w-0 self-start rounded-2xl border border-[#D4E6E2] bg-gradient-to-b from-white to-[#F9FCFB] p-5 text-sm text-slate-700 shadow-[0_8px_24px_rgba(15,99,82,0.06),0_1px_3px_rgba(15,99,82,0.04)] ring-1 ring-white/80'
+const field = 'mt-1.5 block w-full rounded-xl border border-[#D4E6E2] bg-white p-3 text-sm font-normal text-slate-700 outline-none focus:border-[#0F6352] disabled:bg-slate-50'
+const primary = 'min-h-11 rounded-full bg-gradient-to-r from-[#0F6352] to-[#177A65] px-5 text-sm font-bold text-white shadow-xs transition hover:from-[#094D3E] hover:to-[#0F6352] disabled:opacity-60'
 const labels = { present: 'Có mặt', excused: 'Vắng có phép', absent: 'Vắng không phép' }
 const markType = (mark?: Mark) => !mark ? '' : mark.present ? 'present' : mark.excused ? 'excused' : 'absent'
 
@@ -78,18 +78,35 @@ function useTeacherRecords<T extends { id: string }>(endpoint: string) {
   return { rows, recordSaved, notice }
 }
 
-export function AttendancePanel({ sessions }: { sessions: Session[] }) {
+export function AttendancePanel({
+  sessions,
+  selectedSessionId,
+  onSelectSessionId,
+}: {
+  sessions: Session[]
+  selectedSessionId?: string
+  onSelectSessionId?: (id: string) => void
+}) {
   const { rows, recordSaved, notice } = useTeacherRecords<Mark>('/teacher/attendance')
-  const [selectedId, setSelectedId] = useState('')
+  const [internalId, setInternalId] = useState('')
+  const selectedId = selectedSessionId ?? internalId
+  const setSelectedId = onSelectSessionId ?? setInternalId
   const eligible = sessions.filter(s => s.status === 'COMPLETED' || (s.status === 'SCHEDULED'
     && Date.parse(`${s.sessionDate}T${s.startTime}+07:00`) <= Date.now()))
   const marks = new Map(rows?.map(m => [`${m.sessionId}-${m.studentId}`, m]))
   const bySession = (s: Session) => marks.get(`${s.id}-${s.studentId}`)
-  const current = eligible.find(s => s.id === selectedId)
+  const current = eligible.find(s => s.id === selectedId) ?? eligible[0]
 
   return (
     <section className={card}>
-      <h2 className="border-b border-slate-100 pb-4 text-base font-semibold">Điểm danh &amp; ghi chú buổi dạy</h2>
+      <div className="flex items-center justify-between border-b border-[#DCE9E7] pb-4">
+        <h2 className="text-base font-bold text-[#0F6352]">Điểm danh &amp; ghi chú buổi dạy</h2>
+        {rows && (
+          <span className="rounded-full bg-[#E7F2F0] px-2.5 py-0.5 text-[11px] font-bold text-[#0F6352]">
+            {rows.length} lượt đã lưu
+          </span>
+        )}
+      </div>
       {notice}
       {rows && (eligible.length ? (
         <label className="mt-4 block text-xs font-semibold">

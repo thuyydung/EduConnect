@@ -838,7 +838,14 @@ function Dashboard({
                     </span>
                     <div>
                       <p className="text-[13px] font-semibold text-[#1E293B]">{item.lessonTitle}</p>
-                      <p className="text-[11px] text-[#64748B]">{item.courseTitle} · {item.unitTitle}</p>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex rounded-full bg-[#E7F2F0] px-2 py-0.5 text-[10.5px] font-bold text-[#0F6352]">
+                          {item.courseTitle}
+                        </span>
+                        <span className="inline-flex rounded-full bg-[#FDF3E7] px-2 py-0.5 text-[10.5px] font-bold text-[#8A4B08]">
+                          {item.unitTitle}
+                        </span>
+                      </div>
                     </div>
                   </div>
                   <Button
@@ -939,7 +946,9 @@ function Dashboard({
                 return (
                   <div key={s.id} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-[12px] font-bold text-[#267B75]">{s.startTime} - {s.endTime}</p>
+                      <span className="inline-flex rounded-full bg-[#FDF3E7] px-2.5 py-0.5 text-[11.5px] font-bold text-[#8A4B08]">
+                        {s.startTime.slice(0, 5)} – {s.endTime.slice(0, 5)}
+                      </span>
                       {isDoneDay && (
                         <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
                           Đã học
@@ -3746,6 +3755,8 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
               courseTitle={currentRoomSession?.courseTitle || currentRoomSlot?.courseTitle || 'Phòng học 1:1'}
               onLeave={(summary: CallEndSummary) => {
                 setInCall(false);
+                setActiveRoomSession(null);
+                setActiveRoomSlot(null);
                 saveLastCompletedCall({
                   courseId: currentRoomSession?.courseId || currentRoomSlot?.courseId,
                   courseTitle: currentRoomSession?.courseTitle || currentRoomSlot?.courseTitle || 'Buổi học 1:1',

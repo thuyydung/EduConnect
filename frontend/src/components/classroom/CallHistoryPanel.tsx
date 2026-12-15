@@ -357,9 +357,21 @@ function formatTimeShort(t: string) {
                       <p className="font-semibold text-[#1E293B]">{item.courseTitle}</p>
                       <p className="mt-0.5 text-xs text-[#64748B]">{item.lessonTitle || 'Buổi học trực tuyến 1:1'}</p>
                     </td>
-                    <td className="px-4 py-3.5">{item.peerName}</td>
-                    <td className="px-4 py-3.5 font-mono text-xs">{formatDuration(item.durationSeconds)}</td>
-                    <td className="px-4 py-3.5 text-xs text-[#64748B]">{item.endedAt}</td>
+                    <td className="px-4 py-3.5">
+                      <span className="inline-flex rounded-full bg-[#E7F2F0] px-2.5 py-0.5 text-xs font-bold text-[#0F6352]">
+                        {item.peerName}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span className="inline-flex rounded-full bg-[#FDF3E7] px-2.5 py-0.5 font-mono text-xs font-bold text-[#8A4B08]">
+                        {formatDuration(item.durationSeconds)}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 text-xs font-medium text-[#475569]">
+                      {Number.isNaN(Date.parse(item.endedAt))
+                        ? item.endedAt
+                        : new Date(item.endedAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}
+                    </td>
                     <td className="px-4 py-3.5">
                       <div className="flex flex-wrap items-center gap-2">
                         {item.recordUrl ? (

@@ -78,15 +78,20 @@ public class ParentAlertService {
 
     @Transactional
     public void evaluation(Attendance attendance, boolean hadScore) {
-        if (attendance == null || attendance.getStudent() == null || attendance.getScore() == null) return;
+        if (attendance == null || attendance.getStudent() == null) return;
+        boolean hasScore = attendance.getScore() != null;
+        boolean hasNotes = attendance.getNotes() != null && !attendance.getNotes().isBlank();
+        if (!hasScore && !hasNotes) return;
         User student = attendance.getStudent();
         Course course = attendance.getScheduleSlot().getCourse();
         String sessionLabel = formatSession(attendance.getClassSession());
-        String title = hadScore ? "Cập nhật đánh giá buổi học" : "Đánh giá buổi học mới";
+        String title = hasScore
+            ? (hadScore ? "Cập nhật đánh giá buổi học" : "Đánh giá buổi học mới")
+            : "Giáo viên đã nhận xét buổi học";
         String detail = student.getFullName() + " · " + course.getTitle()
             + (sessionLabel.isEmpty() ? "" : " · " + sessionLabel)
-            + " · Điểm buổi học: " + attendance.getScore() + "/10";
-        if (attendance.getNotes() != null && !attendance.getNotes().isBlank()) {
+            + (hasScore ? " · Điểm buổi học: " + attendance.getScore() + "/10" : "");
+        if (hasNotes) {
             detail += "\nNhận xét: " + attendance.getNotes().trim();
         }
         notifications.create(student, NotificationType.HOMEWORK_GRADED, title, detail);

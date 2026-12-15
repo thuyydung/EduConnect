@@ -30,7 +30,7 @@ public class ParentController {
     private final NotificationRepository notifications;
 
     public record ChildItem(UUID id, String fullName, String email) {}
-    public record AttendanceItem(UUID id, UUID slotId, boolean present, OffsetDateTime recordedAt) {}
+    public record AttendanceItem(UUID id, UUID slotId, boolean present, boolean excused, BigDecimal score, String notes, java.time.LocalDate sessionDate, String courseTitle, OffsetDateTime recordedAt) {}
     public record SubmissionItem(UUID id, UUID lessonId, String lessonTitle, String courseTitle, int attemptNo, BigDecimal score, String feedback, OffsetDateTime submittedAt) {}
     public record SessionItem(UUID id, UUID courseId, UUID lessonId, String courseTitle, String lessonTitle, java.time.LocalDate date, String startTime, String endTime, String status) {}
     public record CourseProgress(UUID id, String title, String levelName, String teacherName, int totalSessions, long scheduledSessions, long completedSessions) {}
@@ -55,7 +55,17 @@ public class ParentController {
     public ResponseEntity<?> attendance(@AuthenticationPrincipal JwtClaims claims, @PathVariable UUID childId) {
         if (!isChild(claims.userId(), childId)) return ResponseEntity.notFound().build();
         return ResponseEntity.ok(attendance.findByStudentIdOrderByRecordedAtDesc(childId).stream()
-            .map(a -> new AttendanceItem(a.getId(), a.getScheduleSlot().getId(), a.isPresent(), a.getRecordedAt())).toList());
+            .map(a -> new AttendanceItem(
+                a.getId(),
+                a.getScheduleSlot().getId(),
+                a.isPresent(),
+                a.isExcused(),
+                a.getScore(),
+                a.getNotes(),
+                a.getClassSession() != null ? a.getClassSession().getSessionDate() : null,
+                a.getScheduleSlot().getCourse() != null ? a.getScheduleSlot().getCourse().getTitle() : null,
+                a.getRecordedAt()
+            )).toList());
     }
 
     @GetMapping("/children/{childId}/submissions")
@@ -94,7 +104,11 @@ public class ParentController {
         long scheduled = sessions.countByStudentIdAndStatus(childId, "SCHEDULED");
         long completed = sessions.countByStudentIdAndStatus(childId, "COMPLETED");
         var graded = submissions.findByStudentIdOrderBySubmittedAtDesc(childId).stream().filter(s -> s.getScore() != null).toList();
-        BigDecimal average = graded.isEmpty() ? null : graded.stream().map(s -> s.getScore()).reduce(BigDecimal.ZERO, BigDecimal::add).divide(BigDecimal.valueOf(graded.size()), 2, java.math.RoundingMode.HALF_UP);
+        var sessionScores = attendanceRows.stream().map(a -> a.getScore()).filter(sc -> sc != null).toList();
+        List<BigDecimal> allScores = new java.util.ArrayList<>();
+        graded.forEach(s -> allScores.add(s.getScore()));
+        sessionScores.forEach(allScores::add);
+        BigDecimal average = allScores.isEmpty() ? null : allScores.stream().reduce(BigDecimal.ZERO, BigDecimal::add).divide(BigDecimal.valueOf(allScores.size()), 2, java.math.RoundingMode.HALF_UP);
         double rate = attendanceRows.isEmpty() ? 0 : present * 100.0 / attendanceRows.size();
         return ResponseEntity.ok(new ChildSummary(attendanceRows.size(), present, rate, scheduled, completed, average, graded.size()));
     }

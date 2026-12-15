@@ -266,7 +266,8 @@ public class TeacherController {
         boolean statusChanged = existing.isEmpty() || record.isPresent() != request.present() || record.isExcused() != excused;
         boolean hadScore = record.getScore() != null;
         boolean scoreChanged = score == null ? hadScore : !hadScore || score.compareTo(record.getScore()) != 0;
-        if (!statusChanged && !scoreChanged && Objects.equals(notes, record.getNotes()))
+        boolean notesChanged = !Objects.equals(notes, record.getNotes());
+        if (!statusChanged && !scoreChanged && !notesChanged)
             return ResponseEntity.ok(TeacherAttendanceItem.from(record));
         boolean notifyStatus = statusChanged && (!request.present() || (existing.isPresent() && !record.isPresent()));
 
@@ -280,7 +281,7 @@ public class TeacherController {
         record.setRecordedAt(OffsetDateTime.now());
         Attendance saved = attendanceRepository.save(record);
         if (notifyStatus) parentAlerts.attendance(saved, existing.isPresent());
-        if (scoreChanged && score != null) parentAlerts.evaluation(saved, hadScore);
+        if ((scoreChanged && score != null) || (notesChanged && notes != null)) parentAlerts.evaluation(saved, hadScore);
         return ResponseEntity.ok(TeacherAttendanceItem.from(saved));
     }
 

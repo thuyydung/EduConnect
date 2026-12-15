@@ -146,8 +146,37 @@ public class LeaveRequestController {
             return ResponseEntity.badRequest()
                 .body(Map.of("message", "Yêu cầu này đã được xử lý trước đó."));
         }
-
         User reviewer = userRepository.getReferenceById(claims.userId());
+        return ResponseEntity.ok(applyLeaveReview(entity, reviewer, request, false));
+    }
+
+    @PatchMapping("/admin/leave-requests/{id}/review")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional
+    public ResponseEntity<?> adminReviewLeaveRequest(
+        @AuthenticationPrincipal JwtClaims claims,
+        @PathVariable UUID id,
+        @RequestBody ReviewLeaveRequest request
+    ) {
+        LeaveRequest entity = leaveRequestRepository.findById(id).orElse(null);
+        if (entity == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("message", "Không tìm thấy yêu cầu xin nghỉ."));
+        }
+        if (!"PENDING".equalsIgnoreCase(entity.getStatus())) {
+            return ResponseEntity.badRequest()
+                .body(Map.of("message", "Yêu cầu này đã được xử lý trước đó."));
+        }
+        User reviewer = userRepository.getReferenceById(claims.userId());
+        return ResponseEntity.ok(applyLeaveReview(entity, reviewer, request, true));
+    }
+
+    private LeaveRequestItem applyLeaveReview(
+        LeaveRequest entity,
+        User reviewer,
+        ReviewLeaveRequest request,
+        boolean notifyTeacher
+    ) {
         entity.setStatus(request.approved() ? "APPROVED" : "REJECTED");
         entity.setReviewedBy(reviewer);
         entity.setReviewNote(request.reviewNote() != null && !request.reviewNote().isBlank() ? request.reviewNote().trim() : null);
@@ -159,13 +188,22 @@ public class LeaveRequestController {
         }
 
         LeaveRequest saved = leaveRequestRepository.save(entity);
+        String detail = "Buổi học ngày " + entity.getClassSession().getSessionDate() + " (" + entity.getClassSession().getCourse().getTitle() + ")";
         notificationService.create(
             entity.getStudent(),
             NotificationType.SYSTEM,
             request.approved() ? "Đã duyệt yêu cầu xin nghỉ" : "Yêu cầu xin nghỉ bị từ chối",
-            "Buổi học ngày " + entity.getClassSession().getSessionDate() + " (" + entity.getClassSession().getCourse().getTitle() + ")"
+            detail
         );
-        return ResponseEntity.ok(toItem(saved));
+        if (notifyTeacher && entity.getClassSession().getCourse().getTeacher() != null) {
+            notificationService.create(
+                entity.getClassSession().getCourse().getTeacher(),
+                NotificationType.SYSTEM,
+                request.approved() ? "Admin đã duyệt đơn xin nghỉ" : "Admin đã từ chối đơn xin nghỉ",
+                entity.getStudent().getFullName() + " · " + detail
+            );
+        }
+        return toItem(saved);
     }
 
     @GetMapping("/admin/leave-requests")

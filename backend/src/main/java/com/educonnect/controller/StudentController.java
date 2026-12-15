@@ -65,7 +65,7 @@ public class StudentController {
     private final SubmissionService submissionService;
     private final ParentAlertService parentAlerts;
 
-    public record StudentAttendanceItem(UUID id, UUID slotId, boolean present, OffsetDateTime recordedAt) {}
+    public record StudentAttendanceItem(UUID id, UUID slotId, boolean present, boolean excused, java.math.BigDecimal score, String notes, java.time.LocalDate sessionDate, String courseTitle, OffsetDateTime recordedAt) {}
     public record StudentSessionItem(UUID id, UUID slotId, UUID courseId, UUID lessonId, String courseTitle, String lessonTitle, String teacherName, LocalDate sessionDate, String startTime, String endTime, String status, String recordingUrl, OffsetDateTime callStartedAt, OffsetDateTime callEndedAt) {}
     public record StudentNotificationItem(UUID id, String type, String title, String message, boolean read, OffsetDateTime createdAt) {}
     public record SubmitHomeworkRequest(@NotBlank String answersJson, String fileUrl) {}
@@ -384,7 +384,17 @@ public class StudentController {
     @Transactional(readOnly = true)
     public List<StudentAttendanceItem> attendance(@AuthenticationPrincipal JwtClaims claims) {
         return attendanceRepository.findByStudentIdOrderByRecordedAtDesc(claims.userId()).stream()
-            .map(a -> new StudentAttendanceItem(a.getId(), a.getScheduleSlot().getId(), a.isPresent(), a.getRecordedAt())).toList();
+            .map(a -> new StudentAttendanceItem(
+                a.getId(),
+                a.getScheduleSlot().getId(),
+                a.isPresent(),
+                a.isExcused(),
+                a.getScore(),
+                a.getNotes(),
+                a.getClassSession() != null ? a.getClassSession().getSessionDate() : null,
+                a.getScheduleSlot().getCourse() != null ? a.getScheduleSlot().getCourse().getTitle() : null,
+                a.getRecordedAt()
+            )).toList();
     }
 
     @GetMapping("/sessions")
