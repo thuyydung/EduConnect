@@ -11,6 +11,8 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 @Service
 public class ScheduleService {
@@ -39,6 +41,34 @@ public class ScheduleService {
         if (student == null) return;
         history.save(new ScheduleBookingHistory(slot, student, "CANCELLED"));
         sessions.findByScheduleSlotIdAndStudentIdAndStatus(slot.getId(), student.getId(), "SCHEDULED").forEach(ClassSession::cancel);
+    }
+
+    @Transactional
+    public void recordOrderBookings(List<ScheduleSlot> courseSlots, User student, boolean createEnrollment) {
+        if (courseSlots == null || student == null) return;
+        boolean enroll = createEnrollment;
+        for (ScheduleSlot slot : courseSlots) {
+            if (slot.getStudent() != null && slot.getStudent().getId().equals(student.getId())) {
+                recordBooking(slot, student, enroll);
+                enroll = false;
+            }
+        }
+    }
+
+    @Transactional
+    public void schedulesUpdated(List<ScheduleSlot> existingSlots, boolean teacherChanged, boolean datesChanged, Set<UUID> changedSlots) {
+        if (existingSlots == null || existingSlots.isEmpty()) return;
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        for (ScheduleSlot slot : existingSlots) {
+            if (slot.getStudent() == null || slot.getStatus() != ScheduleStatus.BOOKED) continue;
+            boolean slotChanged = changedSlots != null && changedSlots.contains(slot.getId());
+            if (!datesChanged && !slotChanged) continue;
+            sessions.findByScheduleSlotIdAndStudentIdAndStatus(slot.getId(), slot.getStudent().getId(), "SCHEDULED")
+                .stream()
+                .filter(s -> !s.getSessionDate().isBefore(today) && s.getCallStartedAt() == null)
+                .forEach(ClassSession::cancel);
+            createFutureSessions(slot, slot.getStudent());
+        }
     }
 
     private void createFutureSessions(ScheduleSlot slot, User student) {

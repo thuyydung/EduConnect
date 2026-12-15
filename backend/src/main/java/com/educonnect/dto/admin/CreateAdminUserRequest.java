@@ -24,5 +24,6 @@ public record CreateAdminUserRequest(
     String password,
 
     Boolean active,
-    String linkedEmail
+    String linkedEmail,
+    java.util.List<@NotBlank @Email String> linkedEmails
 ) {}

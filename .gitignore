@@ -20,3 +20,7 @@ application-local.properties
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Local LLM model weights (too large for Git)
+*.gguf
+Qwen2.5-3B-Instruct.Q4_K_M/

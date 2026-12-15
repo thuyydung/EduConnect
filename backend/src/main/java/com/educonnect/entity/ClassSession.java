@@ -29,7 +29,15 @@ public class ClassSession {
     }
     public void cancel() { this.status = "CANCELLED"; }
     public void complete() { this.status = "COMPLETED"; }
-    public void rebook(User student) { this.student = student; this.status = "SCHEDULED"; }
+    public void rebook(User student) {
+        this.student = student;
+        this.status = "SCHEDULED";
+        this.startTime = scheduleSlot.getStartTime();
+        this.endTime = scheduleSlot.getEndTime();
+        this.reminded15m = false;
+    }
+    public boolean isReminded15m() { return reminded15m; }
+    public void markReminded() { this.reminded15m = true; }
     public void assignLesson(Lesson lesson) { this.lesson = lesson; }
     public void startCall(OffsetDateTime at) { if (this.callStartedAt == null) this.callStartedAt = at; this.callEndedAt = null; }
     public void endCall(OffsetDateTime at) { if (this.callStartedAt != null) this.callEndedAt = at; }

@@ -9,5 +9,5 @@ public record UpdateAdminUserRequest(
     String phone,
     Boolean active,
     String linkedEmail,
-    String telegramChatId
+    java.util.List<@NotBlank @jakarta.validation.constraints.Email String> linkedEmails
 ) {}

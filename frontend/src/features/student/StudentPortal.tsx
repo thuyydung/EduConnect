@@ -11,6 +11,7 @@ import { CallHistoryPanel, type CallHistoryEntry } from '../../components/classr
 import { compareClassSessions, describeClassSession, isUpcomingClassroomSession, isWithinClassroomWindow, type ClassroomSession } from '../../components/classroom/classSession';
 import { WeeklyCalendarGrid } from '../../components/schedule/WeeklyCalendarGrid';
 import { SupportChatbot } from '../../components/common/SupportChatbot';
+import { TelegramSettings } from '../../components/common/TelegramSettings';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiRequest, uploadFile } from '../../services/apiClient';
 import { expandCourseLessons, formatClassCode, formatVnd, getCourseFee, safeParseJson, type EduSlide, type EduExercise } from '../../types/curriculum';
@@ -527,6 +528,38 @@ function Dashboard({
       ? `${nextClass.startTime.slice(0, 5)} – ${nextClass.endTime.slice(0, 5)}`
       : 'Chưa có khung giờ';
   const sessionStats = computeSessionStats(mySlots, enrolledCourses, now, allSessions);
+  const heroCourse = enrolledCourses.find(
+    c => (nextRoomSession?.courseId && c.id === nextRoomSession.courseId) || c.title === heroTitle,
+  ) || enrolledCourses[0];
+  const heroCourseSessions = heroCourse
+    ? [...allSessions]
+        .filter(s => s.courseId === heroCourse.id && s.status !== 'CANCELLED')
+        .sort((a, b) => `${a.sessionDate} ${a.startTime}`.localeCompare(`${b.sessionDate} ${b.startTime}`))
+    : [];
+  const heroSessionIdx = nextRoomSession
+    ? heroCourseSessions.findIndex(s => s.id === nextRoomSession.id)
+    : -1;
+  const heroTotalSessions = heroCourse?.totalSessions || sessionStats.total;
+  const heroSessionNumber = heroSessionIdx >= 0
+    ? heroSessionIdx + 1
+    : (nextRoomSession || nextClass)
+      ? Math.min(Math.max(1, sessionStats.completed + 1), Math.max(1, heroTotalSessions || 1))
+      : 0;
+  const heroLesson = heroCourse?.lessons.find(l => l.id === nextRoomSession?.lessonId)
+    || (heroSessionNumber > 0 ? heroCourse?.lessons[heroSessionNumber - 1] : undefined);
+  const heroLessonIndex = heroLesson && heroCourse
+    ? heroCourse.lessons.findIndex(l => l.id === heroLesson.id)
+    : heroSessionNumber > 0 ? heroSessionNumber - 1 : -1;
+  const rawLessonTitle = nextRoomSession?.lessonTitle || heroLesson?.title || '';
+  const heroLessonLabel = rawLessonTitle
+    ? (/^(?:lesson|bài)\s*\d+/i.test(rawLessonTitle)
+        ? rawLessonTitle
+        : heroLessonIndex >= 0
+          ? `Lesson ${heroLessonIndex + 1}: ${rawLessonTitle}`
+          : rawLessonTitle)
+    : heroSessionNumber > 0
+      ? `Lesson ${heroSessionNumber}`
+      : '';
 
   // Exercises from enrolled courses only
   const enrolledExercises = enrolledCourses.flatMap(course =>
@@ -583,23 +616,30 @@ function Dashboard({
 
   const [showFocusAiTest, setShowFocusAiTest] = useState(false);
 
+  const teacherInitials = heroTeacher
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(-2)
+    .map(w => w[0]?.toUpperCase() || '')
+    .join('') || 'GV';
+
   return <div className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="text-[22px] font-bold text-[#1E293B]">
-        Xin chào, <span className="text-[#267B75]">{studentName}</span>
+        Xin chào, <span className="text-[#0F6352]">{studentName}</span>
       </h1>
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => setPage('ai_solver')}
-          className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#267B75]/30 bg-white px-4 text-[12.5px] font-bold text-[#267B75] transition hover:bg-[#E7F2F0]"
+          className="inline-flex h-10 items-center gap-2 rounded-full border border-[#0F6352]/25 bg-white px-4 text-[12.5px] font-bold text-[#0F6352] transition hover:bg-[#E7F2F0]"
         >
           AI Quét &amp; Giải bài tập
         </button>
         <button
           type="button"
           onClick={() => setShowFocusAiTest(true)}
-          className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#267B75]/30 bg-[#E7F2F0] px-4 text-[12.5px] font-bold text-[#267B75] transition hover:bg-[#267B75] hover:text-white"
+          className="inline-flex h-10 items-center gap-2 rounded-full border border-[#0F6352]/25 bg-[#E7F2F0] px-4 text-[12.5px] font-bold text-[#0F6352] transition hover:bg-[#0F6352] hover:text-white"
         >
           Test AI Tập trung (Camera)
         </button>
@@ -609,46 +649,125 @@ function Dashboard({
 
     <div className="grid grid-cols-[minmax(0,1.55fr)_330px] gap-5 max-xl:grid-cols-1">
       <div className="space-y-5">
-        <section className="relative overflow-hidden rounded-2xl bg-[#267B75] px-7 py-6 text-white shadow-[0_8px_28px_rgba(38,123,117,0.15)]">
-          <div className="absolute -right-12 -top-20 h-52 w-52 rounded-full border-[28px] border-white/5" />
-          <div className="absolute -bottom-20 right-32 h-40 w-40 rounded-full bg-white/[0.04]" />
-          <div className="relative flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider">
-                <span className={`h-2 w-2 rounded-full ${canJoinNow ? 'animate-ping bg-emerald-300' : 'bg-[#75C2BB]'}`} />
-                {canJoinNow ? 'Đang đến giờ vào lớp 1:1' : 'Lớp học sắp diễn ra'}
+        <section className="rounded-2xl bg-gradient-to-br from-[#0F6352] to-[#094D3E] p-6 text-white shadow-[0_10px_30px_rgba(9,77,62,0.18)]">
+          <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
+            <div className="min-w-0 lg:col-span-7">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-2 rounded-full bg-white/95 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#0F6352] shadow-xs">
+                  <span className={`h-2 w-2 rounded-full ${canJoinNow ? 'animate-ping bg-emerald-500' : 'bg-[#0F6352]'}`} />
+                  {canJoinNow ? 'Đang đến giờ học 1:1' : 'Lớp học sắp diễn ra'}
+                </span>
+                {heroSessionNumber > 0 && (
+                  <span className="inline-flex items-center rounded-full bg-amber-300/20 px-3 py-1.5 text-[11.5px] font-bold text-amber-200 ring-1 ring-amber-300/30">
+                    Buổi {heroSessionNumber}{heroTotalSessions > 0 ? `/${heroTotalSessions}` : ''}
+                  </span>
+                )}
+                {heroLessonLabel && (
+                  <span className="inline-flex max-w-full items-center truncate rounded-full bg-white/15 px-3 py-1.5 text-[11.5px] font-semibold text-emerald-50 ring-1 ring-white/20">
+                    📖 {heroLessonLabel}
+                  </span>
+                )}
               </div>
-              <h2 className="text-[22px] font-bold">{heroTitle}</h2>
-              <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-[12px] text-teal-100">
-                <span className="flex items-center gap-2"><Icon name="user" size={16} />Giáo viên: {heroTeacher}</span>
-                <span className="flex items-center gap-2"><Icon name="calendar" size={16} />{heroDateText}</span>
-                <span className="flex items-center gap-2"><Icon name="clock" size={16} />{heroTimeText}</span>
+
+              <h2 className="mt-4 text-2xl sm:text-[28px] font-extrabold leading-tight text-white">
+                {heroTitle}
+              </h2>
+
+              <div className="mt-4 flex items-center gap-3.5">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#E7F2F0] text-xs font-bold text-[#0F6352] ring-2 ring-white/25">
+                  {teacherInitials}
+                </span>
+                <div className="leading-tight">
+                  <span className="block text-[11.5px] text-emerald-100/85">Giáo viên phụ trách</span>
+                  <span className="mt-0.5 block text-[15px] font-bold text-white">{heroTeacher}</span>
+                </div>
               </div>
-            </div>
-            {nextRoomSession ? (
-              canJoinNow ? (
-                <button
-                  type="button"
-                  onClick={() => onEnterSession(nextRoomSession)}
-                  className="relative inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-400 px-5 text-[13px] font-extrabold text-[#093229] shadow-[0_0_24px_rgba(52,211,153,0.75)] ring-4 ring-emerald-300/40 transition hover:bg-emerald-300"
-                >
-                  🎥 Vào học ngay <Icon name="arrow" size={16} />
-                </button>
-              ) : (
+
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                {nextRoomSession ? (
+                  canJoinNow ? (
+                    <button
+                      type="button"
+                      onClick={() => onEnterSession(nextRoomSession)}
+                      className="inline-flex items-center gap-2 rounded-full bg-emerald-400 px-6 py-2.5 text-[13px] font-extrabold text-[#093229] shadow-[0_0_24px_rgba(52,211,153,0.7)] ring-4 ring-emerald-300/40 transition hover:bg-emerald-300"
+                    >
+                      🎥 Vào học ngay <Icon name="arrow" size={16} />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setPage('classroom')}
+                      title={`Phòng học mở trước giờ bắt đầu 15 phút (${heroTimeText})`}
+                      className="inline-flex items-center gap-2 rounded-full bg-white/90 px-5 py-2.5 text-[13px] font-bold text-[#475569] transition hover:bg-white"
+                    >
+                      🔒 Chưa đến giờ vào lớp
+                    </button>
+                  )
+                ) : nextClass ? (
+                  <button
+                    type="button"
+                    onClick={() => onEnterClassroom(nextClass)}
+                    className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-[13px] font-bold text-[#0F6352] shadow-xs transition hover:bg-emerald-50"
+                  >
+                    Xem phòng học <Icon name="arrow" size={16} />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setPage('schedule')}
+                    className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-[13px] font-bold text-[#0F6352] shadow-xs transition hover:bg-emerald-50"
+                  >
+                    📅 Chọn lịch học ngay
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => setPage('classroom')}
-                  title={`Phòng học mở trước giờ bắt đầu 15 phút (${heroTimeText})`}
-                  className="relative inline-flex h-10 items-center gap-2 rounded-xl border border-white/30 bg-white/90 px-4 text-[12.5px] font-bold text-[#475569] transition hover:bg-white"
+                  className="rounded-full bg-white px-5 py-2.5 text-[13px] font-bold text-[#1E293B] shadow-xs transition hover:bg-slate-100"
                 >
-                  🔒 Chưa đến giờ vào lớp
+                  Phòng học 1:1
                 </button>
-              )
-            ) : nextClass ? (
-              <Button variant="outline" onClick={() => onEnterClassroom(nextClass)} className="relative border-white/30 bg-white !text-[#267B75] hover:bg-teal-50">Xem phòng học <Icon name="arrow" size={16} /></Button>
-            ) : (
-              <Button variant="outline" onClick={() => setPage('schedule')} className="relative border-white/30 bg-white !text-[#267B75] hover:bg-teal-50">Chọn lịch học ngay <Icon name="arrow" size={16} /></Button>
-            )}
+              </div>
+            </div>
+
+            <div className="lg:col-span-5">
+              <div className="rounded-2xl bg-black/15 p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-200">
+                    {canJoinNow ? 'Đang diễn ra' : 'Buổi học tiếp theo'}
+                  </span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${canJoinNow ? 'bg-emerald-400 text-[#093229]' : 'bg-amber-300/20 text-amber-200'
+                      }`}
+                  >
+                    {canJoinNow ? 'Đang mở phòng' : 'Sắp diễn ra'}
+                  </span>
+                </div>
+
+                <div className="mt-3.5 flex items-center gap-2.5">
+                  <svg viewBox="0 0 24 24" className="h-7 w-7 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 7v5l3 2" />
+                  </svg>
+                  <span className="text-2xl sm:text-[28px] font-extrabold leading-none tracking-tight text-white">
+                    {heroTimeText}
+                  </span>
+                </div>
+
+                <div className="mt-3 flex items-center gap-2 text-sm font-bold text-amber-200">
+                  <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="2">
+                    <rect x="3" y="4" width="18" height="18" rx="2" />
+                    <path d="M16 2v4M8 2v4M3 10h18" />
+                  </svg>
+                  <span>{heroDateText}</span>
+                </div>
+
+                <p className="mt-3 text-[11.5px] text-emerald-100/80">
+                  ⓘ Phòng học mở trước giờ bắt đầu 15 phút
+                </p>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -657,25 +776,25 @@ function Dashboard({
           <div className="mb-3 flex items-center justify-between">
             <span className="text-[12px] font-bold uppercase tracking-wider text-[#64748B]">Buổi học 1-1</span>
             {enrolledCourses[0] && (
-              <span className="rounded-full bg-[#E7F2F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#267B75]">
+              <span className="rounded-full bg-[#E7F2F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#0F6352]">
                 {enrolledCourses[0].title}
               </span>
             )}
           </div>
           <div className="grid grid-cols-4 gap-3 max-sm:grid-cols-2">
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-center">
-              <div className="text-[26px] font-bold text-[#267B75]">{sessionStats.total}</div>
+            <div className="rounded-xl border border-[#DCE9E7] bg-[#F8FAFC] p-4 text-center">
+              <div className="text-[26px] font-bold text-[#0F6352]">{sessionStats.total}</div>
               <div className="mt-1 text-[11px] font-medium text-[#64748B]">Tổng số buổi</div>
             </div>
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-center">
+            <div className="rounded-xl border border-[#DCE9E7] bg-[#F8FAFC] p-4 text-center">
               <div className="text-[26px] font-bold text-[#0F2742]">{sessionStats.completed}</div>
               <div className="mt-1 text-[11px] font-medium text-[#64748B]">Buổi đã hoàn thành</div>
             </div>
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-center">
+            <div className="rounded-xl border border-[#DCE9E7] bg-[#F8FAFC] p-4 text-center">
               <div className="text-[26px] font-bold text-[#9333EA]">{sessionStats.scheduled}</div>
               <div className="mt-1 text-[11px] font-medium text-[#64748B]">Buổi đã lên lịch</div>
             </div>
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-center">
+            <div className="rounded-xl border border-[#DCE9E7] bg-[#F8FAFC] p-4 text-center">
               <div className="text-[26px] font-bold text-[#16A34A]">{sessionStats.unscheduled}</div>
               <div className="mt-1 text-[11px] font-medium text-[#64748B]">Buổi chưa lên lịch</div>
             </div>
@@ -685,10 +804,10 @@ function Dashboard({
         {/* Todo Exercises from Enrolled Course */}
         <Card className="p-6">
           <div className="mb-4 flex items-center justify-between">
-            <h3 className="text-[15px] font-bold text-[#267B75]">
+            <h3 className="text-[15px] font-bold text-[#0F6352]">
               Danh sách bài tập cần làm ({enrolledExercises.length})
             </h3>
-            <button onClick={() => setPage('courses')} className="text-[12px] font-semibold text-[#267B75] hover:underline">
+            <button onClick={() => setPage('courses')} className="text-[12px] font-semibold text-[#0F6352] hover:underline">
               Xem khóa học của tôi
             </button>
           </div>
@@ -2599,47 +2718,9 @@ function Settings({ onNotice }: { onNotice?: (msg: string) => void }) {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-  const [connected, setConnected] = useState(false);
-  const [botUsername, setBotUsername] = useState('educonnect_nhaclich_bot');
-  const [studentUserId, setStudentUserId] = useState('');
-  const [syncingTg, setSyncingTg] = useState(false);
-
   useEffect(() => {
     setAvatarPreview(user?.avatarUrl || '');
   }, [user?.avatarUrl]);
-
-  useEffect(() => {
-    apiRequest<{ connected: boolean; botUsername: string; userId: string }>('/student/telegram')
-      .then(data => {
-        setConnected(Boolean(data.connected));
-        if (data.botUsername) setBotUsername(data.botUsername);
-        if (data.userId) setStudentUserId(data.userId);
-      })
-      .catch(() => { });
-  }, []);
-
-  const handleConnectTelegram = () => {
-    const startParam = studentUserId || 'educonnect';
-    window.open(`https://t.me/${botUsername}?start=${startParam}`, '_blank', 'noopener,noreferrer');
-  };
-
-  const handleSyncTelegram = async () => {
-    setSyncingTg(true);
-    try {
-      const res = await apiRequest<{ connected: boolean }>('/student/telegram/sync', { method: 'POST' });
-      setConnected(Boolean(res.connected));
-      const msg = res.connected
-        ? 'Đã kết nối Telegram thành công! Bạn sẽ nhận nhắc lịch tự động 15 phút trước giờ học.'
-        : 'Chưa thấy tin nhắn /start trên Telegram. Hãy bấm nút Kết nối Telegram, bấm Start trong ứng dụng rồi thử lại.';
-      setStatusMsg({ type: res.connected ? 'ok' : 'err', text: msg });
-      onNotice?.(msg);
-    } catch {
-      setStatusMsg({ type: 'err', text: 'Chưa đồng bộ được trạng thái Telegram.' });
-      onNotice?.('Chưa đồng bộ được trạng thái Telegram.');
-    } finally {
-      setSyncingTg(false);
-    }
-  };
 
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -2756,37 +2837,7 @@ function Settings({ onNotice }: { onNotice?: (msg: string) => void }) {
             </div>
           </Card>
 
-          <Card className="p-5">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-[14px] font-bold text-[#1E293B]">Nhắc lịch học qua Telegram</h3>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${connected ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-[#64748B]'
-                  }`}
-              >
-                {connected ? 'Đã bật' : 'Chưa kết nối'}
-              </span>
-            </div>
-            <p className="mt-1.5 text-[11.5px] leading-5 text-[#64748B]">
-              Kết nối 1 lần để nhận nhắc lịch tự động trước 15 phút trên Telegram.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={handleConnectTelegram}
-                className="h-9 flex-1 rounded-xl bg-[#267B75] px-3 text-[12px] font-semibold text-white transition hover:bg-[#1D625D]"
-              >
-                {connected ? 'Mở Telegram Bot' : 'Kết nối Telegram'}
-              </button>
-              <button
-                type="button"
-                onClick={handleSyncTelegram}
-                disabled={syncingTg}
-                className="h-9 flex-1 rounded-xl border border-[#D7E0EA] bg-white px-3 text-[12px] font-semibold text-[#1E293B] transition hover:bg-slate-50 disabled:opacity-50"
-              >
-                {syncingTg ? 'Đang kiểm tra...' : 'Xác nhận đã kết nối'}
-              </button>
-            </div>
-          </Card>
+          <TelegramSettings />
         </div>
 
         <div className="space-y-4 lg:col-span-8">
@@ -3073,7 +3124,7 @@ function StudentRecords() {
           </div>
           <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#267B75] shadow-2xs">{data.notifications.length}</span>
         </div>
-        <div className="p-4">
+        <div className="max-h-[420px] overflow-y-auto p-4">
           {data.notifications.length ? (
             <div className="divide-y divide-[#F1F5F9]">
               {data.notifications.map(n => (

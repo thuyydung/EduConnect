@@ -1,8 +1,11 @@
 package com.educonnect.service;
 
 import com.educonnect.entity.ScheduleSlot;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -13,9 +16,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.time.Duration;
-import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.Map;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
 
@@ -24,17 +25,23 @@ public class TelegramNotificationService {
 
     private static final Logger log = LoggerFactory.getLogger(TelegramNotificationService.class);
 
-    @Value("${app.telegram.bot-token:}")
-    private String botToken;
-
-    @Value("${app.telegram.bot-username:educonnect_nhaclich_bot}")
-    private String botUsername;
-
+    private final String botToken;
+    private final ObjectMapper mapper;
+    private final HttpClient httpClient;
     private volatile String resolvedBotUsername;
 
-    private final HttpClient httpClient = buildHttpClient();
+    @Autowired
+    public TelegramNotificationService(@Value("${app.telegram.bot-token:}") String botToken, ObjectMapper mapper) {
+        this(botToken, mapper, buildHttpClient());
+    }
 
-    private HttpClient buildHttpClient() {
+    TelegramNotificationService(String botToken, ObjectMapper mapper, HttpClient httpClient) {
+        this.botToken = botToken == null ? "" : botToken.trim();
+        this.mapper = mapper;
+        this.httpClient = httpClient;
+    }
+
+    private static HttpClient buildHttpClient() {
         HttpClient.Builder builder = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(6));
         try {
             KeyStore ks = KeyStore.getInstance("Windows-ROOT");
@@ -51,91 +58,66 @@ public class TelegramNotificationService {
     }
 
     public boolean isConfigured() {
-        return botToken != null && !botToken.isBlank();
+        return !botToken.isBlank();
     }
 
+    // Never put a linking nonce into a URL for a bot whose identity we have not verified.
     public String getBotUsername() {
-        if (resolvedBotUsername != null && !resolvedBotUsername.isBlank()) {
-            return resolvedBotUsername;
-        }
-        if (isConfigured()) {
-            try {
-                HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create("https://api.telegram.org/bot" + botToken.trim() + "/getMe"))
-                    .timeout(Duration.ofSeconds(6))
-                    .GET()
-                    .build();
-                HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
-                if (res.statusCode() >= 200 && res.statusCode() < 300) {
-                    Matcher m = Pattern.compile("\"username\"\\s*:\\s*\"([^\"]+)\"").matcher(res.body());
-                    if (m.find()) {
-                        resolvedBotUsername = m.group(1);
-                        return resolvedBotUsername;
-                    }
-                }
-            } catch (Exception ex) {
-                log.warn("Could not resolve Telegram bot username via getMe: {}", ex.getMessage());
-            }
-        }
-        return botUsername;
+        if (resolvedBotUsername != null) return resolvedBotUsername;
+        JsonNode bot = call("getMe", Map.of());
+        if (bot == null || !bot.path("is_bot").asBoolean()) return null;
+        String username = bot.path("username").asText("");
+        if (!username.matches("[A-Za-z0-9_]{1,32}")) return null;
+        resolvedBotUsername = username;
+        return username;
+    }
+
+    JsonNode updates(long offset) {
+        JsonNode updates = call("getUpdates", Map.of("offset", offset, "limit", 100, "timeout", 1));
+        return updates != null && updates.isArray() ? updates : null;
     }
 
     public boolean sendMessage(String chatId, String text) {
-        if (!isConfigured() || chatId == null || chatId.isBlank()) {
-            return false;
-        }
-        try {
-            String payload = "{\"chat_id\":\"" + escapeJson(chatId.trim())
-                + "\",\"text\":\"" + escapeJson(text) + "\",\"parse_mode\":\"HTML\"}";
-
-            HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create("https://api.telegram.org/bot" + botToken.trim() + "/sendMessage"))
-                .timeout(Duration.ofSeconds(8))
-                .header("Content-Type", "application/json; charset=UTF-8")
-                .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8))
-                .build();
-
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() >= 200 && response.statusCode() < 300) {
-                return true;
-            }
-            log.warn("Telegram API returned status {} for chatId {}: {}", response.statusCode(), chatId, response.body());
-            return false;
-        } catch (Exception ex) {
-            log.warn("Failed to send Telegram message to {}: {}", chatId, ex.getMessage());
-            return false;
-        }
+        return send(chatId, text, true);
     }
 
-    public String syncChatIdForUser(UUID userId) {
-        if (!isConfigured() || userId == null) {
-            return null;
+    public boolean sendPlainText(String chatId, String text) {
+        return send(chatId, text, false);
+    }
+
+    private boolean send(String chatId, String text, boolean html) {
+        if (chatId == null || !chatId.matches("[1-9][0-9]{0,15}") || text == null || text.isBlank()) return false;
+        if (!html && text.length() > 4096) {
+            int end = Character.isHighSurrogate(text.charAt(4094)) ? 4094 : 4095;
+            text = text.substring(0, end) + "…";
         }
+        var payload = mapper.createObjectNode().put("chat_id", chatId).put("text", text);
+        if (html) payload.put("parse_mode", "HTML");
+        return call("sendMessage", payload) != null;
+    }
+
+    private JsonNode call(String method, Object payload) {
+        if (!isConfigured()) return null;
         try {
             HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create("https://api.telegram.org/bot" + botToken.trim() + "/getUpdates?limit=50"))
+                .uri(URI.create("https://api.telegram.org/bot" + botToken + "/" + method))
                 .timeout(Duration.ofSeconds(8))
-                .GET()
+                .header("Content-Type", "application/json; charset=UTF-8")
+                .POST(HttpRequest.BodyPublishers.ofByteArray(mapper.writeValueAsBytes(payload)))
                 .build();
-
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                return null;
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (response.statusCode() == 200) {
+                JsonNode json = mapper.readTree(response.body());
+                if (json != null && json.path("ok").asBoolean() && json.hasNonNull("result")) return json.get("result");
             }
-            String body = response.body();
-            String marker = "/start " + userId;
-            int idx = body.lastIndexOf(marker);
-            String searchArea = idx >= 0 ? body.substring(0, idx) : body;
-            Matcher m = Pattern.compile("\"chat\"\\s*:\\s*\\{\\s*\"id\"\\s*:\\s*(-?\\d+)").matcher(searchArea);
-            String foundChatId = null;
-            while (m.find()) {
-                foundChatId = m.group(1);
-            }
-            return foundChatId;
+            log.warn("Telegram {} did not succeed (HTTP {})", method, response.statusCode());
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
         } catch (Exception ex) {
-            log.warn("Failed to sync Telegram getUpdates for user {}: {}", userId, ex.getMessage());
-            return null;
+            // The URL contains the bot token. Exceptions and response bodies can reveal private data.
+            log.warn("Telegram {} failed ({})", method, ex.getClass().getSimpleName());
         }
+        return null;
     }
 
     /**
@@ -179,12 +161,4 @@ public class TelegramNotificationService {
             .replace(">", "&gt;");
     }
 
-    private String escapeJson(String input) {
-        if (input == null) return "";
-        return input
-            .replace("\\", "\\\\")
-            .replace("\"", "\\\"")
-            .replace("\n", "\\n")
-            .replace("\r", "");
-    }
 }

@@ -111,5 +111,13 @@ public class ScheduleSlot {
     public void setReminded15m(boolean reminded15m) { this.reminded15m = reminded15m; }
     public LocalDate getLastRemindedDate() { return lastRemindedDate; }
     public void setLastRemindedDate(LocalDate lastRemindedDate) { this.lastRemindedDate = lastRemindedDate; }
+    public void resetReminder() {
+        this.reminded15m = false;
+        this.lastRemindedDate = null;
+    }
+    public boolean isConfirmed() {
+        return status == ScheduleStatus.BOOKED && student != null
+            && (approvalStatus == null || "APPROVED".equals(approvalStatus));
+    }
     public OffsetDateTime getCreatedAt() { return createdAt; }
 }

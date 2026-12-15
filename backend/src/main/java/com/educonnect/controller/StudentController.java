@@ -24,7 +24,6 @@ import com.educonnect.repository.NotificationRepository;
 import com.educonnect.repository.ScheduleSlotRepository;
 import com.educonnect.repository.UserRepository;
 import com.educonnect.security.JwtService.JwtClaims;
-import com.educonnect.service.TelegramNotificationService;
 import com.educonnect.service.SubmissionService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -40,6 +39,7 @@ import java.time.OffsetDateTime;
 import java.time.LocalDate;
 import java.time.DayOfWeek;
 import java.time.ZoneId;
+import com.educonnect.service.ParentAlertService;
 import com.educonnect.service.ScheduleService;
 import jakarta.validation.constraints.NotBlank;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -53,7 +53,6 @@ public class StudentController {
     private final ScheduleSlotRepository scheduleSlotRepository;
     private final UserRepository userRepository;
     private final LessonRepository lessonRepository;
-    private final TelegramNotificationService telegramNotificationService;
     private final EnrollmentRepository enrollmentRepository;
     private final CourseRepository courseRepository;
     private final ScheduleService scheduleService;
@@ -64,6 +63,7 @@ public class StudentController {
     private final ObjectMapper objectMapper;
     private final ClassSessionRepository classSessionRepository;
     private final SubmissionService submissionService;
+    private final ParentAlertService parentAlerts;
 
     public record StudentAttendanceItem(UUID id, UUID slotId, boolean present, OffsetDateTime recordedAt) {}
     public record StudentSessionItem(UUID id, UUID slotId, UUID courseId, UUID lessonId, String courseTitle, String lessonTitle, String teacherName, LocalDate sessionDate, String startTime, String endTime, String status, String recordingUrl, OffsetDateTime callStartedAt, OffsetDateTime callEndedAt) {}
@@ -98,7 +98,6 @@ public class StudentController {
         LessonRepository lessonRepository,
         EnrollmentRepository enrollmentRepository,
         CourseRepository courseRepository,
-        TelegramNotificationService telegramNotificationService,
         ScheduleService scheduleService,
         AttendanceRepository attendanceRepository,
         NotificationRepository notificationRepository,
@@ -106,12 +105,12 @@ public class StudentController {
         SupportMessageRepository supportMessageRepository,
         ObjectMapper objectMapper,
         ClassSessionRepository classSessionRepository,
-        SubmissionService submissionService
+        SubmissionService submissionService,
+        ParentAlertService parentAlerts
     ) {
         this.scheduleSlotRepository = scheduleSlotRepository;
         this.userRepository = userRepository;
         this.lessonRepository = lessonRepository;
-        this.telegramNotificationService = telegramNotificationService;
         this.enrollmentRepository = enrollmentRepository;
         this.courseRepository = courseRepository;
         this.scheduleService = scheduleService;
@@ -122,6 +121,7 @@ public class StudentController {
         this.objectMapper = objectMapper;
         this.classSessionRepository = classSessionRepository;
         this.submissionService = submissionService;
+        this.parentAlerts = parentAlerts;
     }
 
     @GetMapping("/courses")
@@ -360,6 +360,7 @@ public class StudentController {
                 slot.setLeaveRequested(true);
                 slot.setLeaveReason(reason);
                 scheduleSlotRepository.save(slot);
+                parentAlerts.leaveRequested(slot, reason);
                 updated++;
             }
         }
@@ -377,84 +378,6 @@ public class StudentController {
             }
         }
         return ResponseEntity.ok(Map.of("status", "OK"));
-    }
-
-    @GetMapping("/telegram")
-    @Transactional(readOnly = true)
-    public ResponseEntity<Map<String, Object>> getTelegramSettings(@AuthenticationPrincipal JwtClaims claims) {
-        User student = userRepository.findById(claims.userId()).orElse(null);
-        String chatId = student != null && student.getTelegramChatId() != null ? student.getTelegramChatId() : "";
-        return ResponseEntity.ok(Map.of(
-            "connected", !chatId.isBlank(),
-            "telegramChatId", chatId,
-            "botUsername", telegramNotificationService.getBotUsername(),
-            "userId", claims.userId().toString()
-        ));
-    }
-
-    @PostMapping("/telegram/sync")
-    @Transactional
-    public ResponseEntity<Map<String, Object>> syncTelegram(@AuthenticationPrincipal JwtClaims claims) {
-        User student = userRepository.findById(claims.userId()).orElse(null);
-        if (student == null) {
-            return ResponseEntity.notFound().build();
-        }
-        String chatId = telegramNotificationService.syncChatIdForUser(claims.userId());
-        if (chatId != null && !chatId.isBlank()) {
-            student.setTelegramChatId(chatId);
-            userRepository.save(student);
-            return ResponseEntity.ok(Map.of("connected", true, "telegramChatId", chatId));
-        }
-        return ResponseEntity.ok(Map.of(
-            "connected", student.getTelegramChatId() != null && !student.getTelegramChatId().isBlank(),
-            "telegramChatId", student.getTelegramChatId() != null ? student.getTelegramChatId() : ""
-        ));
-    }
-
-    @PutMapping("/telegram")
-    @Transactional
-    public ResponseEntity<Map<String, Object>> saveTelegramSettings(
-        @AuthenticationPrincipal JwtClaims claims,
-        @RequestBody Map<String, String> body
-    ) {
-        User student = userRepository.findById(claims.userId()).orElse(null);
-        if (student == null) {
-            return ResponseEntity.notFound().build();
-        }
-        String chatId = body != null && body.get("telegramChatId") != null ? body.get("telegramChatId").trim() : "";
-        student.setTelegramChatId(chatId.isBlank() ? null : chatId);
-        userRepository.save(student);
-        return ResponseEntity.ok(Map.of(
-            "telegramChatId", chatId,
-            "saved", true
-        ));
-    }
-
-    @PostMapping("/telegram/test")
-    @Transactional(readOnly = true)
-    public ResponseEntity<Map<String, Object>> testTelegram(@AuthenticationPrincipal JwtClaims claims) {
-        User student = userRepository.findById(claims.userId()).orElse(null);
-        if (student == null || student.getTelegramChatId() == null || student.getTelegramChatId().isBlank()) {
-            return ResponseEntity.badRequest().body(Map.of(
-                "sent", false,
-                "message", "Bạn chưa lưu Telegram Chat ID."
-            ));
-        }
-        if (!telegramNotificationService.isConfigured()) {
-            return ResponseEntity.badRequest().body(Map.of(
-                "sent", false,
-                "message", "Backend chưa cấu hình app.telegram.bot-token trong application-local.properties."
-            ));
-        }
-        boolean ok = telegramNotificationService.sendMessage(
-            student.getTelegramChatId(),
-            "<b>[EduConnect] Kết nối thành công!</b>\nXin chào " + student.getFullName()
-                + ", bạn sẽ nhận được tin nhắn nhắc lịch học tự động 15 phút trước mỗi buổi học 1:1."
-        );
-        return ResponseEntity.ok(Map.of(
-            "sent", ok,
-            "message", ok ? "Đã gửi tin nhắn test thành công tới Telegram!" : "Không gửi được. Hãy kiểm tra lại Bot Token, Chat ID và chắc chắn bạn đã bấm /start với Bot."
-        ));
     }
 
     @GetMapping("/attendance")

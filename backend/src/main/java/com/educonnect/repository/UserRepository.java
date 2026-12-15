@@ -8,8 +8,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
+import java.time.OffsetDateTime;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByEmail(String email);
@@ -17,6 +20,11 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @EntityGraph(attributePaths = {"children"})
     List<User> findByRoleInOrderByCreatedAtDesc(List<UserRole> roles);
     List<User> findByChildrenId(UUID studentId);
+    @Transactional
+    @Modifying(clearAutomatically = true)
+    @Query("update User u set u.telegramChatId = :chatId, u.telegramVerifiedAt = :verifiedAt where u.id = :userId and u.active = true")
+    int updateTelegramLink(@Param("userId") UUID userId, @Param("chatId") String chatId,
+                           @Param("verifiedAt") OffsetDateTime verifiedAt);
     @Query("select u.active from User u where u.id = :id")
     Optional<Boolean> findActiveById(@Param("id") UUID id);
     @Query("select count(u) > 0 from User u where u.id = :id and u.active = true and u.role = :role")

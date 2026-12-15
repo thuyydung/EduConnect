@@ -726,7 +726,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
     try {
       const updated = await apiRequest<AdminScheduleSlot>(`/admin/schedules/${slot.id}/remind`, { method: 'POST' })
       setSchedules(prev => prev.map(s => (s.id === updated.id ? updated : s)))
-      setNotice(`Đã gửi nhắc nhở lịch học 15p cho học viên ${slot.studentName || ''} (Mã lớp: ${formatClassCode(slot.courseId, slot.classCode)}).`)
+      setNotice(`Đã tạo nhắc lịch cho ${slot.studentName || ''} và phụ huynh theo cài đặt thông báo. Tin Telegram sẽ được gửi đến các tài khoản đã kết nối.`)
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Không gửi được nhắc lịch.')
     }
@@ -1035,7 +1035,6 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                               const otherChecked = otherIssueIds.includes(s.id)
                               const hasLeave = g.slots.some(sl => sl.leaveRequested)
                               const leaveReason = g.slots.find(sl => sl.leaveReason)?.leaveReason || ''
-                              const anyReminded = g.slots.some(sl => sl.reminded15m)
                               return (
                                 <tr key={`${s.studentId}-${s.courseId}`} className="border-b border-[#E2E8F0] hover:bg-slate-50/80">
                                   <td className="px-4 py-3">
@@ -1088,17 +1087,20 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                                     />
                                   </td>
                                   <td className="px-4 py-3 text-center">
-                                    <button
-                                      type="button"
-                                      onClick={() => handleSendManualReminder(s)}
-                                      className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold transition ${
-                                        anyReminded
-                                          ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                                          : 'bg-[#267B75] text-white hover:bg-[#1D625D]'
-                                      }`}
-                                    >
-                                      {anyReminded ? 'Đã nhắc 15p · Gửi lại' : 'Gửi nhắc 15p'}
-                                    </button>
+                                    <div className="flex flex-col items-stretch gap-1">
+                                      {g.slots.map(slot => (
+                                        <button
+                                          key={slot.id}
+                                          type="button"
+                                          disabled={slot.status !== 'BOOKED' || slot.reminded15m}
+                                          title="Tạo nhắc lịch cho buổi học sắp tới hôm nay"
+                                          onClick={() => handleSendManualReminder(slot)}
+                                          className="whitespace-nowrap rounded-lg bg-[#267B75] px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#1D625D] disabled:cursor-default disabled:bg-[#E7F2F0] disabled:text-[#176B63]"
+                                        >
+                                          {slot.status === 'COMPLETED' ? 'Đã hoàn thành' : slot.reminded15m ? 'Đã tạo nhắc lịch' : 'Nhắc lịch'} · {slot.dayOfWeek} {slot.startTime}
+                                        </button>
+                                      ))}
+                                    </div>
                                   </td>
                                 </tr>
                               )

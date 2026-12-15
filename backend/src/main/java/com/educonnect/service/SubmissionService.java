@@ -5,7 +5,6 @@ import com.educonnect.entity.NotificationType;
 import com.educonnect.entity.Submission;
 import com.educonnect.entity.User;
 import com.educonnect.repository.SubmissionRepository;
-import com.educonnect.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
@@ -18,11 +17,11 @@ import java.util.Optional;
 @Service
 public class SubmissionService {
     private final SubmissionRepository submissions;
-    private final UserRepository users;
+    private final ParentAlertService parentAlerts;
     private final NotificationService notifications;
     private final ObjectMapper objectMapper;
-    public SubmissionService(SubmissionRepository submissions, UserRepository users, NotificationService notifications, ObjectMapper objectMapper) {
-        this.submissions = submissions; this.users = users; this.notifications = notifications; this.objectMapper = objectMapper;
+    public SubmissionService(SubmissionRepository submissions, ParentAlertService parentAlerts, NotificationService notifications, ObjectMapper objectMapper) {
+        this.submissions = submissions; this.parentAlerts = parentAlerts; this.notifications = notifications; this.objectMapper = objectMapper;
     }
 
     /**
@@ -82,15 +81,16 @@ public class SubmissionService {
 
     @Transactional
     public Submission grade(Submission submission, BigDecimal score, String feedback) {
-        boolean firstGrade = submission.getGradedAt() == null;
-        submission.setScore(score); submission.setTeacherFeedback(feedback); submission.setGradedAt(OffsetDateTime.now());
-        if (firstGrade) {
-            User student = submission.getStudent();
-            String result = submission.getLesson().getTitle() + " · Điểm: " + score;
-            notifications.create(student, NotificationType.HOMEWORK_GRADED, "Bài tập đã được chấm", result);
-            var parents = users.findByChildrenId(student.getId());
-            for (User parent : parents) notifications.create(parent, NotificationType.HOMEWORK_GRADED, "Kết quả bài tập mới", student.getFullName() + " · " + result);
-            submission.setNotifiedParent(!parents.isEmpty());
+        BigDecimal previous = submission.getScore();
+        score = score.setScale(2, RoundingMode.HALF_UP);
+        submission.setScore(score);
+        submission.setTeacherFeedback(feedback);
+        submission.setGradedAt(OffsetDateTime.now());
+        if (previous == null || previous.compareTo(score) != 0) {
+            String result = submission.getLesson().getTitle() + " · Điểm " + score + "/10";
+            notifications.create(submission.getStudent(), NotificationType.HOMEWORK_GRADED,
+                previous == null ? "Bài tập đã được chấm" : "Đã cập nhật điểm bài tập", result);
+            submission.setNotifiedParent(parentAlerts.grade(submission, previous));
         }
         return submissions.save(submission);
     }

@@ -11,13 +11,13 @@ public final class ScheduleDay {
         String day = Normalizer.normalize(input.trim().toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
             .replaceAll("\\p{M}", "").replace('đ', 'd');
         return switch (day) {
-            case "thu hai", "monday" -> "MONDAY";
-            case "thu ba", "tuesday" -> "TUESDAY";
-            case "thu tu", "wednesday" -> "WEDNESDAY";
-            case "thu nam", "thursday" -> "THURSDAY";
-            case "thu sau", "friday" -> "FRIDAY";
-            case "thu bay", "saturday" -> "SATURDAY";
-            case "chu nhat", "sunday" -> "SUNDAY";
+            case "thu hai", "thu 2", "t2", "2", "monday" -> "MONDAY";
+            case "thu ba", "thu 3", "t3", "3", "tuesday" -> "TUESDAY";
+            case "thu tu", "thu 4", "t4", "4", "wednesday" -> "WEDNESDAY";
+            case "thu nam", "thu 5", "t5", "5", "thursday" -> "THURSDAY";
+            case "thu sau", "thu 6", "t6", "6", "friday" -> "FRIDAY";
+            case "thu bay", "thu 7", "t7", "7", "saturday" -> "SATURDAY";
+            case "chu nhat", "cn", "sunday" -> "SUNDAY";
             default -> null;
         };
     }

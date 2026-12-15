@@ -15,10 +15,9 @@ import com.educonnect.repository.CourseOrderRepository;
 import com.educonnect.repository.CourseRepository;
 import com.educonnect.repository.LessonRepository;
 import com.educonnect.repository.LevelLessonRepository;
-import com.educonnect.repository.NotificationRepository;
 import com.educonnect.repository.ScheduleSlotRepository;
 import com.educonnect.repository.UserRepository;
-import com.educonnect.service.TelegramNotificationService;
+import com.educonnect.service.ClassReminderService;
 import com.educonnect.repository.EnrollmentRepository;
 import com.educonnect.repository.ScheduleBookingHistoryRepository;
 import com.educonnect.repository.ClassSessionRepository;
@@ -59,8 +58,7 @@ public class AdminController {
     private final LessonRepository lessonRepository;
     private final CourseLevelRepository courseLevelRepository;
     private final LevelLessonRepository levelLessonRepository;
-    private final NotificationRepository notificationRepository;
-    private final TelegramNotificationService telegramNotificationService;
+    private final ClassReminderService reminders;
     private final PasswordEncoder passwordEncoder;
     private final EnrollmentRepository enrollmentRepository;
     private final ScheduleBookingHistoryRepository bookingHistoryRepository;
@@ -78,8 +76,7 @@ public class AdminController {
         LessonRepository lessonRepository,
         CourseLevelRepository courseLevelRepository,
         LevelLessonRepository levelLessonRepository,
-        NotificationRepository notificationRepository,
-        TelegramNotificationService telegramNotificationService,
+        ClassReminderService reminders,
         PasswordEncoder passwordEncoder,
         EnrollmentRepository enrollmentRepository,
         ScheduleBookingHistoryRepository bookingHistoryRepository,
@@ -94,8 +91,7 @@ public class AdminController {
         this.lessonRepository = lessonRepository;
         this.courseLevelRepository = courseLevelRepository;
         this.levelLessonRepository = levelLessonRepository;
-        this.notificationRepository = notificationRepository;
-        this.telegramNotificationService = telegramNotificationService;
+        this.reminders = reminders;
         this.passwordEncoder = passwordEncoder;
         this.enrollmentRepository = enrollmentRepository;
         this.bookingHistoryRepository = bookingHistoryRepository;
@@ -137,6 +133,8 @@ public class AdminController {
                 .body(Map.of("message", "Email này đã tồn tại trong hệ thống."));
         }
 
+        List<User> links = resolveLinks(request.role(), request.linkedEmail(), request.linkedEmails());
+        if (links == null) return invalidLinks();
         User user = new User();
         user.setFullName(request.fullName().trim());
         user.setEmail(normalizedEmail);
@@ -147,22 +145,7 @@ public class AdminController {
 
         User saved = userRepository.save(user);
 
-        if (request.linkedEmail() != null && !request.linkedEmail().isBlank()) {
-            String linkedEmail = request.linkedEmail().trim().toLowerCase();
-            User linkedUser = userRepository.findByEmail(linkedEmail).orElse(null);
-            if (linkedUser == null) {
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(Map.of("message", "Không tìm thấy tài khoản liên kết với email: " + linkedEmail));
-            }
-            if (saved.getRole() == UserRole.PARENT && linkedUser.getRole() == UserRole.STUDENT) {
-                saved.getChildren().add(linkedUser);
-                userRepository.save(saved);
-            } else if (saved.getRole() == UserRole.STUDENT && linkedUser.getRole() == UserRole.PARENT) {
-                linkedUser.getChildren().add(saved);
-                userRepository.save(linkedUser);
-            }
-        }
-
+        replaceLinks(saved, links);
         return ResponseEntity.status(HttpStatus.CREATED).body(toUserResponse(saved));
     }
 
@@ -178,52 +161,20 @@ public class AdminController {
                 .body(Map.of("message", "Không tìm thấy người dùng."));
         }
 
+        // Only an explicit list may remove links. A legacy form knows at most one email.
+        List<User> links = resolveLinks(user.getRole(), request.linkedEmail(), request.linkedEmails());
+        if (links == null) return invalidLinks();
+        if (request.linkedEmails() != null) {
+            replaceLinks(user, links);
+        } else if (!links.isEmpty()) {
+            if (user.getRole() == UserRole.PARENT) user.getChildren().addAll(links);
+            else links.forEach(parent -> parent.getChildren().add(user));
+        }
         user.setFullName(request.fullName().trim());
         user.setPhone(blankToNull(request.phone()));
         if (request.active() != null) {
             user.setActive(request.active());
         }
-        if (request.telegramChatId() != null) {
-            user.setTelegramChatId(blankToNull(request.telegramChatId()));
-        }
-
-        if (user.getRole() == UserRole.PARENT || user.getRole() == UserRole.STUDENT) {
-            String targetLinkedEmail = blankToNull(request.linkedEmail());
-            User linkedUser = null;
-            if (targetLinkedEmail != null) {
-                String normalized = targetLinkedEmail.toLowerCase();
-                linkedUser = userRepository.findByEmail(normalized).orElse(null);
-                if (linkedUser == null) {
-                    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                        .body(Map.of("message", "Không tìm thấy tài khoản liên kết với email: " + normalized));
-                }
-                if (user.getRole() == UserRole.PARENT && linkedUser.getRole() != UserRole.STUDENT) {
-                    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                        .body(Map.of("message", "Tài khoản liên kết với Phụ huynh phải là Học viên."));
-                }
-                if (user.getRole() == UserRole.STUDENT && linkedUser.getRole() != UserRole.PARENT) {
-                    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                        .body(Map.of("message", "Tài khoản liên kết với Học viên phải là Phụ huynh."));
-                }
-            }
-
-            if (user.getRole() == UserRole.PARENT) {
-                user.getChildren().clear();
-                if (linkedUser != null) {
-                    user.getChildren().add(linkedUser);
-                }
-            } else {
-                for (User existingParent : userRepository.findByChildrenId(user.getId())) {
-                    existingParent.getChildren().remove(user);
-                    userRepository.save(existingParent);
-                }
-                if (linkedUser != null) {
-                    linkedUser.getChildren().add(user);
-                    userRepository.save(linkedUser);
-                }
-            }
-        }
-
         User saved = userRepository.save(user);
         return ResponseEntity.ok(toUserResponse(saved));
     }
@@ -426,6 +377,10 @@ public class AdminController {
         }
 
         boolean teacherChanged = !course.getTeacher().getId().equals(teacher.getId());
+        boolean datesChanged = !java.util.Objects.equals(course.getStartDate(), parseDateOrNull(request.startDate()))
+            || !java.util.Objects.equals(course.getEndDate(), parseDateOrNull(request.endDate()))
+            || (request.totalSessions() != null && request.totalSessions() > 0 && course.getTotalSessions() != request.totalSessions());
+        java.util.Set<UUID> changedSlots = new java.util.HashSet<>();
         course.setTitle(request.title().trim());
         course.setDescription(blankToNull(request.description()));
         if (request.totalSessions() != null && request.totalSessions() > 0) {
@@ -439,7 +394,7 @@ public class AdminController {
         course.setTeacher(teacher);
         Course saved = courseRepository.save(course);
 
-        List<ScheduleSlot> existingSlots = scheduleSlotRepository.findByCourseIdOrderByCreatedAtAsc(id);
+        List<ScheduleSlot> existingSlots = scheduleSlotRepository.findForCourseUpdate(id);
 
         if (request.slots() != null) {
             Map<UUID, ScheduleSlot> existingById = new java.util.HashMap<>();
@@ -484,6 +439,10 @@ public class AdminController {
                 slot.setTeacher(teacher);
                 String canonicalDay = ScheduleDay.canonical(slotInput.dayOfWeek());
                 if (canonicalDay == null) throw new IllegalArgumentException("Ngày trong tuần không hợp lệ.");
+                if (slot.getId() != null && (!canonicalDay.equals(ScheduleDay.canonical(slot.getDayOfWeek()))
+                    || !start.equals(slot.getStartTime()) || !end.equals(slot.getEndTime()))) {
+                    changedSlots.add(slot.getId());
+                }
                 slot.setDayOfWeek(canonicalDay);
                 slot.setStartTime(start);
                 slot.setEndTime(end);
@@ -496,6 +455,9 @@ public class AdminController {
             }
         }
 
+        if (teacherChanged || datesChanged || !changedSlots.isEmpty()) {
+            scheduleService.schedulesUpdated(existingSlots, teacherChanged, datesChanged, changedSlots);
+        }
         return ResponseEntity.ok(toCourseResponse(saved));
     }
 
@@ -609,7 +571,8 @@ public class AdminController {
             if (slot.getStudent() != null && !slot.getStudent().getId().equals(student.getId())) {
                 scheduleService.recordCancellation(slot, slot.getStudent());
             }
-            boolean newlyAssigned = slot.getStudent() == null || !slot.getStudent().getId().equals(student.getId());
+            boolean newlyAssigned = slot.getStudent() == null || !slot.getStudent().getId().equals(student.getId())
+                || "PENDING".equals(slot.getApprovalStatus());
             slot.setStudent(student);
             slot.setStatus(ScheduleStatus.BOOKED);
             slot.setApprovalStatus("APPROVED");
@@ -621,7 +584,7 @@ public class AdminController {
     @PatchMapping("/schedules/{id}/approve")
     @Transactional
     public ResponseEntity<?> approveScheduleBooking(@PathVariable UUID id) {
-        ScheduleSlot slot = scheduleSlotRepository.findById(id).orElse(null);
+        ScheduleSlot slot = scheduleSlotRepository.findByIdForUpdate(id).orElse(null);
         if (slot == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(Map.of("message", "Không tìm thấy khung giờ."));
@@ -639,7 +602,7 @@ public class AdminController {
     @PatchMapping("/schedules/{id}/reject")
     @Transactional
     public ResponseEntity<?> rejectScheduleBooking(@PathVariable UUID id) {
-        ScheduleSlot slot = scheduleSlotRepository.findById(id).orElse(null);
+        ScheduleSlot slot = scheduleSlotRepository.findByIdForUpdate(id).orElse(null);
         if (slot == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(Map.of("message", "Không tìm thấy khung giờ."));
@@ -660,7 +623,7 @@ public class AdminController {
     @PatchMapping("/schedules/{id}/complete")
     @Transactional
     public ResponseEntity<?> completeScheduleSlot(@PathVariable UUID id) {
-        ScheduleSlot slot = scheduleSlotRepository.findById(id).orElse(null);
+        ScheduleSlot slot = scheduleSlotRepository.findByIdForUpdate(id).orElse(null);
         if (slot == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(Map.of("message", "Không tìm thấy khung giờ."));
@@ -677,21 +640,16 @@ public class AdminController {
     @PostMapping("/schedules/{id}/remind")
     @Transactional
     public ResponseEntity<?> sendManualReminder(@PathVariable UUID id) {
-        ScheduleSlot slot = scheduleSlotRepository.findById(id).orElse(null);
+        ScheduleSlot slot = scheduleSlotRepository.findByIdForUpdate(id).orElse(null);
         if (slot == null || slot.getStudent() == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(Map.of("message", "Không tìm thấy lịch học có học viên để gửi nhắc nhở."));
         }
-        Notification notification = new Notification();
-        notification.setUser(slot.getStudent());
-        notification.setType(NotificationType.CLASS_REMINDER_15M);
-        notification.setTitle("[THÔNG BÁO NHẮC LỊCH HỌC]");
-        notification.setMessage(telegramNotificationService.buildClassReminderMessage(slot, false));
-        notificationRepository.save(notification);
-        String tgText = telegramNotificationService.buildClassReminderMessage(slot, true);
-        telegramNotificationService.sendMessage(slot.getStudent().getTelegramChatId(), tgText);
-        slot.setReminded15m(true);
-        return ResponseEntity.ok(toScheduleResponse(scheduleSlotRepository.save(slot)));
+        if (!reminders.remindManually(slot)) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message",
+                "Khung giờ này không có buổi học sắp diễn ra hôm nay hoặc buổi học đã được nhắc."));
+        }
+        return ResponseEntity.ok(toScheduleResponse(slot));
     }
 
     @PatchMapping("/schedules/{id}/cancel")
@@ -732,6 +690,37 @@ public class AdminController {
         return ResponseEntity.noContent().build();
     }
 
+    private ResponseEntity<?> invalidLinks() {
+        return ResponseEntity.badRequest().body(Map.of("message",
+            "Không tìm thấy tài khoản liên kết hoặc vai trò không phù hợp. Vui lòng kiểm tra lại email."));
+    }
+
+    private List<User> resolveLinks(UserRole role, String email, List<String> emails) {
+        if (emails == null) emails = email == null || email.isBlank() ? List.of() : List.of(email);
+        if (emails.isEmpty()) return List.of();
+        if (role != UserRole.PARENT && role != UserRole.STUDENT) return null;
+        UserRole target = role == UserRole.PARENT ? UserRole.STUDENT : UserRole.PARENT;
+        List<User> linked = new java.util.ArrayList<>();
+        for (String address : emails.stream().map(e -> e.trim().toLowerCase(java.util.Locale.ROOT)).distinct().toList()) {
+            User account = userRepository.findByEmail(address).orElse(null);
+            if (account == null || account.getRole() != target) return null;
+            linked.add(account);
+        }
+        return linked;
+    }
+
+    private void replaceLinks(User user, List<User> linked) {
+        if (user.getRole() == UserRole.PARENT) {
+            user.getChildren().retainAll(linked);
+            user.getChildren().addAll(linked);
+        } else if (user.getRole() == UserRole.STUDENT) {
+            for (User parent : userRepository.findByChildrenId(user.getId())) {
+                if (!linked.contains(parent)) parent.getChildren().remove(user);
+            }
+            linked.forEach(parent -> parent.getChildren().add(user));
+        }
+    }
+
     private AdminUserResponse toUserResponse(User user) {
         List<User> linkedUsers = switch (user.getRole()) {
             case PARENT -> List.copyOf(user.getChildren());
@@ -747,7 +736,7 @@ public class AdminController {
             user.isActive(),
             linkedUsers.stream().map(User::getFullName).toList(),
             linkedUsers.stream().map(User::getEmail).toList(),
-            user.getTelegramChatId()
+            user.getVerifiedTelegramChatId() != null
         );
     }
 
@@ -789,7 +778,8 @@ public class AdminController {
             slot.getCourse().getClassCode(),
             slot.isLeaveRequested(),
             slot.getLeaveReason(),
-            slot.isReminded15m()
+            slot.isReminded15m() && slot.getLastRemindedDate() != null
+                && !slot.getLastRemindedDate().isBefore(LocalDate.now(ClassReminderService.VN_ZONE))
         );
     }
 
@@ -921,7 +911,7 @@ public class AdminController {
                 },
                 () -> enrollmentRepository.save(new Enrollment(student, finalCourse))
             );
-        List<ScheduleSlot> courseSlots = scheduleSlotRepository.findByCourseIdOrderByCreatedAtAsc(finalCourse.getId());
+        List<ScheduleSlot> courseSlots = scheduleSlotRepository.findForCourseUpdate(finalCourse.getId());
         boolean alreadyHasCourseSlots = courseSlots.stream()
             .anyMatch(s -> s.getStudent() != null && s.getStudent().getId().equals(student.getId()));
         if (!alreadyHasCourseSlots) {
@@ -936,6 +926,7 @@ public class AdminController {
                 }
             }
         }
+        scheduleService.recordOrderBookings(courseSlots, student, !alreadyHasCourseSlots);
     }
 
     private String blankToNull(String value) {

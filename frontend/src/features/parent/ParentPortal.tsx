@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { EduConnectLogo } from '../../components/common/EduConnectLogo';
 import { BackButton } from '../../components/common/BackButton';
 import { SupportChatbot } from '../../components/common/SupportChatbot';
+import { TelegramSettings } from '../../components/common/TelegramSettings';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiRequest } from '../../services/apiClient';
 import { usePageNavigation } from '../../hooks/usePageNavigation';
@@ -1096,6 +1097,8 @@ export default function ParentPortal({ onLogout }: { onLogout?: () => void }) {
                         </div>
                       </form>
                     </div>
+
+                    <TelegramSettings />
                   </div>
                 </div>
               </div>

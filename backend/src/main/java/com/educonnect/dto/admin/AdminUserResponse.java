@@ -14,5 +14,5 @@ public record AdminUserResponse(
     boolean active,
     List<String> linkedNames,
     List<String> linkedEmails,
-    String telegramChatId
+    boolean telegramConnected
 ) {}

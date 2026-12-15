@@ -24,7 +24,10 @@ from llama_cpp import Llama
 from PIL import Image
 from pypdf import PdfReader
 
-DEFAULT_GGUF_PATH = r"C:\Users\MSII\Documents\Downloads\Qwen2.5-3B-Instruct.Q4_K_M (1).gguf"
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+_LOCAL_REPO_GGUF = _REPO_ROOT / "Qwen2.5-3B-Instruct.Q4_K_M" / "Qwen2.5-3B-Instruct.Q4_K_M.gguf"
+_MSII_GGUF = Path(r"C:\Users\MSII\Documents\Downloads\Qwen2.5-3B-Instruct.Q4_K_M (1).gguf")
+DEFAULT_GGUF_PATH = str(_LOCAL_REPO_GGUF if _LOCAL_REPO_GGUF.exists() else _MSII_GGUF)
 MODEL_PATH = os.environ.get("QWEN_GGUF_PATH", DEFAULT_GGUF_PATH)
 PORT = int(os.environ.get("QWEN_SERVER_PORT", "8090"))
 

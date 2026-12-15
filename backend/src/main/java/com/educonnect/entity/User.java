@@ -1,6 +1,8 @@
 package com.educonnect.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -10,6 +12,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @Entity
+@DynamicUpdate
 @Table(name = "users")
 public class User {
 
@@ -40,6 +43,9 @@ public class User {
     @Column(name = "telegram_chat_id", length = 64)
     private String telegramChatId;
 
+    @Column(name = "telegram_verified_at")
+    private OffsetDateTime telegramVerifiedAt;
+
     @Column(nullable = false)
     private boolean active = true;
 
@@ -61,14 +67,21 @@ public class User {
     public void setEmail(String email) { this.email = email; }
     public String getPhone() { return phone; }
     public void setPhone(String phone) { this.phone = phone; }
-    public String getPasswordHash() { return passwordHash; }
+    @JsonIgnore public String getPasswordHash() { return passwordHash; }
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
     public UserRole getRole() { return role; }
     public void setRole(UserRole role) { this.role = role; }
     public String getAvatarUrl() { return avatarUrl; }
     public void setAvatarUrl(String avatarUrl) { this.avatarUrl = avatarUrl; }
-    public String getTelegramChatId() { return telegramChatId; }
-    public void setTelegramChatId(String telegramChatId) { this.telegramChatId = telegramChatId; }
+    @JsonIgnore public String getTelegramChatId() { return telegramChatId; }
+    @JsonIgnore public OffsetDateTime getTelegramVerifiedAt() { return telegramVerifiedAt; }
+    @JsonIgnore public String getVerifiedTelegramChatId() {
+        return telegramVerifiedAt != null && telegramChatId != null && !telegramChatId.isBlank() ? telegramChatId : null;
+    }
+    public void setTelegramChatId(String telegramChatId) {
+        this.telegramChatId = telegramChatId;
+        this.telegramVerifiedAt = null;
+    }
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
     public OffsetDateTime getCreatedAt() { return createdAt; }

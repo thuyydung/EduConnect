@@ -2,7 +2,6 @@ package com.educonnect.service;
 
 import com.educonnect.entity.Lesson;
 import com.educonnect.repository.SubmissionRepository;
-import com.educonnect.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -20,14 +19,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SubmissionServiceTest {
 
     @Mock SubmissionRepository submissions;
-    @Mock UserRepository users;
+    @Mock ParentAlertService parentAlerts;
     @Mock NotificationService notifications;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Test
     void tryAutoGradeCalculatesTenPointScaleForQuizItems() throws Exception {
-        SubmissionService service = new SubmissionService(submissions, users, notifications, objectMapper);
+        SubmissionService service = new SubmissionService(submissions, parentAlerts, notifications, objectMapper);
         Lesson lesson = new Lesson();
         lesson.setExercisesJson("""
             [
@@ -47,7 +46,7 @@ class SubmissionServiceTest {
 
     @Test
     void tryAutoGradeReturnsEmptyWhenNoQuizItemsExist() throws Exception {
-        SubmissionService service = new SubmissionService(submissions, users, notifications, objectMapper);
+        SubmissionService service = new SubmissionService(submissions, parentAlerts, notifications, objectMapper);
         Lesson lesson = new Lesson();
         lesson.setExercisesJson("""
             [{"id":"essay","question":"Describe your hometown"}]
