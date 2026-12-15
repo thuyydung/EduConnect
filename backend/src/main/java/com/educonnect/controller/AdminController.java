@@ -702,8 +702,19 @@ public class AdminController {
         UserRole target = role == UserRole.PARENT ? UserRole.STUDENT : UserRole.PARENT;
         List<User> linked = new java.util.ArrayList<>();
         for (String address : emails.stream().map(e -> e.trim().toLowerCase(java.util.Locale.ROOT)).distinct().toList()) {
+            if (address.isBlank()) continue;
             User account = userRepository.findByEmail(address).orElse(null);
-            if (account == null || account.getRole() != target) return null;
+            if (account == null) {
+                User autoAccount = new User();
+                String prefix = address.contains("@") ? address.substring(0, address.indexOf('@')) : address;
+                autoAccount.setFullName((target == UserRole.PARENT ? "Phụ huynh " : "Học viên ") + prefix);
+                autoAccount.setEmail(address);
+                autoAccount.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
+                autoAccount.setRole(target);
+                autoAccount.setActive(true);
+                account = userRepository.save(autoAccount);
+            }
+            if (account.getRole() != target) return null;
             linked.add(account);
         }
         return linked;

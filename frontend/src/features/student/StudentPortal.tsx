@@ -18,6 +18,7 @@ import { expandCourseLessons, formatClassCode, formatVnd, getCourseFee, safePars
 import { usePageNavigation } from '../../hooks/usePageNavigation';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { DocumentAiSolverPanel } from '../../components/student/DocumentAiSolverPanel';
+import { AiSpeakingCoachPanel } from '../../components/student/AiSpeakingCoachPanel';
 
 interface StudentLessonItem {
   id: string;
@@ -173,7 +174,7 @@ function Icon({ name, size = 20, className = '' }: { name: IconName; size?: numb
   return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
 
-type Page = 'dashboard' | 'schedule' | 'buy_courses' | 'courses' | 'classroom' | 'ai_solver' | 'settings' | 'support' | 'records';
+type Page = 'dashboard' | 'schedule' | 'buy_courses' | 'courses' | 'classroom' | 'ai_solver' | 'ai_speaking' | 'settings' | 'support' | 'records';
 
 const navItems: { id: Page; label: string; icon: IconName }[] = [
   { id: 'dashboard', label: 'Trang tổng quan', icon: 'grid' },
@@ -182,6 +183,7 @@ const navItems: { id: Page; label: string; icon: IconName }[] = [
   { id: 'buy_courses', label: 'Mua thêm khóa học', icon: 'plus' },
   { id: 'classroom', label: 'Phòng học 1:1', icon: 'video' },
   { id: 'ai_solver', label: 'AI Giải bài tập', icon: 'book' },
+  { id: 'ai_speaking', label: 'Luyện nói AI', icon: 'video' },
   { id: 'settings', label: 'Cài đặt tài khoản', icon: 'settings' },
   { id: 'support', label: 'Yêu cầu hỗ trợ', icon: 'support' },
   { id: 'records', label: 'Thông báo & tiến độ', icon: 'bell' },
@@ -194,6 +196,7 @@ const pageTitles: Record<Page, string> = {
   courses: 'Khóa học của tôi',
   classroom: 'Phòng học 1:1',
   ai_solver: 'AI Quét & Giải bài tập',
+  ai_speaking: 'Luyện nói AI',
   settings: 'Cài đặt tài khoản',
   support: 'Yêu cầu hỗ trợ',
   records: 'Thông báo & tiến độ',
@@ -232,7 +235,7 @@ function Sidebar({ page, setPage, onLogout }: { page: Page; setPage: (page: Page
       <SidebarNavGroup
         icon={<Icon name="book" size={18} />}
         label="Học tập & Lớp học"
-        active={page === 'courses' || page === 'schedule' || page === 'buy_courses' || page === 'classroom' || page === 'ai_solver'}
+        active={page === 'courses' || page === 'schedule' || page === 'buy_courses' || page === 'classroom' || page === 'ai_solver' || page === 'ai_speaking'}
         defaultOpen
       >
         <SidebarSubItem label="Khóa học của tôi" active={page === 'courses'} onClick={() => setPage('courses')} />
@@ -240,6 +243,7 @@ function Sidebar({ page, setPage, onLogout }: { page: Page; setPage: (page: Page
         <SidebarSubItem label="Mua thêm khóa học" active={page === 'buy_courses'} onClick={() => setPage('buy_courses')} />
         <SidebarSubItem label="Phòng học 1:1" active={page === 'classroom'} onClick={() => setPage('classroom')} />
         <SidebarSubItem label="AI Giải bài tập" active={page === 'ai_solver'} onClick={() => setPage('ai_solver')} />
+        <SidebarSubItem label="Luyện nói AI" active={page === 'ai_speaking'} onClick={() => setPage('ai_speaking')} />
       </SidebarNavGroup>
 
       <SidebarNavGroup
@@ -493,7 +497,12 @@ function Dashboard({
   upcomingSessions?: ClassroomSession[];
   allSessions?: ClassroomSession[];
   enrolledCourses: StudentCourseItem[];
-  onSendLeaveRequest: (slotIds: string[], reason: string, summary: string) => void;
+  onSendLeaveRequest: (
+    slotIds: string[],
+    reason: string,
+    summary: string,
+    items?: { slotId: string; date: string }[],
+  ) => void;
 }) {
   const bookedSlots = mySlots.filter(s => s.status === 'BOOKED');
   const now = new Date();
@@ -999,14 +1008,20 @@ function Dashboard({
               );
               const chosenSlotIds = Array.from(new Set(matchedSessions.map(item => item.slot.id)));
               const fallbackSlotIds = chosenSlotIds.length > 0 ? chosenSlotIds : bookedSlots.map(s => s.id);
+              const sessionItems = matchedSessions.map(item => {
+                const [dd, mm, yyyy] = item.dateStr.split('/');
+                return { slotId: item.slot.id, date: `${yyyy}-${mm}-${dd}` };
+              });
               const dateLabels = Array.from(new Set(matchedSessions.map(item => item.dateStr))).join(', ');
-              const fullReason = dateLabels
-                ? `Ngày ${dateLabels}: ${leaveReason.trim()}`
-                : leaveReason.trim();
+              const cleanReason = leaveReason.trim();
+              const sessionNames = Array.from(
+                new Set(matchedSessions.map(item => `${item.slot.courseTitle} (${item.slot.startTime} - ${item.slot.endTime})`)),
+              ).join(', ');
               onSendLeaveRequest(
                 fallbackSlotIds,
-                fullReason,
-                `Đã gửi yêu cầu xin nghỉ (${matchedSessions.length || fallbackSlotIds.length} buổi): "${fullReason}".`,
+                cleanReason,
+                `Bạn đã gửi phiếu xin nghỉ${dateLabels ? ` ngày ${dateLabels}` : ''}${sessionNames ? ` · ${sessionNames}` : ''} (Chờ Admin duyệt).`,
+                sessionItems,
               );
               setLeaveModalOpen(false);
               setLeaveReason('');
@@ -1769,6 +1784,7 @@ function buildExpandedCourseLessons(course: StudentCourseItem): StudentLessonIte
 function Courses({
   mySlots,
   availableSlots,
+  sessions = [],
   setPage,
   initialCourses = [],
   onSelectCourseToBuy,
@@ -1778,6 +1794,7 @@ function Courses({
 }: {
   mySlots: StudentScheduleSlot[];
   availableSlots: StudentScheduleSlot[];
+  sessions?: ClassroomSession[];
   setPage: (page: Page) => void;
   initialCourses?: StudentCourseItem[];
   onSelectCourseToBuy: (courseId: string) => void;
@@ -1806,9 +1823,9 @@ function Courses({
     }
   }, [initialCourses]);
 
-  const loadCourseData = () => {
-    if (courses.length === 0) setLoading(true);
-    setCatalogError('');
+  const loadCourseData = (silent = false) => {
+    if (!silent && courses.length === 0) setLoading(true);
+    if (!silent) setCatalogError('');
     interface PublicCatalogCourse {
       id: string;
       title: string;
@@ -1824,7 +1841,7 @@ function Courses({
     }
     let studentCatalogErr = '';
     let publicCatalogErr = '';
-    Promise.all([
+    return Promise.all([
       apiRequest<StudentCourseItem[]>('/student/courses').catch(() => [] as StudentCourseItem[]),
       apiRequest<CatalogCourseItem[]>('/student/courses/catalog').catch(err => {
         studentCatalogErr = err instanceof Error ? err.message : 'Lỗi tải /student/courses/catalog';
@@ -1916,8 +1933,10 @@ function Courses({
   };
 
   useEffect(() => {
-    loadCourseData();
+    void loadCourseData();
   }, []);
+
+  useAutoRefresh(() => loadCourseData(true), 5000);
 
   const approvedCourseIds = new Set(mySlots.map(s => s.courseId));
   const mergedCourses: StudentCourseItem[] = [...courses];
@@ -1996,6 +2015,7 @@ function Courses({
         <CourseDetail
           course={selectedCourse}
           courseSlots={mySlots.filter(s => s.courseId === selectedCourse.id)}
+          courseSessions={sessions.filter(s => s.courseId === selectedCourse.id)}
           initialTab={detailInitialTab}
           onExerciseNotice={onExerciseNotice}
         />
@@ -2331,11 +2351,13 @@ function Courses({
 function CourseDetail({
   course,
   courseSlots,
+  courseSessions = [],
   initialTab = 'Bài học',
   onExerciseNotice,
 }: {
   course: StudentCourseItem;
   courseSlots: StudentScheduleSlot[];
+  courseSessions?: ClassroomSession[];
   initialTab?: 'Bài học' | 'Bài tập' | 'Báo cáo học tập';
   onExerciseNotice?: (msg: string) => void;
 }) {
@@ -2351,7 +2373,30 @@ function CourseDetail({
     title: string;
     exercises: EduExercise[];
   } | null>(null);
-  const [videoModal, setVideoModal] = useState<{ lessonTitle: string } | null>(null);
+  const [videoModal, setVideoModal] = useState<{
+    lessonTitle: string;
+    recordUrl: string;
+    sessionDate?: string;
+  } | null>(null);
+  const [speakingModal, setSpeakingModal] = useState<{
+    unitTitle?: string;
+    lessonTitle: string;
+  } | null>(null);
+  const [resolvedVideoUrl, setResolvedVideoUrl] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    const path = videoModal?.recordUrl?.trim() || '';
+    if (path && /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(webm|mp4)$/i.test(path)) {
+      const [ownerId, fileName] = path.split('/');
+      apiRequest<{ signedUrl: string }>(`/files/${ownerId}/${fileName}/signed-url`)
+        .then(res => { if (active) setResolvedVideoUrl(res.signedUrl); })
+        .catch(() => { if (active) setResolvedVideoUrl(''); });
+    } else {
+      setResolvedVideoUrl(path);
+    }
+    return () => { active = false; };
+  }, [videoModal]);
   const storageKey = `educonnect_ex_results_${course.id}`;
   const [exerciseResults, setExerciseResults] = useState<Record<string, ExerciseSubmitResult>>(() => {
     try {
@@ -2534,6 +2579,13 @@ function CourseDetail({
                 <div className="divide-y divide-[#F1F5F9] p-4">
                   {unitItems.map(({ lesson, isDone }) => {
                     const slides = safeParseJson<EduSlide[]>(lesson.slidesJson, []);
+                    const matchedRecordedSession = [...courseSessions]
+                      .filter(s => s.courseId === course.id && Boolean(s.recordingUrl && s.recordingUrl.trim()))
+                      .sort((a, b) => (b.sessionDate || '').localeCompare(a.sessionDate || ''))
+                      .find(s =>
+                        (s.lessonId && s.lessonId === lesson.id) ||
+                        (s.lessonTitle && s.lessonTitle.trim().toLowerCase() === lesson.title.trim().toLowerCase()),
+                      );
                     return (
                       <div key={lesson.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-1">
                         <div>
@@ -2553,13 +2605,19 @@ function CourseDetail({
                           </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
-                          {isDone && (
+                          {matchedRecordedSession?.recordingUrl && (
                             <button
                               type="button"
-                              onClick={() => setVideoModal({ lessonTitle: lesson.title })}
+                              onClick={() =>
+                                setVideoModal({
+                                  lessonTitle: lesson.title,
+                                  recordUrl: matchedRecordedSession.recordingUrl || '',
+                                  sessionDate: matchedRecordedSession.sessionDate,
+                                })
+                              }
                               className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#267B75] px-3 text-[11px] font-semibold text-white transition hover:bg-[#1D625D]"
                             >
-                              <Icon name="video" size={13} />Xem Video
+                              <Icon name="video" size={13} />Xem lại Record
                             </button>
                           )}
                           {slides.length > 0 && (
@@ -2571,6 +2629,13 @@ function CourseDetail({
                               <Icon name="book" size={13} />Slide
                             </Button>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => setSpeakingModal({ unitTitle: lesson.unitTitle, lessonTitle: lesson.title })}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#267B75]/30 bg-[#E7F2F0] px-3 text-[11px] font-semibold text-[#267B75] transition hover:bg-[#267B75] hover:text-white"
+                          >
+                            🎙️ Luyện nói AI
+                          </button>
                         </div>
                       </div>
                     );
@@ -2697,15 +2762,66 @@ function CourseDetail({
       </div>
     </div>
 
-    {/* Replay Lesson Video Modal */}
+    {/* Replay Real Session Recording Modal */}
     {videoModal && (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2742]/75 p-4 backdrop-blur-sm">
-        <div className="w-full max-w-5xl">
-          <EduConnectDemoVideoPlayer
-            courseTitle={`${course.title} · ${videoModal.lessonTitle}`}
-            levelName={course.levelName}
-            teacherName={course.teacherName}
-            onClose={() => setVideoModal(null)}
+        <div className="w-full max-w-4xl overflow-hidden rounded-2xl border border-[#DCE9E7] bg-white shadow-2xl">
+          <div className="flex items-center justify-between gap-3 border-b border-[#EDF1F5] px-5 py-3.5">
+            <div>
+              <p className="text-[14px] font-bold text-[#1E293B]">
+                {course.title} · {videoModal.lessonTitle}
+              </p>
+              <p className="text-[11.5px] text-[#64748B]">
+                Giáo viên: {course.teacherName}
+                {videoModal.sessionDate ? ` · Buổi học ngày ${videoModal.sessionDate}` : ''}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setVideoModal(null)}
+              className="rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-xs font-semibold text-[#64748B] hover:bg-slate-50"
+            >
+              ✕ Đóng video
+            </button>
+          </div>
+          <div className="bg-black p-4">
+            {videoModal.recordUrl.startsWith('blob:') ||
+            videoModal.recordUrl.endsWith('.webm') ||
+            videoModal.recordUrl.endsWith('.mp4') ? (
+              resolvedVideoUrl ? (
+                <video src={resolvedVideoUrl} controls autoPlay className="mx-auto max-h-[480px] w-full rounded-lg" />
+              ) : (
+                <div className="py-12 text-center text-xs text-slate-300">Đang tải bản ghi buổi học...</div>
+              )
+            ) : (
+              <div className="py-12 text-center text-sm text-white">
+                <p className="mb-3">Record buổi học được lưu tại liên kết ngoài:</p>
+                <a
+                  href={resolvedVideoUrl || videoModal.recordUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-block rounded-lg bg-[#267B75] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D625D]"
+                >
+                  Mở video Record ↗
+                </a>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    )}
+
+    {/* Lesson AI Speaking Coach Modal */}
+    {speakingModal && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2742]/75 p-4 backdrop-blur-sm">
+        <div className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-3xl bg-[#F4F7FA] p-5 shadow-2xl">
+          <AiSpeakingCoachPanel
+            lessonContext={{
+              courseTitle: course.title,
+              unitTitle: speakingModal.unitTitle,
+              lessonTitle: speakingModal.lessonTitle,
+            }}
+            onClose={() => setSpeakingModal(null)}
           />
         </div>
       </div>
@@ -3529,16 +3645,21 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
     }
   };
 
-  const handleSendLeaveRequest = async (slotIds: string[], reason: string, summary: string) => {
+  const handleSendLeaveRequest = async (
+    slotIds: string[],
+    reason: string,
+    summary: string,
+    items?: { slotId: string; date: string }[],
+  ) => {
     try {
       await apiRequest('/student/schedules/leave', {
         method: 'POST',
-        body: JSON.stringify({ slotIds, reason }),
+        body: JSON.stringify({ slotIds, items, reason }),
       });
       await loadSchedules();
       setNotice(summary);
-    } catch {
-      setNotice(summary);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Không thể gửi phiếu xin nghỉ.');
     }
   };
 
@@ -3737,6 +3858,7 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
           <Courses
             mySlots={approvedMySlots}
             availableSlots={availableSlots}
+            sessions={sessions}
             initialCourses={myCourses}
             setPage={setPage}
             onSelectCourseToBuy={(courseId) => { setScheduleCourseFilter(courseId); navigatePage('buy_courses'); }}
@@ -3855,6 +3977,7 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
           )
         )}
         {page === 'ai_solver' && <DocumentAiSolverPanel />}
+        {page === 'ai_speaking' && <AiSpeakingCoachPanel />}
         {page === 'settings' && <Settings onNotice={setNotice} />}
         {page === 'support' && <Support />}
         {page === 'records' && <StudentRecords />}

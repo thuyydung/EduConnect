@@ -3,12 +3,15 @@ package com.educonnect.controller;
 import com.educonnect.entity.ClassSession;
 import com.educonnect.entity.LeaveRequest;
 import com.educonnect.entity.NotificationType;
+import com.educonnect.entity.ScheduleSlot;
 import com.educonnect.entity.User;
 import com.educonnect.repository.ClassSessionRepository;
 import com.educonnect.repository.LeaveRequestRepository;
+import com.educonnect.repository.ScheduleSlotRepository;
 import com.educonnect.repository.UserRepository;
 import com.educonnect.security.JwtService.JwtClaims;
 import com.educonnect.service.NotificationService;
+import com.educonnect.service.ParentAlertService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.HttpStatus;
@@ -30,8 +33,10 @@ public class LeaveRequestController {
 
     private final LeaveRequestRepository leaveRequestRepository;
     private final ClassSessionRepository sessionRepository;
+    private final ScheduleSlotRepository scheduleSlotRepository;
     private final UserRepository userRepository;
     private final NotificationService notificationService;
+    private final ParentAlertService parentAlerts;
 
     public record CreateLeaveRequest(
         @NotBlank(message = "Lý do xin nghỉ không được để trống")
@@ -62,13 +67,17 @@ public class LeaveRequestController {
     public LeaveRequestController(
         LeaveRequestRepository leaveRequestRepository,
         ClassSessionRepository sessionRepository,
+        ScheduleSlotRepository scheduleSlotRepository,
         UserRepository userRepository,
-        NotificationService notificationService
+        NotificationService notificationService,
+        ParentAlertService parentAlerts
     ) {
         this.leaveRequestRepository = leaveRequestRepository;
         this.sessionRepository = sessionRepository;
+        this.scheduleSlotRepository = scheduleSlotRepository;
         this.userRepository = userRepository;
         this.notificationService = notificationService;
+        this.parentAlerts = parentAlerts;
     }
 
     @PostMapping("/student/sessions/{sessionId}/leave-request")
@@ -107,6 +116,14 @@ public class LeaveRequestController {
             NotificationType.SYSTEM,
             "Yêu cầu xin nghỉ buổi học",
             student.getFullName() + " xin nghỉ buổi " + session.getCourse().getTitle() + " ngày " + session.getSessionDate()
+        );
+        parentAlerts.leaveRequestedForStudent(
+            student,
+            session.getCourse(),
+            session.getSessionDate(),
+            session.getStartTime(),
+            session.getEndTime(),
+            entity.getReason()
         );
         return ResponseEntity.status(HttpStatus.CREATED).body(toItem(saved));
     }
@@ -150,6 +167,15 @@ public class LeaveRequestController {
         return ResponseEntity.ok(applyLeaveReview(entity, reviewer, request, false));
     }
 
+    @GetMapping("/admin/leave-requests")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional(readOnly = true)
+    public List<LeaveRequestItem> adminLeaveRequests() {
+        return leaveRequestRepository.findAllByOrderByCreatedAtDesc().stream()
+            .map(this::toItem)
+            .toList();
+    }
+
     @PatchMapping("/admin/leave-requests/{id}/review")
     @PreAuthorize("hasRole('ADMIN')")
     @Transactional
@@ -161,11 +187,11 @@ public class LeaveRequestController {
         LeaveRequest entity = leaveRequestRepository.findById(id).orElse(null);
         if (entity == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(Map.of("message", "Không tìm thấy yêu cầu xin nghỉ."));
+                .body(Map.of("message", "Không tìm thấy phiếu xin nghỉ."));
         }
         if (!"PENDING".equalsIgnoreCase(entity.getStatus())) {
             return ResponseEntity.badRequest()
-                .body(Map.of("message", "Yêu cầu này đã được xử lý trước đó."));
+                .body(Map.of("message", "Phiếu xin nghỉ này đã được xử lý trước đó."));
         }
         User reviewer = userRepository.getReferenceById(claims.userId());
         return ResponseEntity.ok(applyLeaveReview(entity, reviewer, request, true));
@@ -186,16 +212,16 @@ public class LeaveRequestController {
             entity.getClassSession().cancel();
             sessionRepository.save(entity.getClassSession());
         }
+        ScheduleSlot slot = entity.getClassSession().getScheduleSlot();
+        if (slot != null && slot.isLeaveRequested()) {
+            slot.setLeaveRequested(false);
+            scheduleSlotRepository.save(slot);
+        }
 
         LeaveRequest saved = leaveRequestRepository.save(entity);
-        String detail = "Buổi học ngày " + entity.getClassSession().getSessionDate() + " (" + entity.getClassSession().getCourse().getTitle() + ")";
-        notificationService.create(
-            entity.getStudent(),
-            NotificationType.SYSTEM,
-            request.approved() ? "Đã duyệt yêu cầu xin nghỉ" : "Yêu cầu xin nghỉ bị từ chối",
-            detail
-        );
+        parentAlerts.leaveReviewed(saved, request.approved());
         if (notifyTeacher && entity.getClassSession().getCourse().getTeacher() != null) {
+            String detail = "Buổi học ngày " + entity.getClassSession().getSessionDate() + " (" + entity.getClassSession().getCourse().getTitle() + ")";
             notificationService.create(
                 entity.getClassSession().getCourse().getTeacher(),
                 NotificationType.SYSTEM,
@@ -204,15 +230,6 @@ public class LeaveRequestController {
             );
         }
         return toItem(saved);
-    }
-
-    @GetMapping("/admin/leave-requests")
-    @PreAuthorize("hasRole('ADMIN')")
-    @Transactional(readOnly = true)
-    public List<LeaveRequestItem> adminLeaveRequests() {
-        return leaveRequestRepository.findAllByOrderByCreatedAtDesc().stream()
-            .map(this::toItem)
-            .toList();
     }
 
     private LeaveRequestItem toItem(LeaveRequest lr) {

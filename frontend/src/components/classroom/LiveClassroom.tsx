@@ -874,7 +874,11 @@ export function LiveClassroom({
     await startRecording();
   };
 
+  const endingCallRef = useRef(false);
+
   const handleEndCall = async () => {
+    if (endingCallRef.current) return;
+    endingCallRef.current = true;
     await stopAndSaveRecording();
     await recordUploadRef.current?.catch(() => undefined);
     await callStartPromiseRef.current?.catch(() => undefined);

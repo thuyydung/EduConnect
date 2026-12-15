@@ -94,4 +94,9 @@ public class SubmissionService {
         }
         return submissions.save(submission);
     }
+
+    @Transactional
+    public void notifySubmissionCompleted(Submission submission) {
+        parentAlerts.submissionCompleted(submission);
+    }
 }

@@ -3,6 +3,7 @@ package com.educonnect.service;
 import com.educonnect.entity.Attendance;
 import com.educonnect.entity.ClassSession;
 import com.educonnect.entity.Course;
+import com.educonnect.entity.LeaveRequest;
 import com.educonnect.entity.Lesson;
 import com.educonnect.entity.NotificationType;
 import com.educonnect.entity.ScheduleSlot;
@@ -15,13 +16,17 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 @Service
 public class ParentAlertService {
+    private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
+    private static final DateTimeFormatter DATE_TIME_FMT = DateTimeFormatter.ofPattern("HH:mm 'ngày' dd/MM/yyyy");
 
     private final UserRepository users;
     private final NotificationService notifications;
@@ -100,6 +105,33 @@ public class ParentAlertService {
     }
 
     @Transactional
+    public void submissionCompleted(Submission submission) {
+        if (submission == null || submission.getStudent() == null || submission.getLesson() == null) return;
+        User student = submission.getStudent();
+        Lesson lesson = submission.getLesson();
+        String courseTitle = lesson.getCourse() != null && lesson.getCourse().getTitle() != null
+            ? lesson.getCourse().getTitle()
+            : "Khóa học EduConnect";
+        OffsetDateTime submittedAt = submission.getSubmittedAt() != null ? submission.getSubmittedAt() : OffsetDateTime.now();
+        String when = submittedAt.atZoneSameInstant(VN_ZONE).format(DATE_TIME_FMT);
+        String scoreText = submission.getScore() != null ? submission.getScore() + "/10" : "Chờ giáo viên chấm";
+
+        String studentTelegramText = "EduConnect • Nộp bài tập thành công\n"
+            + "Bạn " + student.getFullName() + " đã hoàn thành bài tập: "
+            + lesson.getTitle() + " (" + courseTitle + ")\n"
+            + "Thời gian nộp: " + when + "\n"
+            + "Điểm: " + scoreText;
+        sendTelegram(student, studentTelegramText);
+
+        if (submission.getScore() == null) {
+            String parentMsg = student.getFullName() + " đã nộp bài tập " + lesson.getTitle()
+                + " (" + courseTitle + ") lúc " + when + " · " + scoreText + ".";
+            notifyParents(student, NotificationType.SYSTEM, "Con đã nộp bài tập", parentMsg,
+                "EduConnect • Con đã nộp bài tập\n" + parentMsg);
+        }
+    }
+
+    @Transactional
     public boolean grade(Submission submission, BigDecimal previous) {
         if (submission == null || submission.getStudent() == null || submission.getLesson() == null) return false;
         User student = submission.getStudent();
@@ -109,6 +141,8 @@ public class ParentAlertService {
         if (submission.getTeacherFeedback() != null && !submission.getTeacherFeedback().isBlank()) {
             detail += "\nNhận xét: " + submission.getTeacherFeedback().trim();
         }
+        sendTelegram(student, "EduConnect • " + (previous == null ? "Bài tập đã được chấm" : "Đã cập nhật điểm bài tập")
+            + "\n" + detail);
         return notifyParents(student, NotificationType.HOMEWORK_GRADED, title, detail,
             "EduConnect • " + title + "\n" + detail);
     }
@@ -132,6 +166,50 @@ public class ParentAlertService {
             + " · " + when + reasonNote;
         notifyParents(student, NotificationType.SYSTEM, "Con gửi đơn xin nghỉ học", parentMsg,
             "EduConnect • Con gửi đơn xin nghỉ học\n" + parentMsg);
+    }
+
+    @Transactional
+    public void leaveRequestedForStudent(
+        User student,
+        Course course,
+        LocalDate date,
+        LocalTime start,
+        LocalTime end,
+        String reason
+    ) {
+        if (student == null || course == null) return;
+        String dateText = date != null ? date.format(DATE_FMT) : "--/--/----";
+        String timeText = (start != null && end != null) ? start.format(TIME_FMT) + "–" + end.format(TIME_FMT) : "";
+        String reasonNote = (reason != null && !reason.isBlank()) ? " · Lý do: " + reason.trim() : "";
+        String msg = "Bạn đã gửi phiếu xin nghỉ buổi học " + course.getTitle()
+            + (timeText.isEmpty() ? "" : " (" + timeText + ")")
+            + " ngày " + dateText + reasonNote + ". Trạng thái: Chờ Admin duyệt.";
+        notifications.create(student, NotificationType.SYSTEM, "Đã gửi phiếu xin nghỉ", msg);
+        sendTelegram(student, "EduConnect • Đã gửi phiếu xin nghỉ\n" + msg);
+    }
+
+    @Transactional
+    public void leaveReviewed(LeaveRequest lr, boolean approved) {
+        if (lr == null || lr.getStudent() == null || lr.getClassSession() == null) return;
+        User student = lr.getStudent();
+        ClassSession session = lr.getClassSession();
+        Course course = session.getCourse();
+        String when = session.getStartTime().format(TIME_FMT) + "–" + session.getEndTime().format(TIME_FMT)
+            + " ngày " + session.getSessionDate().format(DATE_FMT);
+        String note = (lr.getReviewNote() != null && !lr.getReviewNote().isBlank())
+            ? "\nGhi chú: " + lr.getReviewNote().trim() : "";
+        String title = approved ? "Đã duyệt phiếu xin nghỉ" : "Phiếu xin nghỉ bị từ chối";
+        String studentMsg = approved
+            ? "Bạn đã được duyệt phiếu xin nghỉ buổi học " + course.getTitle() + " (" + when + ")." + note
+            : "Phiếu xin nghỉ buổi học " + course.getTitle() + " (" + when + ") đã bị từ chối." + note;
+        notifications.create(student, NotificationType.SYSTEM, title, studentMsg);
+        sendTelegram(student, "EduConnect • " + title + "\n" + studentMsg);
+
+        String parentTitle = approved ? "Đã duyệt phiếu xin nghỉ của con" : "Phiếu xin nghỉ của con bị từ chối";
+        String parentMsg = student.getFullName() + " · " + course.getTitle() + " (" + when + ")"
+            + (approved ? " đã được duyệt nghỉ." : " bị từ chối.") + note;
+        notifyParents(student, NotificationType.SYSTEM, parentTitle, parentMsg,
+            "EduConnect • " + parentTitle + "\n" + parentMsg);
     }
 
     private boolean notifyParents(User student, NotificationType type, String title, String message, String telegramText) {

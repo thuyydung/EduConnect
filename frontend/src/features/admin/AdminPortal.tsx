@@ -1270,12 +1270,12 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
                                             <button
                                               key={slot.id}
                                               type="button"
-                                              disabled={slot.status !== 'BOOKED' || slot.reminded15m}
+                                              disabled={slot.status !== 'BOOKED'}
                                               title="Tạo nhắc lịch cho buổi học sắp tới hôm nay"
                                               onClick={() => handleSendManualReminder(slot)}
                                               className="whitespace-nowrap rounded-lg bg-[#267B75] px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#1D625D] disabled:cursor-default disabled:bg-[#E7F2F0] disabled:text-[#176B63]"
                                             >
-                                              {slot.status === 'COMPLETED' ? 'Đã hoàn thành' : slot.reminded15m ? 'Đã tạo nhắc lịch' : 'Nhắc lịch'} · {slot.dayOfWeek} {slot.startTime}
+                                              {slot.status === 'COMPLETED' ? 'Đã hoàn thành' : 'Nhắc lịch'} · {slot.dayOfWeek} {slot.startTime}
                                             </button>
                                           ))}
                                         </div>

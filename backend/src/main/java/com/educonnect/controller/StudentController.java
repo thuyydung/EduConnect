@@ -3,6 +3,7 @@ package com.educonnect.controller;
 import com.educonnect.dto.course.StudentCourseResponse;
 import com.educonnect.dto.schedule.ScheduleSlotDto;
 import com.educonnect.entity.Course;
+import com.educonnect.entity.LeaveRequest;
 import com.educonnect.entity.Lesson;
 import com.educonnect.entity.Notification;
 import com.educonnect.entity.ScheduleSlot;
@@ -18,6 +19,7 @@ import com.educonnect.repository.SupportMessageRepository;
 import com.educonnect.repository.ClassSessionRepository;
 import com.educonnect.repository.CourseRepository;
 import com.educonnect.repository.EnrollmentRepository;
+import com.educonnect.repository.LeaveRequestRepository;
 import com.educonnect.repository.NotificationRepository;
 import com.educonnect.repository.LessonRepository;
 import com.educonnect.repository.NotificationRepository;
@@ -62,6 +64,7 @@ public class StudentController {
     private final SupportMessageRepository supportMessageRepository;
     private final ObjectMapper objectMapper;
     private final ClassSessionRepository classSessionRepository;
+    private final LeaveRequestRepository leaveRequestRepository;
     private final SubmissionService submissionService;
     private final ParentAlertService parentAlerts;
 
@@ -105,6 +108,7 @@ public class StudentController {
         SupportMessageRepository supportMessageRepository,
         ObjectMapper objectMapper,
         ClassSessionRepository classSessionRepository,
+        LeaveRequestRepository leaveRequestRepository,
         SubmissionService submissionService,
         ParentAlertService parentAlerts
     ) {
@@ -120,6 +124,7 @@ public class StudentController {
         this.supportMessageRepository = supportMessageRepository;
         this.objectMapper = objectMapper;
         this.classSessionRepository = classSessionRepository;
+        this.leaveRequestRepository = leaveRequestRepository;
         this.submissionService = submissionService;
         this.parentAlerts = parentAlerts;
     }
@@ -343,7 +348,8 @@ public class StudentController {
         return ResponseEntity.ok(ScheduleSlotDto.from(saved));
     }
 
-    public record LeaveRequestBody(List<UUID> slotIds, String reason) {}
+    public record LeaveSessionTarget(UUID slotId, LocalDate date) {}
+    public record LeaveRequestBody(List<UUID> slotIds, List<LeaveSessionTarget> items, String reason) {}
 
     @PostMapping("/schedules/leave")
     @Transactional
@@ -352,19 +358,70 @@ public class StudentController {
         @RequestBody LeaveRequestBody body
     ) {
         List<ScheduleSlot> mySlots = scheduleSlotRepository.findByStudentIdOrderByCreatedAtDesc(claims.userId());
+        Map<UUID, ScheduleSlot> slotMap = mySlots.stream()
+            .filter(s -> s.getStatus() == ScheduleStatus.BOOKED)
+            .collect(java.util.stream.Collectors.toMap(ScheduleSlot::getId, s -> s, (a, b) -> a));
+        User student = userRepository.findById(claims.userId()).orElse(null);
+        if (student == null) {
+            return ResponseEntity.notFound().build();
+        }
         String reason = body.reason() != null ? body.reason().trim() : "";
+        if (reason.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Vui lòng nhập lý do xin nghỉ."));
+        }
+
+        List<LeaveSessionTarget> targets = new java.util.ArrayList<>();
+        if (body.items() != null && !body.items().isEmpty()) {
+            targets.addAll(body.items());
+        } else {
+            for (ScheduleSlot slot : mySlots) {
+                if (slot.getStatus() != ScheduleStatus.BOOKED) continue;
+                if (body.slotIds() == null || body.slotIds().isEmpty() || body.slotIds().contains(slot.getId())) {
+                    targets.add(new LeaveSessionTarget(slot.getId(), resolveNextSessionDate(slot.getDayOfWeek())));
+                }
+            }
+        }
+
         int updated = 0;
-        for (ScheduleSlot slot : mySlots) {
-            if (slot.getStatus() != ScheduleStatus.BOOKED) continue;
-            if (body.slotIds() == null || body.slotIds().isEmpty() || body.slotIds().contains(slot.getId())) {
+        for (LeaveSessionTarget target : targets) {
+            ScheduleSlot slot = slotMap.get(target.slotId());
+            if (slot == null) continue;
+            LocalDate sessionDate = target.date() != null
+                ? target.date()
+                : resolveNextSessionDate(slot.getDayOfWeek());
+
+            ClassSession session = classSessionRepository.findByScheduleSlotIdAndSessionDate(slot.getId(), sessionDate)
+                .orElseGet(() -> classSessionRepository.save(new ClassSession(slot, student, sessionDate)));
+
+            if (!leaveRequestRepository.existsByClassSessionIdAndStudentIdAndStatus(session.getId(), student.getId(), "PENDING")) {
+                LeaveRequest lr = new LeaveRequest();
+                lr.setClassSession(session);
+                lr.setStudent(student);
+                lr.setReason(reason);
+                lr.setStatus("PENDING");
+                leaveRequestRepository.save(lr);
+
                 slot.setLeaveRequested(true);
                 slot.setLeaveReason(reason);
                 scheduleSlotRepository.save(slot);
+
+                parentAlerts.leaveRequestedForStudent(student, slot.getCourse(), sessionDate, slot.getStartTime(), slot.getEndTime(), reason);
                 parentAlerts.leaveRequested(slot, reason);
                 updated++;
             }
         }
         return ResponseEntity.ok(Map.of("updated", updated, "status", "LEAVE_RECORDED"));
+    }
+
+    private LocalDate resolveNextSessionDate(String dayOfWeek) {
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        java.time.DayOfWeek target = ScheduleDay.dayOfWeek(dayOfWeek);
+        if (target == null) return today;
+        for (int i = 0; i < 7; i++) {
+            LocalDate candidate = today.plusDays(i);
+            if (candidate.getDayOfWeek() == target) return candidate;
+        }
+        return today;
     }
 
     @PatchMapping("/notifications/read-all")
@@ -447,6 +504,7 @@ public class StudentController {
         Submission saved = submissionRepository.save(submission);
         submissionService.tryAutoGrade(lesson, submission.getAnswersJson())
             .ifPresent(autoScore -> submissionService.grade(saved, autoScore, "Chấm tự động bài tập trắc nghiệm"));
+        submissionService.notifySubmissionCompleted(saved);
         return ResponseEntity.status(HttpStatus.CREATED).body(submissionItem(saved));
     }
 

@@ -761,10 +761,38 @@ export function LevelCurriculumPanel({
                   ) : (
                     <div className="space-y-3">
                       {levelLessons.map((lesson) => {
-                        const parsedExercises = safeParseJson<EduExercise[]>(
+                        const rawExercises = safeParseJson<EduExercise[]>(
                           lesson.exercisesJson,
                           [],
                         );
+                        const parsedExercises: EduExercise[] = Array.isArray(rawExercises)
+                          ? rawExercises.map((ex, idx) => {
+                              const legacy = ex as unknown as {
+                                prompt?: string;
+                                question?: string;
+                                options?: string[];
+                                correctIndex?: number;
+                              };
+                              const hasQuestions = Array.isArray(ex?.questions);
+                              const fallbackQuestions =
+                                !hasQuestions && (legacy?.prompt || legacy?.question)
+                                  ? [
+                                      {
+                                        id: ex?.id || `q-${lesson.id}-${idx}`,
+                                        prompt: legacy.prompt || legacy.question || '',
+                                        options: Array.isArray(legacy.options) ? legacy.options : [],
+                                        correctIndex: typeof legacy.correctIndex === 'number' ? legacy.correctIndex : 0,
+                                      },
+                                    ]
+                                  : [];
+                              return {
+                                id: ex?.id || `ex-${lesson.id}-${idx}`,
+                                phase: ex?.phase === 'PRE_CLASS' ? 'PRE_CLASS' : 'POST_CLASS',
+                                title: ex?.title || legacy?.question || `Bài tập ${idx + 1}`,
+                                questions: hasQuestions ? ex.questions : fallbackQuestions,
+                              };
+                            })
+                          : [];
                         return (
                           <div
                             key={lesson.id}
@@ -811,7 +839,7 @@ export function LevelCurriculumPanel({
                                       — {ex.title}
                                     </span>
                                     <span className="rounded-full bg-[#E7F2F0] px-2.5 py-0.5 font-semibold text-[#267B75]">
-                                      {ex.questions.length} câu hỏi
+                                      {Array.isArray(ex.questions) ? ex.questions.length : 0} câu hỏi
                                     </span>
                                   </div>
                                 ))}

@@ -1071,7 +1071,7 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
                       endedAt: new Date().toLocaleString('vi-VN'),
                       recordUrl: summary.recordUrl,
                     };
-                    setCallHistory(prev => [entry, ...prev]);
+                    setCallHistory(prev => [entry, ...prev.filter(item => item.roomId !== entry.roomId)]);
                     Promise.all([
                       apiRequest<CallHistoryEntry[]>('/classroom/call-history'),
                       apiRequest<ClassroomSession[]>('/teacher/sessions'),

@@ -136,6 +136,71 @@ def solve_with_qwen(text: str) -> dict:
     return parse_labeled_response(content, text)
 
 
+SPEAKING_SYSTEM_PROMPT = """You are an English coach for Vietnamese learners. Reply concisely in plain text with these exact 5 lines:
+TRANSLATION: <Vietnamese translation of the learner's sentence>
+CORRECTED: <exact corrected English sentence>
+SCORE: <grammar score 0-10>
+ERROR: <concise Vietnamese explanation of the grammar/word error, or Không có>
+BETTER: <1 more natural English sentence>"""
+
+
+def _parse_score(raw: str, default: float) -> float:
+    m = re.search(r"(\d+(?:\.\d+)?)", raw or "")
+    if not m:
+        return default
+    return max(0.0, min(10.0, float(m.group(1))))
+
+
+def parse_speaking_response(raw_text: str, spoken_text: str) -> dict:
+    fields: dict[str, str] = {}
+    for line in raw_text.splitlines():
+        s = line.strip()
+        if ":" not in s:
+            continue
+        key, val = s.split(":", 1)
+        fields[key.strip().upper()] = val.strip()
+
+    translation_vi = fields.get("TRANSLATION", "")
+    corrected = fields.get("CORRECTED", spoken_text) or spoken_text
+    grammar_score = _parse_score(fields.get("SCORE", ""), 7.0)
+    fluency_score = round(min(9.5, grammar_score + 0.5), 1)
+    overall = round((grammar_score + fluency_score + 7.5) / 3, 1)
+
+    error_text = fields.get("ERROR", "")
+    errors = []
+    if error_text and error_text.lower() not in ("none", "không có", "không", "no"):
+        errors.append({"issue": "Lỗi ngữ pháp / diễn đạt", "correction": corrected, "explanationVi": error_text})
+
+    return {
+        "overallScore": overall,
+        "pronunciationScore": 7.5,
+        "grammarScore": grammar_score,
+        "fluencyScore": fluency_score,
+        "translationVi": translation_vi,
+        "correctedSentence": corrected,
+        "feedbackVi": error_text if errors else "Câu nói đúng ngữ pháp và rõ nghĩa!",
+        "errors": errors,
+        "betterSuggestion": fields.get("BETTER", corrected),
+        "source": "qwen",
+    }
+
+
+def evaluate_speaking_with_qwen(target_text: str, spoken_text: str, topic: str, mode: str) -> dict:
+    llm = get_llm()
+    user_prompt = f"Sentence: {spoken_text[:500]}"
+    with _llm_lock:
+        response = llm.create_chat_completion(
+            messages=[
+                {"role": "system", "content": SPEAKING_SYSTEM_PROMPT},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=0.1,
+            max_tokens=130,
+        )
+    content = response["choices"][0]["message"]["content"]
+    return parse_speaking_response(content, spoken_text)
+
+
 def extract_text_from_upload(file_name: str, mime_type: str, data_base64: str) -> str:
     raw_b64 = data_base64.split(",", 1)[-1]
     raw_bytes = base64.b64decode(raw_b64)
@@ -245,7 +310,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = self.path.rstrip("/")
-        if path not in ("/solve", "/ocr"):
+        if path not in ("/solve", "/ocr", "/speaking"):
             self._send_json(404, {"message": "Not found"})
             return
         length = int(self.headers.get("Content-Length", "0"))
@@ -268,6 +333,21 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(200, {"text": text})
             except Exception as exc:
                 self._send_json(500, {"message": f"Không quét được tài liệu: {exc}"})
+            return
+
+        if path == "/speaking":
+            spoken_text = str(body.get("spokenText", "")).strip()
+            target_text = str(body.get("targetText", "")).strip()
+            topic = str(body.get("topic", "")).strip()
+            mode = str(body.get("mode", "read_aloud")).strip()
+            if not spoken_text:
+                self._send_json(400, {"message": "Thiếu nội dung giọng nói cần chấm."})
+                return
+            try:
+                result = evaluate_speaking_with_qwen(target_text, spoken_text, topic, mode)
+                self._send_json(200, result)
+            except Exception as exc:
+                self._send_json(500, {"message": f"Lỗi chấm Speaking với Qwen2.5-3B: {exc}"})
             return
 
         text = str(body.get("text", "")).strip()
