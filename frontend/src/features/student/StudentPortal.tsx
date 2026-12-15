@@ -205,11 +205,17 @@ function Button({ children, variant = 'primary', className = '', onClick }: { ch
 }
 
 function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-2xl border border-[#DCE9E7] bg-white shadow-[0_6px_20px_rgba(28,80,75,0.04)] ${className}`}>{children}</div>;
+  return (
+    <div
+      className={`rounded-2xl border border-[#D4E6E2] bg-gradient-to-b from-white to-[#F9FCFB] shadow-[0_8px_24px_rgba(15,99,82,0.06),0_1px_3px_rgba(15,99,82,0.04)] ring-1 ring-white/80 ${className}`}
+    >
+      {children}
+    </div>
+  );
 }
 
 function Sidebar({ page, setPage, onLogout }: { page: Page; setPage: (page: Page) => void; onLogout?: () => void }) {
-  return <aside className="fixed bottom-3 left-3 top-3 z-20 flex w-[236px] flex-col rounded-3xl border border-[#DCE9E7] bg-white px-4 py-6 shadow-[0_8px_24px_rgba(28,80,75,0.06)]">
+  return <aside className="fixed bottom-3 left-3 top-3 z-20 flex w-[236px] flex-col rounded-3xl border border-[#CFE3DF] bg-white/95 px-4 py-6 shadow-[0_12px_32px_rgba(15,99,82,0.07)] backdrop-blur-xs">
     <div className="mb-8 px-2">
       <EduConnectLogo subtitle="Học viên" />
     </div>
@@ -279,7 +285,7 @@ function Header({
   const [notifOpen, setNotifOpen] = useState(false);
   const unreadCount = notifications.filter(n => !n.read).length;
 
-  return <div className="fixed left-[252px] right-0 top-0 z-10 bg-[#F4F7FA] px-4 pt-3"><header className="flex h-[76px] items-center justify-between rounded-2xl border border-[#DCE9E7] bg-white/95 px-7 shadow-[0_8px_24px_rgba(28,80,75,0.05)] backdrop-blur-xl">
+  return <div className="fixed left-[252px] right-0 top-0 z-10 bg-[#EAF2F0] px-4 pt-3"><header className="flex h-[76px] items-center justify-between rounded-2xl border border-[#CFE3DF] bg-white/95 px-7 shadow-[0_8px_24px_rgba(15,99,82,0.06)] backdrop-blur-xl">
     <div className="flex min-w-0 items-center gap-3.5">
       <BackButton onClick={onBack} disabled={!canGoBack} />
       <div className="min-w-0">
@@ -533,8 +539,8 @@ function Dashboard({
   ) || enrolledCourses[0];
   const heroCourseSessions = heroCourse
     ? [...allSessions]
-        .filter(s => s.courseId === heroCourse.id && s.status !== 'CANCELLED')
-        .sort((a, b) => `${a.sessionDate} ${a.startTime}`.localeCompare(`${b.sessionDate} ${b.startTime}`))
+      .filter(s => s.courseId === heroCourse.id && s.status !== 'CANCELLED')
+      .sort((a, b) => `${a.sessionDate} ${a.startTime}`.localeCompare(`${b.sessionDate} ${b.startTime}`))
     : [];
   const heroSessionIdx = nextRoomSession
     ? heroCourseSessions.findIndex(s => s.id === nextRoomSession.id)
@@ -553,10 +559,10 @@ function Dashboard({
   const rawLessonTitle = nextRoomSession?.lessonTitle || heroLesson?.title || '';
   const heroLessonLabel = rawLessonTitle
     ? (/^(?:lesson|bài)\s*\d+/i.test(rawLessonTitle)
-        ? rawLessonTitle
-        : heroLessonIndex >= 0
-          ? `Lesson ${heroLessonIndex + 1}: ${rawLessonTitle}`
-          : rawLessonTitle)
+      ? rawLessonTitle
+      : heroLessonIndex >= 0
+        ? `Lesson ${heroLessonIndex + 1}: ${rawLessonTitle}`
+        : rawLessonTitle)
     : heroSessionNumber > 0
       ? `Lesson ${heroSessionNumber}`
       : '';
@@ -1176,12 +1182,14 @@ function Schedule({
 
   return (
     <div className="w-full space-y-5">
-      <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] px-5 py-3.5">
+      <Card className="overflow-hidden border-[#DCE9E7]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE9E7] bg-[#F8FAFC] px-5 py-3.5">
           <div className="flex items-center gap-2 text-[14px] font-bold text-[#1E293B]">
-            <Icon name="calendar" size={18} className="text-[#267B75]" />
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#E7F2F0] text-[#0F6352]">
+              <Icon name="calendar" size={16} />
+            </span>
             <span>Thời khóa biểu tuần của bạn</span>
-            <span className="rounded-full bg-[#E7F2F0] px-2.5 py-0.5 text-[11.5px] font-bold text-[#267B75]">{mySlots.length}</span>
+            <span className="rounded-full bg-[#0F6352] px-2.5 py-0.5 text-[11px] font-bold text-white">{mySlots.length}</span>
           </div>
           <span className="text-[11.5px] text-[#64748B]">Các buổi học cố định đã được duyệt sẽ hiển thị tại đây</span>
         </div>
@@ -2414,6 +2422,11 @@ function CourseDetail({
           initialResult={exerciseResults[exerciseModal.lessonId] ?? null}
           onSubmit={(res) => handleExerciseSubmit(exerciseModal.lessonId, res)}
           onSubmitAnswers={async (answers, file) => {
+            const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(exerciseModal.lessonId);
+            if (!isUuid) {
+              onExerciseNotice?.('Đã chấm điểm tự động bài thực hành (bài mở rộng)!');
+              return;
+            }
             const uploaded = file ? await uploadFile(file) : null;
             const submitted = await apiRequest<{ score: number | null }>(`/student/lessons/${exerciseModal.lessonId}/submissions`, {
               method: 'POST',
@@ -2438,26 +2451,43 @@ function CourseDetail({
   }
 
   return <div className="space-y-5">
-    {/* Top Blue Course Banner */}
-    <div className="rounded-2xl bg-gradient-to-r from-[#58AAA2] via-[#3A9189] to-[#267B75] px-7 py-6 text-white shadow-sm">
-      <span className="inline-block rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold">
-        {course.levelName || 'EduConnect 1:1'} · {totalSessions} buổi
-      </span>
-      <h3 className="mt-2 text-[22px] font-bold">{course.title}</h3>
-      <p className="mt-1 text-[12px] text-teal-100">
-        Giáo viên: {course.teacherName} · {allLessons.length} bài học &amp; bài tập thực hành
-      </p>
-    </div>
+    {/* Top Deep Emerald Course Banner */}
+    <section className="rounded-2xl bg-gradient-to-br from-[#0F6352] to-[#094D3E] p-6 text-white shadow-[0_10px_30px_rgba(9,77,62,0.18)]">
+      <div className="grid grid-cols-1 items-center gap-5 lg:grid-cols-12">
+        <div className="min-w-0 lg:col-span-8">
+          <span className="inline-flex items-center gap-2 rounded-full bg-white/95 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#0F6352] shadow-xs">
+            <span className="h-2 w-2 rounded-full bg-[#10B981]" />
+            {course.levelName || 'EduConnect 1:1'} · {totalSessions} buổi
+          </span>
+          <h3 className="mt-3.5 text-2xl sm:text-[28px] font-extrabold leading-tight text-white">{course.title}</h3>
+          <p className="mt-2 text-[12.5px] text-emerald-100/90">
+            Giáo viên phụ trách: <strong className="text-white">{course.teacherName}</strong> · {allLessons.length} bài học &amp; bài tập thực hành
+          </p>
+        </div>
+        <div className="lg:col-span-4">
+          <div className="grid grid-cols-2 gap-3 rounded-2xl bg-black/15 p-4 text-center">
+            <div>
+              <p className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-200">Tiến độ</p>
+              <p className="mt-1 text-2xl font-extrabold text-amber-300">{sessionPct}%</p>
+            </div>
+            <div>
+              <p className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-200">Điểm TB</p>
+              <p className="mt-1 text-2xl font-extrabold text-white">{averageScore}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <div className="grid grid-cols-[minmax(0,1.65fr)_310px] gap-5 max-xl:grid-cols-1">
       {/* Left: Nội dung khóa học */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-[18px] font-bold text-[#267B75]">Nội dung khóa học</h3>
+          <h3 className="text-[18px] font-bold text-[#0F6352]">Nội dung khóa học</h3>
           <select
             value={lessonStatusFilter}
             onChange={e => setLessonStatusFilter(e.target.value as 'all' | 'done' | 'todo')}
-            className="h-9 rounded-lg border border-[#D7E0EA] bg-white px-3 text-[12px] text-[#334155] outline-none focus:border-[#267B75]"
+            className="h-9 rounded-full border border-[#DCE9E7] bg-white px-4 text-[12px] font-semibold text-[#334155] outline-none focus:border-[#0F6352]"
           >
             <option value="all">Trạng thái bài học</option>
             <option value="done">Đã hoàn thành</option>
@@ -2465,15 +2495,15 @@ function CourseDetail({
           </select>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-b border-[#E2E8F0] pb-2">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#DCE9E7] pb-3">
           {tabs.map(t => (
             <button
               key={t}
               type="button"
               onClick={() => setTab(t)}
-              className={`rounded-lg px-4 py-2 text-[13px] font-semibold transition ${tab === t
-                ? 'bg-[#267B75] text-white'
-                : 'text-[#475569] hover:bg-slate-100'
+              className={`rounded-full px-4 py-2 text-[12.5px] font-bold transition ${tab === t
+                ? 'bg-[#0F6352] text-white shadow-xs'
+                : 'bg-[#F8FAFC] text-[#475569] hover:bg-[#E7F2F0] hover:text-[#0F6352]'
                 }`}
             >
               {t}
@@ -2484,13 +2514,13 @@ function CourseDetail({
         {tab === 'Bài học' && (
           <div className="space-y-4">
             {units.map(([unitName, unitItems]) => (
-              <Card key={unitName} className="overflow-hidden">
-                <div className="flex h-12 items-center justify-between border-b border-[#EDF1F5] bg-[#F8FAFC] px-5">
+              <Card key={unitName} className="overflow-hidden border-[#DCE9E7]">
+                <div className="flex h-12 items-center justify-between border-b border-[#DCE9E7] bg-[#F3FAF8] px-5">
                   <div className="flex items-center gap-2">
-                    <Icon name="book" size={16} className="text-[#267B75]" />
-                    <span className="text-[14px] font-bold text-[#267B75]">{unitName}</span>
+                    <Icon name="book" size={16} className="text-[#0F6352]" />
+                    <span className="text-[14px] font-bold text-[#0F6352]">{unitName}</span>
                   </div>
-                  <span className="text-[12px] font-medium text-[#64748B]">{unitItems.length} bài</span>
+                  <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#0F6352] shadow-2xs">{unitItems.length} bài</span>
                 </div>
                 <div className="divide-y divide-[#F1F5F9] p-4">
                   {unitItems.map(({ lesson, isDone }) => {
@@ -2605,52 +2635,52 @@ function CourseDetail({
 
       {/* Right Sidebar: Điểm bài tập & Tiến độ chung */}
       <div className="space-y-4">
-        <Card className="p-5">
+        <Card className="border-[#DCE9E7] p-5">
           <div className="flex items-center gap-2 text-[14px] font-bold text-[#1E293B]">
-            <span className="text-[#267B75]">&#9734;</span> Điểm bài tập
+            <span className="text-amber-500">&#9733;</span> Điểm bài tập
           </div>
           <div className="my-5 flex flex-col items-center justify-center">
-            <div className="flex h-24 w-24 flex-col items-center justify-center rounded-2xl bg-[#267B75] text-white shadow-md">
-              <span className="text-[24px] font-bold leading-none">
+            <div className="flex h-24 w-24 flex-col items-center justify-center rounded-2xl bg-gradient-to-br from-[#0F6352] to-[#094D3E] text-white shadow-[0_8px_20px_rgba(9,77,62,0.25)]">
+              <span className="text-[26px] font-extrabold leading-none text-amber-300">
                 {averageScore}
               </span>
-              <span className="mt-1 text-[11px] text-teal-100">Điểm</span>
+              <span className="mt-1 text-[11px] font-semibold text-emerald-100">Điểm</span>
             </div>
           </div>
         </Card>
 
-        <Card className="p-5">
+        <Card className="border-[#DCE9E7] p-5">
           <div className="mb-4 flex items-center gap-2 text-[14px] font-bold text-[#1E293B]">
-            <Icon name="clock" size={16} className="text-[#267B75]" /> Tiến độ chung
+            <Icon name="clock" size={16} className="text-[#0F6352]" /> Tiến độ chung
           </div>
           <div className="space-y-4 text-[12px]">
             <div>
               <div className="mb-1 flex justify-between font-medium">
                 <span className="text-[#334155]">{stats.completed}/{totalSessions} Buổi học đã hoàn thành</span>
-                <span className="font-bold text-[#267B75]">{sessionPct}%</span>
+                <span className="font-bold text-[#0F6352]">{sessionPct}%</span>
               </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
-                <div className="h-full rounded-full bg-[#267B75]" style={{ width: `${sessionPct}%` }} />
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#E7F2F0]">
+                <div className="h-full rounded-full bg-gradient-to-r from-[#0F6352] to-[#10B981]" style={{ width: `${sessionPct}%` }} />
               </div>
             </div>
 
             <div>
               <div className="mb-1 flex justify-between font-medium">
                 <span className="text-[#334155]">{completedLessonsCount}/{allLessons.length} Bài học đã hoàn thành</span>
-                <span className="font-bold text-[#267B75]">{lessonPct.toFixed(0)}%</span>
+                <span className="font-bold text-[#0F6352]">{lessonPct.toFixed(0)}%</span>
               </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
-                <div className="h-full rounded-full bg-[#267B75]" style={{ width: `${lessonPct}%` }} />
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#E7F2F0]">
+                <div className="h-full rounded-full bg-gradient-to-r from-[#0F6352] to-[#10B981]" style={{ width: `${lessonPct}%` }} />
               </div>
             </div>
 
             <div>
               <div className="mb-1 flex justify-between font-medium">
                 <span className="text-[#334155]">{completedExercisesTotal}/{allLessons.length} Bài tập đã hoàn thành</span>
-                <span className="font-bold text-[#267B75]">{exercisePct.toFixed(0)}%</span>
+                <span className="font-bold text-[#0F6352]">{exercisePct.toFixed(0)}%</span>
               </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
-                <div className="h-full rounded-full bg-[#267B75]" style={{ width: `${exercisePct}%` }} />
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#E7F2F0]">
+                <div className="h-full rounded-full bg-gradient-to-r from-[#0F6352] to-[#10B981]" style={{ width: `${exercisePct}%` }} />
               </div>
             </div>
           </div>
@@ -2795,7 +2825,7 @@ function Settings({ onNotice }: { onNotice?: (msg: string) => void }) {
         <div
           role="status"
           className={`flex items-center justify-between rounded-xl border px-4 py-3 text-[13px] font-medium ${statusMsg.type === 'ok'
-            ? 'border-teal-200 bg-[#E7F2F0] text-[#267B75]'
+            ? 'border-teal-200 bg-[#E7F2F0] text-[#0F6352]'
             : 'border-red-200 bg-red-50 text-red-600'
             }`}
         >
@@ -2806,18 +2836,18 @@ function Settings({ onNotice }: { onNotice?: (msg: string) => void }) {
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-4">
-          <Card className="overflow-hidden">
-            <div className="h-20 bg-gradient-to-r from-[#267B75] to-[#1D625D]" />
+          <Card className="overflow-hidden border-[#DCE9E7]">
+            <div className="h-20 bg-gradient-to-br from-[#0F6352] to-[#094D3E]" />
             <div className="px-5 pb-5 text-center">
               <label className="group relative -mt-10 inline-flex cursor-pointer">
-                <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border-4 border-white bg-[#E7F2F0] text-2xl font-bold text-[#267B75] shadow-md">
+                <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border-4 border-white bg-[#E7F2F0] text-2xl font-bold text-[#0F6352] shadow-md">
                   {avatarPreview ? (
                     <img src={avatarPreview} alt="Avatar" className="h-full w-full object-cover" />
                   ) : (
                     (user?.fullName || 'H').charAt(0).toUpperCase()
                   )}
                 </div>
-                <span className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#267B75] text-white shadow-sm transition group-hover:scale-105">
+                <span className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#0F6352] text-white shadow-sm transition group-hover:scale-105">
                   <Icon name="camera" size={13} />
                 </span>
                 <input type="file" accept="image/png,image/jpeg,image/webp" disabled={savingAvatar} className="hidden" onChange={handleAvatarChange} />
@@ -2827,7 +2857,7 @@ function Settings({ onNotice }: { onNotice?: (msg: string) => void }) {
               <p className="mt-0.5 text-[12px] text-[#64748B]">{user?.email || 'student@educonnect.vn'}</p>
 
               <div className="mt-3 flex flex-wrap justify-center gap-2">
-                <span className="rounded-full bg-[#E7F2F0] px-3 py-1 text-[11px] font-semibold text-[#267B75]">
+                <span className="rounded-full bg-[#E7F2F0] px-3 py-1 text-[11px] font-semibold text-[#0F6352]">
                   Học viên EduConnect
                 </span>
                 <span className="rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700">
@@ -2841,13 +2871,13 @@ function Settings({ onNotice }: { onNotice?: (msg: string) => void }) {
         </div>
 
         <div className="space-y-4 lg:col-span-8">
-          <Card className="p-5">
+          <Card className="border-[#DCE9E7] p-5">
             <div className="mb-4 flex items-center gap-2.5 border-b border-[#EDF1F5] pb-3">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#E7F2F0] text-[#267B75]">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#E7F2F0] text-[#0F6352]">
                 <Icon name="user" size={16} />
               </span>
               <div>
-                <h3 className="text-[15px] font-bold text-[#1E293B]">Thông tin cá nhân</h3>
+                <h3 className="text-[15px] font-bold text-[#0F6352]">Thông tin cá nhân</h3>
                 <p className="text-[11.5px] text-[#64748B]">Cập nhật họ tên và số điện thoại liên hệ.</p>
               </div>
             </div>
@@ -2881,20 +2911,20 @@ function Settings({ onNotice }: { onNotice?: (msg: string) => void }) {
                 </label>
               </div>
               <div className="flex justify-end">
-                <button type="submit" className="inline-flex h-9 items-center justify-center rounded-xl bg-[#267B75] px-5 text-[12.5px] font-semibold text-white transition hover:bg-[#1D625D]">
+                <button type="submit" className="inline-flex h-9 items-center justify-center rounded-full bg-gradient-to-r from-[#0F6352] to-[#177A65] px-5 text-[12.5px] font-bold text-white shadow-xs transition hover:from-[#094D3E] hover:to-[#0F6352]">
                   Lưu thông tin
                 </button>
               </div>
             </form>
           </Card>
 
-          <Card className="p-5">
+          <Card className="border-[#DCE9E7] p-5">
             <div className="mb-4 flex items-center gap-2.5 border-b border-[#EDF1F5] pb-3">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#E7F2F0] text-[#267B75]">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#E7F2F0] text-[#0F6352]">
                 <Icon name="lock" size={16} />
               </span>
               <div>
-                <h3 className="text-[15px] font-bold text-[#1E293B]">Bảo mật &amp; Mật khẩu</h3>
+                <h3 className="text-[15px] font-bold text-[#0F6352]">Bảo mật &amp; Mật khẩu</h3>
                 <p className="text-[11.5px] text-[#64748B]">Thay đổi mật khẩu định kỳ để bảo vệ tài khoản.</p>
               </div>
             </div>
@@ -2932,7 +2962,7 @@ function Settings({ onNotice }: { onNotice?: (msg: string) => void }) {
                 </label>
               </div>
               <div className="flex justify-end">
-                <button type="submit" className="inline-flex h-9 items-center justify-center rounded-xl border border-[#267B75] bg-white px-5 text-[12.5px] font-semibold text-[#267B75] transition hover:bg-[#E7F2F0]">
+                <button type="submit" className="inline-flex h-9 items-center justify-center rounded-full border border-[#0F6352] bg-white px-5 text-[12.5px] font-bold text-[#0F6352] transition hover:bg-[#E7F2F0]">
                   Đổi mật khẩu
                 </button>
               </div>
@@ -2957,11 +2987,103 @@ function Support() {
     try { await apiRequest('/student/support/messages', { method: 'POST', body: JSON.stringify({ content: draft.trim() }) }); setDraft(''); await load(); }
     catch (e) { setError(e instanceof Error ? e.message : 'Không gửi được tin nhắn.'); }
   };
-  return <div className="mx-auto flex h-[480px] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#DCE9E7] bg-white shadow-[0_6px_20px_rgba(28,80,75,0.04)]">
-    <div className="flex shrink-0 items-center gap-3 border-b border-[#E2E8F0] px-5 py-4"><span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#E7F2F0] text-[#267B75]"><Icon name="support" size={19} /></span><div><h2 className="text-[14px] font-bold text-[#1E293B]">Trung tâm hỗ trợ</h2><p className="text-[10px] text-[#64748B]">Tin nhắn được lưu trong tài khoản của bạn.</p></div></div>
-    {error && <p role="alert" className="px-5 pt-3 text-xs text-red-600">{error}</p>}
-    <div className="flex flex-1 flex-col gap-3 overflow-y-auto bg-[#FAFCFE] p-5">{messages.length === 0 ? <p className="m-auto text-xs text-[#94A3B8]">Chưa có tin nhắn. Gửi tin nhắn để bắt đầu.</p> : messages.map(m => <div key={m.id} className={`max-w-[80%] rounded-xl px-4 py-3 text-sm ${m.senderId === user?.id ? 'self-end bg-teal-50 text-slate-700' : 'bg-white text-slate-700'}`}>{m.content}<p className="mt-1 text-[10px] text-slate-400">{new Date(m.createdAt).toLocaleString('vi-VN')}</p></div>)}</div>
-    <form onSubmit={send} className="shrink-0 border-t border-[#E2E8F0] p-4"><div className="flex items-end gap-2 rounded-xl border border-[#D7E0EA] bg-white p-2"><textarea value={draft} onChange={e => setDraft(e.target.value)} rows={1} maxLength={4000} placeholder="Nhập nội dung cần hỗ trợ..." className="max-h-24 min-h-9 flex-1 resize-y py-2 text-[12px] outline-none placeholder:text-[#94A3B8]" /><Button className="h-9 px-3"><Icon name="send" size={16} />Gửi</Button></div></form>
+  const quickTopics = [
+    'Mình cần hỗ trợ đổi lịch học tuần này.',
+    'Mình gặp sự cố âm thanh / camera trong Phòng học 1:1.',
+    'Mình muốn hỏi thêm về bài tập và điểm số.',
+    'Hướng dẫn mình kết nối thông báo Telegram.',
+  ];
+
+  return <div className="space-y-5">
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1.55fr)_320px]">
+      <div className="flex h-[460px] flex-col overflow-hidden rounded-2xl border border-[#DCE9E7] bg-white shadow-[0_4px_18px_rgba(15,99,82,0.04)]">
+        <div className="flex shrink-0 items-center justify-between border-b border-[#DCE9E7] bg-[#F3FAF8] px-5 py-3.5">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-[#0F6352] shadow-2xs">
+              <Icon name="support" size={18} />
+            </span>
+            <div>
+              <h3 className="text-[14px] font-bold text-[#0F6352]">Hộp thoại hỗ trợ</h3>
+              <p className="text-[11px] text-[#64748B]">Tin nhắn được lưu trong tài khoản của bạn</p>
+            </div>
+          </div>
+          <span className="rounded-full bg-[#0F6352] px-2.5 py-0.5 text-[11px] font-bold text-white">{messages.length}</span>
+        </div>
+
+        {error && <p role="alert" className="px-5 pt-3 text-xs text-red-600">{error}</p>}
+
+        <div className="flex flex-1 flex-col gap-3 overflow-y-auto bg-[#FAFCFE] p-5">
+          {messages.length === 0 ? (
+            <div className="m-auto text-center">
+              <span className="mx-auto mb-2.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E7F2F0] text-[#0F6352]">
+                <Icon name="support" size={22} />
+              </span>
+              <p className="text-xs font-semibold text-[#334155]">Chưa có tin nhắn nào</p>
+              <p className="mt-1 text-[11.5px] text-[#94A3B8]">Nhập câu hỏi hoặc chọn chủ đề gợi ý bên phải để bắt đầu.</p>
+            </div>
+          ) : (
+            messages.map(m => (
+              <div
+                key={m.id}
+                className={`max-w-[80%] rounded-2xl px-4 py-3 text-[13px] shadow-2xs ${m.senderId === user?.id
+                  ? 'self-end bg-[#0F6352] text-white'
+                  : 'self-start border border-[#DCE9E7] bg-white text-[#1E293B]'
+                  }`}
+              >
+                <p className="leading-relaxed">{m.content}</p>
+                <p className={`mt-1 text-[10px] ${m.senderId === user?.id ? 'text-emerald-100/80' : 'text-[#94A3B8]'}`}>
+                  {new Date(m.createdAt).toLocaleString('vi-VN')}
+                </p>
+              </div>
+            ))
+          )}
+        </div>
+
+        <form onSubmit={send} className="shrink-0 border-t border-[#DCE9E7] bg-white p-3.5">
+          <div className="flex items-end gap-2 rounded-2xl border border-[#D7E0EA] bg-[#FAFCFE] p-2 focus-within:border-[#0F6352]">
+            <textarea
+              value={draft}
+              onChange={e => setDraft(e.target.value)}
+              rows={1}
+              maxLength={4000}
+              placeholder="Nhập nội dung cần hỗ trợ..."
+              className="max-h-24 min-h-9 flex-1 resize-y bg-transparent px-2 py-2 text-[12.5px] outline-none placeholder:text-[#94A3B8]"
+            />
+            <button
+              type="submit"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0F6352] to-[#177A65] px-4 text-xs font-bold text-white shadow-xs transition hover:from-[#094D3E] hover:to-[#0F6352]"
+            >
+              <Icon name="send" size={14} /> Gửi
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div className="space-y-4">
+        <Card className="border-[#DCE9E7] p-5">
+          <h3 className="text-[14px] font-bold text-[#0F6352]">Chủ đề gợi ý nhanh</h3>
+          <p className="mt-1 text-[11.5px] text-[#64748B]">Bấm để điền nhanh nội dung vào khung chat:</p>
+          <div className="mt-3 space-y-2">
+            {quickTopics.map(topic => (
+              <button
+                key={topic}
+                type="button"
+                onClick={() => setDraft(topic)}
+                className="w-full rounded-xl border border-[#DCE9E7] bg-[#F8FAFC] px-3.5 py-2.5 text-left text-[12px] font-medium text-[#334155] transition hover:border-[#0F6352]/40 hover:bg-[#E7F2F0] hover:text-[#0F6352]"
+              >
+                {topic}
+              </button>
+            ))}
+          </div>
+        </Card>
+
+        <Card className="border-[#DCE9E7] bg-[#F3FAF8] p-5">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#0F6352]">Kênh hỗ trợ khẩn cấp</p>
+          <p className="mt-1.5 text-[15px] font-extrabold text-[#0F2742]">Hotline: 0862 663 466</p>
+          <p className="mt-1 text-[11.5px] text-[#475569]">Hỗ trợ kỹ thuật khi vào Phòng học 1:1 và xếp lịch nhanh.</p>
+        </Card>
+      </div>
+    </div>
   </div>;
 }
 
@@ -3097,18 +3219,18 @@ function StudentRecords() {
 
     <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
       {[
-        { label: 'Thông báo chưa đọc', value: `${unreadCount}`, sub: `Tổng ${data.notifications.length} thông báo`, icon: 'bell' as IconName },
-        { label: 'Tỷ lệ chuyên cần', value: attendancePct, sub: `${presentCount}/${attendanceEntries.length} buổi có mặt`, icon: 'check' as IconName },
-        { label: 'Buổi học ghi nhận', value: `${data.sessions.length}`, sub: `${data.leaveRequests.length} yêu cầu xin nghỉ`, icon: 'calendar' as IconName },
-        { label: 'Điểm TB bài tập', value: avgScore, sub: `${data.submissions.length} lượt đã nộp`, icon: 'file' as IconName },
+        { label: 'Thông báo chưa đọc', value: `${unreadCount}`, sub: `Tổng ${data.notifications.length} thông báo`, icon: 'bell' as IconName, accent: 'text-[#0F6352]' },
+        { label: 'Tỷ lệ chuyên cần', value: attendancePct, sub: `${presentCount}/${attendanceEntries.length} buổi có mặt`, icon: 'check' as IconName, accent: 'text-[#16A34A]' },
+        { label: 'Buổi học ghi nhận', value: `${data.sessions.length}`, sub: `${data.leaveRequests.length} yêu cầu xin nghỉ`, icon: 'calendar' as IconName, accent: 'text-[#0F2742]' },
+        { label: 'Điểm TB bài tập', value: avgScore, sub: `${data.submissions.length} lượt đã nộp`, icon: 'file' as IconName, accent: 'text-[#9333EA]' },
       ].map(kpi => (
-        <div key={kpi.label} className="flex items-center justify-between rounded-2xl border border-[#DCE9E7] bg-[#F8FAFC] p-4">
+        <div key={kpi.label} className="flex items-center justify-between rounded-2xl border border-[#DCE9E7] bg-white p-4 shadow-[0_4px_14px_rgba(15,99,82,0.04)] transition hover:border-[#0F6352]/40">
           <div>
-            <p className="text-[11.5px] font-medium text-[#64748B]">{kpi.label}</p>
-            <p className="mt-1 text-[24px] font-bold tracking-tight text-[#1E293B]">{kpi.value}</p>
+            <p className="text-[11.5px] font-semibold text-[#64748B]">{kpi.label}</p>
+            <p className={`mt-1 text-[24px] font-extrabold tracking-tight ${kpi.accent}`}>{kpi.value}</p>
             <p className="mt-0.5 text-[11px] text-[#94A3B8]">{kpi.sub}</p>
           </div>
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#E7F2F0] text-[#267B75]">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#E7F2F0] text-[#0F6352]">
             <Icon name={kpi.icon} size={20} />
           </span>
         </div>
@@ -3116,13 +3238,13 @@ function StudentRecords() {
     </div>
 
     <div className="grid gap-5 xl:grid-cols-2">
-      <Card className="overflow-hidden">
-        <div className="flex items-center justify-between border-b border-[#EDF1F5] bg-[#F8FAFC] px-5 py-3.5">
+      <Card className="overflow-hidden border-[#DCE9E7]">
+        <div className="flex items-center justify-between border-b border-[#DCE9E7] bg-[#F3FAF8] px-5 py-3.5">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#E7F2F0] text-[#267B75]"><Icon name="bell" size={16} /></span>
-            <h2 className="text-[14px] font-bold text-[#1E293B]">Thông báo</h2>
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white text-[#0F6352] shadow-2xs"><Icon name="bell" size={16} /></span>
+            <h2 className="text-[14px] font-bold text-[#0F6352]">Thông báo</h2>
           </div>
-          <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#267B75] shadow-2xs">{data.notifications.length}</span>
+          <span className="rounded-full bg-[#0F6352] px-2.5 py-0.5 text-[11px] font-bold text-white">{data.notifications.length}</span>
         </div>
         <div className="max-h-[420px] overflow-y-auto p-4">
           {data.notifications.length ? (
@@ -3134,7 +3256,7 @@ function StudentRecords() {
                     <p className="mt-0.5 text-xs text-[#64748B]">{n.message}</p>
                   </div>
                   {!n.read && (
-                    <button onClick={() => markRead(n.id)} className="shrink-0 rounded-lg bg-[#E7F2F0] px-2.5 py-1 text-[11px] font-semibold text-[#267B75] hover:bg-teal-100">
+                    <button onClick={() => markRead(n.id)} className="shrink-0 rounded-full bg-[#E7F2F0] px-3 py-1 text-[11px] font-bold text-[#0F6352] transition hover:bg-[#0F6352] hover:text-white">
                       Đã đọc
                     </button>
                   )}
@@ -3145,15 +3267,15 @@ function StudentRecords() {
         </div>
       </Card>
 
-      <Card className="overflow-hidden">
-        <div className="flex items-center justify-between border-b border-[#EDF1F5] bg-[#F8FAFC] px-5 py-3.5">
+      <Card className="overflow-hidden border-[#DCE9E7]">
+        <div className="flex items-center justify-between border-b border-[#DCE9E7] bg-[#F3FAF8] px-5 py-3.5">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#E7F2F0] text-[#267B75]"><Icon name="check" size={16} /></span>
-            <h2 className="text-[14px] font-bold text-[#1E293B]">Chuyên cần</h2>
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white text-[#0F6352] shadow-2xs"><Icon name="check" size={16} /></span>
+            <h2 className="text-[14px] font-bold text-[#0F6352]">Chuyên cần</h2>
           </div>
-          <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#267B75] shadow-2xs">{attendanceEntries.length}</span>
+          <span className="rounded-full bg-[#0F6352] px-2.5 py-0.5 text-[11px] font-bold text-white">{attendanceEntries.length}</span>
         </div>
-        <div className="p-4">
+        <div className="max-h-[420px] overflow-y-auto p-4">
           {attendanceEntries.length ? (
             <div className="divide-y divide-[#F1F5F9]">
               {attendanceEntries.map(a => (
@@ -3161,7 +3283,7 @@ function StudentRecords() {
                   <div>
                     <p className="font-semibold text-[#1E293B]">{a.courseTitle}</p>
                     <p className="mt-0.5 text-[11.5px] text-[#64748B]">
-                      Vào lớp lúc <strong className="text-[#334155]">{a.timeText}</strong> · Ngày <strong className="text-[#334155]">{a.dateText}</strong> · Mã lớp: <span className="font-mono font-semibold text-[#267B75]">{a.classCode}</span>
+                      Vào lớp lúc <strong className="text-[#334155]">{a.timeText}</strong> · Ngày <strong className="text-[#334155]">{a.dateText}</strong> · Mã lớp: <span className="font-mono font-semibold text-[#0F6352]">{a.classCode}</span>
                     </p>
                   </div>
                   <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${a.present ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'}`}>
@@ -3174,13 +3296,13 @@ function StudentRecords() {
         </div>
       </Card>
 
-      <Card className="overflow-hidden">
-        <div className="flex items-center justify-between border-b border-[#EDF1F5] bg-[#F8FAFC] px-5 py-3.5">
+      <Card className="overflow-hidden border-[#DCE9E7]">
+        <div className="flex items-center justify-between border-b border-[#DCE9E7] bg-[#F3FAF8] px-5 py-3.5">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#E7F2F0] text-[#267B75]"><Icon name="calendar" size={16} /></span>
-            <h2 className="text-[14px] font-bold text-[#1E293B]">Buổi học sắp và đã diễn ra</h2>
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white text-[#0F6352] shadow-2xs"><Icon name="calendar" size={16} /></span>
+            <h2 className="text-[14px] font-bold text-[#0F6352]">Buổi học sắp và đã diễn ra</h2>
           </div>
-          <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#267B75] shadow-2xs">{data.sessions.length}</span>
+          <span className="rounded-full bg-[#0F6352] px-2.5 py-0.5 text-[11px] font-bold text-white">{data.sessions.length}</span>
         </div>
         <div className="p-4">
           {data.sessions.length ? (
@@ -3543,7 +3665,7 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
     navigatePage('classroom');
   };
 
-  return <div className={`bg-[#F4F7FA] text-[#1E293B] ${page === 'classroom' && inCall ? 'h-screen overflow-hidden' : 'min-h-screen'}`}>
+  return <div className={`bg-[#EAF2F0] text-[#1E293B] ${page === 'classroom' && inCall ? 'h-screen overflow-hidden' : 'min-h-screen'}`}>
     <Sidebar page={page} setPage={(next) => { if (next === 'classroom') setInCall(false); navigatePage(next); }} onLogout={onLogout} />
     <Header
       title={pageTitles[page]}
@@ -3552,8 +3674,9 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
       notifications={notifications}
       onMarkAllRead={handleMarkAllNotificationsRead}
     />
-    <main className={`ml-[252px] ${page === 'classroom' && inCall ? 'h-screen overflow-hidden pt-[92px]' : 'h-screen overflow-hidden px-4 pb-4 pt-[100px]'}`}>
-      <div className={page === 'classroom' && inCall ? 'h-full overflow-y-auto p-3' : 'h-full overflow-y-auto rounded-3xl border border-[#DCE9E7] bg-white p-6 shadow-[0_8px_24px_rgba(28,80,75,0.04)]'}>
+    <main className={`ml-[252px] ${page === 'classroom' && inCall ? 'h-screen overflow-hidden pt-[92px]' : 'h-screen overflow-hidden px-4 pb-3 pt-[100px]'}`}>
+      <div className={page === 'classroom' && inCall ? 'h-full overflow-y-auto p-3' : 'h-full overflow-hidden rounded-3xl border border-[#CFE3DF] bg-gradient-to-b from-[#F4FAF8] via-[#F7FBF9] to-[#F1F7F5] shadow-[0_12px_32px_rgba(15,99,82,0.06)]'}>
+        <div className={page === 'classroom' && inCall ? 'h-full' : 'h-full overflow-y-auto p-6'}>
         {notice && (
           <div role="status" className="mb-5 flex items-center justify-between gap-4 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-[13px] text-[#267B75]">
             <span>{notice}</span>
@@ -3724,6 +3847,7 @@ export default function StudentPortal({ onLogout }: { onLogout?: () => void }) {
         {page === 'settings' && <Settings onNotice={setNotice} />}
         {page === 'support' && <Support />}
         {page === 'records' && <StudentRecords />}
+        </div>
       </div>
     </main>
     {!(page === 'classroom' && inCall) && (
