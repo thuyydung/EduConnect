@@ -82,10 +82,12 @@ export function AttendancePanel({
   sessions,
   selectedSessionId,
   onSelectSessionId,
+  onAttendanceKeysChange,
 }: {
   sessions: Session[]
   selectedSessionId?: string
   onSelectSessionId?: (id: string) => void
+  onAttendanceKeysChange?: (keys: Set<string>) => void
 }) {
   const { rows, recordSaved, notice } = useTeacherRecords<Mark>('/teacher/attendance')
   const [internalId, setInternalId] = useState('')
@@ -96,6 +98,11 @@ export function AttendancePanel({
   const marks = new Map(rows?.map(m => [`${m.sessionId}-${m.studentId}`, m]))
   const bySession = (s: Session) => marks.get(`${s.id}-${s.studentId}`)
   const current = eligible.find(s => s.id === selectedId) ?? eligible[0]
+
+  useEffect(() => {
+    if (!rows || !onAttendanceKeysChange) return
+    onAttendanceKeysChange(new Set(rows.map(m => `${m.sessionId}-${m.studentId}`)))
+  }, [rows, onAttendanceKeysChange])
 
   return (
     <section className={card}>

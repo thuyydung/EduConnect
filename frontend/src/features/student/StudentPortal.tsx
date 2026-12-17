@@ -1960,7 +1960,7 @@ function Courses({
 
   const getCourseProgress = (course: StudentCourseItem) => {
     const courseSlots = mySlots.filter(s => s.courseId === course.id);
-    const stats = computeSessionStats(courseSlots, [course], new Date());
+    const stats = computeSessionStats(courseSlots, [course], new Date(), sessions);
     const total = stats.total || course.totalSessions || 36;
     const isCompleted =
       courseSlots.length > 0 &&
@@ -2420,12 +2420,39 @@ function CourseDetail({
   };
 
   const allLessons = expandCourseLessons(course, Array.isArray(course.lessons) ? course.lessons : []);
-  const stats = computeSessionStats(courseSlots, [course], new Date());
+  const stats = computeSessionStats(courseSlots, [course], new Date(), courseSessions);
   const totalSessions = stats.total || course.totalSessions || 36;
   const completedLessonsCount =
     stats.completed >= totalSessions
       ? allLessons.length
       : Math.min(allLessons.length, Math.max(stats.completed, 0));
+
+  const recordedCourseSessions = [...courseSessions]
+    .filter(s => s.courseId === course.id && Boolean(s.recordingUrl && s.recordingUrl.trim()))
+    .sort((a, b) => `${a.sessionDate || ''}T${a.startTime || ''}`.localeCompare(`${b.sessionDate || ''}T${b.startTime || ''}`));
+  const lessonRecordingMap = new Map<string, ClassroomSession>();
+  const usedRecordedIds = new Set<string>();
+  allLessons.forEach(lesson => {
+    const exact = [...recordedCourseSessions]
+      .reverse()
+      .find(
+        s =>
+          (s.lessonId && s.lessonId === lesson.id) ||
+          (s.lessonTitle && s.lessonTitle.trim().toLowerCase() === lesson.title.trim().toLowerCase()),
+      );
+    if (exact) {
+      lessonRecordingMap.set(lesson.id, exact);
+      usedRecordedIds.add(exact.id);
+    }
+  });
+  const unlinkedRecorded = recordedCourseSessions.filter(s => !usedRecordedIds.has(s.id));
+  let unlinkedIdx = 0;
+  allLessons.forEach((lesson, idx) => {
+    if (idx < completedLessonsCount && !lessonRecordingMap.has(lesson.id) && unlinkedIdx < unlinkedRecorded.length) {
+      lessonRecordingMap.set(lesson.id, unlinkedRecorded[unlinkedIdx]);
+      unlinkedIdx += 1;
+    }
+  });
 
   // Group lessons by unit
   const unitMap = new Map<string, { lesson: StudentLessonItem; isDone: boolean }[]>();
@@ -2579,13 +2606,7 @@ function CourseDetail({
                 <div className="divide-y divide-[#F3EFE9] p-4">
                   {unitItems.map(({ lesson, isDone }) => {
                     const slides = safeParseJson<EduSlide[]>(lesson.slidesJson, []);
-                    const matchedRecordedSession = [...courseSessions]
-                      .filter(s => s.courseId === course.id && Boolean(s.recordingUrl && s.recordingUrl.trim()))
-                      .sort((a, b) => (b.sessionDate || '').localeCompare(a.sessionDate || ''))
-                      .find(s =>
-                        (s.lessonId && s.lessonId === lesson.id) ||
-                        (s.lessonTitle && s.lessonTitle.trim().toLowerCase() === lesson.title.trim().toLowerCase()),
-                      );
+                    const matchedRecordedSession = lessonRecordingMap.get(lesson.id);
                     return (
                       <div key={lesson.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-1">
                         <div>

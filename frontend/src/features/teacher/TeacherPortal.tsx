@@ -387,6 +387,7 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
   const [selectedCourseFilter, setSelectedCourseFilter] = useState('')
   const [searchStudent, setSearchStudent] = useState('')
   const [attendanceSessionId, setAttendanceSessionId] = useState('')
+  const [markedAttendanceKeys, setMarkedAttendanceKeys] = useState<Set<string>>(() => new Set())
   const [viewingSlides, setViewingSlides] = useState<{ courseTitle: string; lessonTitle: string; slides: EduSlide[] } | null>(null)
   const [savingSlot, setSavingSlot] = useState(false)
 
@@ -516,6 +517,14 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
     const [h, m] = hhmm.split(':').map(Number)
     return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0)
   }
+  const nowLocal = new Date()
+  const todayStr = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`
+  const endedTodaySlotIds = new Set(
+    sessions
+      .filter(s => s.sessionDate === todayStr && (s.status !== 'SCHEDULED' || Boolean(s.callEndedAt)))
+      .map(s => s.slotId),
+  )
+
   const minutesUntilSlot = (slot: TeacherScheduleSlot): number => {
     const now = new Date()
     const nowDay = now.getDay()
@@ -525,7 +534,7 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
     const endMin = toMinutes(slot.endTime)
     if (targetDay < 0) return Number.MAX_SAFE_INTEGER
     const dayDiff = (targetDay - nowDay + 7) % 7
-    if (dayDiff === 0 && nowMin <= endMin) return startMin - nowMin
+    if (dayDiff === 0 && nowMin <= endMin && !endedTodaySlotIds.has(slot.id)) return startMin - nowMin
     const daysAhead = dayDiff === 0 ? 7 : dayDiff
     return daysAhead * 1440 + (startMin - nowMin)
   }
@@ -535,14 +544,9 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
     .sort((a, b) => minutesUntilSlot(a) - minutesUntilSlot(b))
   const completedSlots = schedules.filter(s => s.status === 'COMPLETED')
   const nextBookedSlot = bookedSlots[0]
-  const nowIso = new Date()
-  const nextClassSession = teacherSessions
-    .filter(s => s.status === 'SCHEDULED' || s.status === 'IN_PROGRESS')
-    .filter(s => {
-      const endHHmm = s.endTime.slice(0, 5)
-      return new Date(`${s.sessionDate}T${endHHmm}:00+07:00`).getTime() >= nowIso.getTime()
-    })
-    .sort((a, b) => `${a.sessionDate} ${a.startTime}`.localeCompare(`${b.sessionDate} ${b.startTime}`))[0] ?? null
+  const nextClassSession = sessions
+    .filter(isUpcomingClassroomSession)
+    .sort(compareClassSessions)[0] ?? null
   const nextBannerSlot = (nextClassSession ? schedules.find(s => s.id === nextClassSession.slotId) : undefined) ?? nextBookedSlot
   const activeWeekdays = new Set(schedules.filter(s => s.status !== 'CANCELLED').map(s => normalizeDayVn(s.dayOfWeek)))
   const selectedDayName = JS_DAY_TO_VN[new Date(month.getFullYear(), month.getMonth(), selected).getDay()]
@@ -854,6 +858,7 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
                           sessions={filteredSessions}
                           selectedSessionId={attendanceSessionId}
                           onSelectSessionId={setAttendanceSessionId}
+                          onAttendanceKeysChange={setMarkedAttendanceKeys}
                         />
                         <Card className="overflow-hidden">
                           <div className="flex items-center justify-between border-b border-[#E8E2D9] bg-[#F3FAF8] px-5 py-4">
@@ -872,6 +877,7 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
                               filteredSessions.map(sess => {
                                 const canMark = sess.status === 'COMPLETED' || (sess.status === 'SCHEDULED'
                                   && Date.parse(`${sess.sessionDate}T${sess.startTime}+07:00`) <= Date.now())
+                                const isMarked = markedAttendanceKeys.has(`${sess.id}-${sess.studentId}`)
                                 const selected = attendanceSessionId === sess.id
                                 return (
                                   <button
@@ -888,21 +894,25 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
                                         {sess.sessionDate} · {sess.startTime.slice(0, 5)} – {sess.endTime.slice(0, 5)}
                                       </p>
                                     </div>
-                                    <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${sess.status === 'COMPLETED'
-                                      ? 'bg-emerald-50 text-emerald-700'
-                                      : sess.status === 'CANCELLED'
-                                        ? 'bg-red-50 text-red-600'
-                                        : canMark
-                                          ? 'bg-[#036F65] text-white'
-                                          : 'bg-slate-100 text-slate-500'
-                                      }`}>
-                                      {sess.status === 'COMPLETED'
-                                        ? 'Hoàn thành'
-                                        : sess.status === 'CANCELLED'
-                                          ? 'Đã hủy'
+                                    <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${sess.status === 'CANCELLED'
+                                      ? 'bg-red-50 text-red-600'
+                                      : isMarked
+                                        ? 'bg-[#B7E1D1] text-[#111111]'
+                                        : sess.status === 'COMPLETED'
+                                          ? 'bg-emerald-50 text-emerald-700'
                                           : canMark
-                                            ? 'Điểm danh ngay'
-                                            : 'Chưa đến giờ'}
+                                            ? 'bg-[#036F65] text-white'
+                                            : 'bg-slate-100 text-slate-500'
+                                      }`}>
+                                      {sess.status === 'CANCELLED'
+                                        ? 'Đã hủy'
+                                        : isMarked
+                                          ? 'Đã điểm danh'
+                                          : sess.status === 'COMPLETED'
+                                            ? 'Hoàn thành'
+                                            : canMark
+                                              ? 'Điểm danh ngay'
+                                              : 'Chưa đến giờ'}
                                     </span>
                                   </button>
                                 )
@@ -1078,6 +1088,7 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
                     ]).then(([hist, sess]) => {
                       setCallHistory(hist);
                       setSessions(sess);
+                      setTeacherSessions(sess as unknown as TeacherSessionItem[]);
                     }).catch(() => { });
                     setInCall(false);
                     setActiveRoomSession(null);

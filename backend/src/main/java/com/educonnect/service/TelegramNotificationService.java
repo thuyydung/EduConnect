@@ -16,6 +16,10 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Map;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
@@ -124,14 +128,22 @@ public class TelegramNotificationService {
      * Builds the standardized class reminder message for both Telegram (HTML) and in-app notifications.
      */
     public String buildClassReminderMessage(ScheduleSlot slot, boolean html) {
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        return buildClassReminderMessage(slot, today, slot.getStartTime(), slot.getEndTime(), html);
+    }
+
+    public String buildClassReminderMessage(ScheduleSlot slot, LocalDate date, LocalTime start, LocalTime end, boolean html) {
         String studentName = slot.getStudent() != null && slot.getStudent().getFullName() != null
             ? slot.getStudent().getFullName()
             : "Học viên";
         String courseTitle = slot.getCourse() != null && slot.getCourse().getTitle() != null
             ? slot.getCourse().getTitle()
             : "Khóa học EduConnect";
-        String startTime = slot.getStartTime() != null ? slot.getStartTime().toString().substring(0, 5) : "--:--";
-        String endTime = slot.getEndTime() != null ? slot.getEndTime().toString().substring(0, 5) : "--:--";
+        DateTimeFormatter timeFmt = DateTimeFormatter.ofPattern("HH:mm");
+        String startTime = start != null ? start.format(timeFmt) : "--:--";
+        String endTime = end != null ? end.format(timeFmt) : "--:--";
+        LocalDate targetDate = date != null ? date : LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        String dateText = "ngày " + targetDate.getDayOfMonth() + " tháng " + targetDate.getMonthValue() + " năm " + targetDate.getYear();
 
         if (html) {
             studentName = escapeHtml(studentName);
@@ -142,9 +154,9 @@ public class TelegramNotificationService {
         String bClose = html ? "</b>" : "";
 
         return "⏰ ⏰ ⏰ " + bOpen + "[THÔNG BÁO NHẮC LỊCH HỌC]" + bClose + " ⏰ ⏰ ⏰\n"
-            + "EduConnect xin phép được nhắc lịch học của học viên có buổi học " + bOpen + "ngày hôm nay" + bClose + " như sau\n"
+            + "EduConnect xin phép được nhắc lịch học của học viên có buổi học " + bOpen + dateText + bClose + " như sau\n"
             + "✅ " + bOpen + "Thông tin học của bạn:" + bClose + "\n"
-            + "Hôm nay bạn " + bOpen + studentName + bClose + " có buổi học môn " + bOpen + courseTitle + bClose
+            + "Vào " + dateText + ", bạn " + bOpen + studentName + bClose + " có buổi học môn " + bOpen + courseTitle + bClose
             + " vào lúc " + bOpen + startTime + " - " + endTime + bClose + ".\n"
             + "💻 Học viên chuẩn bị thiết bị, tài khoản đăng nhập EduConnect và " + bOpen + "vào lớp sớm 5 phút" + bClose + " nhé ạ!\n\n"
             + "📌 " + bOpen + "LƯU Ý:" + bClose + " Trong quá trình vào lớp nếu gặp vấn đề về kĩ thuật vui lòng nhắn tin cho thầy cô quản lý lớp để được hỗ trợ kịp thời ạ.\n\n"

@@ -47,13 +47,14 @@ public class ParentAlertService {
         String teacherName = slot.getTeacher() != null ? slot.getTeacher().getFullName() : "Giáo viên";
 
         String studentMsg = course.getTitle() + " (GV: " + teacherName + ") sẽ bắt đầu lúc " + when + ".";
+        String reminderTelegram = telegram.buildClassReminderMessage(slot, date, start, end, false);
         notifications.create(student, NotificationType.CLASS_REMINDER_15M, "Sắp đến giờ học", studentMsg);
-        sendTelegram(student, "EduConnect • Nhắc lịch học (15 phút nữa)\n" + studentMsg);
+        sendTelegram(student, reminderTelegram);
 
         String parentMsg = student.getFullName() + " có buổi học " + course.getTitle()
             + " (GV: " + teacherName + ") lúc " + when + ".";
         notifyParents(student, NotificationType.CLASS_REMINDER_15M, "Nhắc lịch học của con", parentMsg,
-            "EduConnect • Nhắc lịch học (15 phút nữa)\n" + parentMsg);
+            reminderTelegram);
     }
 
     @Transactional

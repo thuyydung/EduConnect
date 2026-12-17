@@ -58,16 +58,35 @@ export function CallHistoryPanel({
 }) {
   const [playingEntry, setPlayingEntry] = useState<CallHistoryEntry | null>(null);
   const [resolvedRecordUrl, setResolvedRecordUrl] = useState('');
+  const [recordLoadError, setRecordLoadError] = useState(false);
+  const [resolvingRecord, setResolvingRecord] = useState(false);
   const [showAllUpcoming, setShowAllUpcoming] = useState(false);
   useEffect(() => {
     let current = true;
     const path = playingEntry?.recordUrl;
+    setRecordLoadError(false);
     if (path && /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(webm|mp4)$/i.test(path)) {
+      setResolvingRecord(true);
+      setResolvedRecordUrl('');
       const [ownerId, fileName] = path.split('/');
       apiRequest<{ signedUrl: string }>(`/files/${ownerId}/${fileName}/signed-url`)
-        .then(result => { if (current) setResolvedRecordUrl(result.signedUrl); })
-        .catch(() => { if (current) setResolvedRecordUrl(''); });
-    } else setResolvedRecordUrl(path || '');
+        .then(result => {
+          if (current) {
+            setResolvedRecordUrl(result.signedUrl);
+            setResolvingRecord(false);
+          }
+        })
+        .catch(() => {
+          if (current) {
+            setResolvedRecordUrl('');
+            setRecordLoadError(true);
+            setResolvingRecord(false);
+          }
+        });
+    } else {
+      setResolvingRecord(false);
+      setResolvedRecordUrl(path || '');
+    }
     return () => { current = false; };
   }, [playingEntry]);
 
@@ -300,7 +319,15 @@ function formatTimeShort(t: string) {
           <div className="bg-black p-4">
             {playingEntry.recordUrl ? (
               playingEntry.recordUrl.startsWith('blob:') || playingEntry.recordUrl.endsWith('.webm') || playingEntry.recordUrl.endsWith('.mp4') ? (
-                <video src={resolvedRecordUrl} controls autoPlay className="mx-auto max-h-[420px] w-full rounded-lg" />
+                resolvingRecord ? (
+                  <div className="py-12 text-center text-xs text-slate-300">Đang tải video ghi hình...</div>
+                ) : recordLoadError || !resolvedRecordUrl ? (
+                  <div className="py-12 text-center text-xs text-amber-200">
+                    Không thể tải tệp ghi hình của buổi học này (tệp không tồn tại trên bộ nhớ đám mây hoặc đã hết hạn).
+                  </div>
+                ) : (
+                  <video src={resolvedRecordUrl} controls autoPlay className="mx-auto max-h-[420px] w-full rounded-lg" />
+                )
               ) : (
                 <div className="py-12 text-center text-sm text-white">
                   <p className="mb-3">Record buổi học được lưu tại liên kết ngoài:</p>
