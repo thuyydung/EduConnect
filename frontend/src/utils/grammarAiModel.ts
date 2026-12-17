@@ -509,6 +509,42 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
+async function preprocessImageForOcr(file: File): Promise<File | HTMLCanvasElement> {
+  if (!file.type.startsWith('image/') && !/\.(png|jpe?g|webp|bmp)$/i.test(file.name)) {
+    return file;
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('image_load_failed'));
+      el.src = url;
+    });
+    if (!img.width || !img.height) return file;
+
+    const scale = img.width < 1000 ? Math.min(3, Math.max(2, Math.ceil(1200 / img.width))) : 1;
+    const pad = 28;
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width * scale + pad * 2;
+    canvas.height = img.height * scale + pad * 2;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.filter = 'grayscale(100%) contrast(145%)';
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, pad, pad, img.width * scale, img.height * scale);
+    return canvas;
+  } catch {
+    return file;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export async function scanImageWithOcr(
   file: File,
   onProgress?: (progressPct: number) => void,
@@ -538,6 +574,7 @@ export async function scanImageWithOcr(
     // Fall back to browser Tesseract.js if local OCR server is offline
   }
 
+  const ocrInput = await preprocessImageForOcr(file);
   const { createWorker } = await import('tesseract.js');
   const worker = await createWorker('eng', 1, {
     logger: (m) => {
@@ -547,7 +584,7 @@ export async function scanImageWithOcr(
     },
   });
   try {
-    const result = await worker.recognize(file);
+    const result = await worker.recognize(ocrInput);
     return (result.data.text || '').trim();
   } finally {
     await worker.terminate();
