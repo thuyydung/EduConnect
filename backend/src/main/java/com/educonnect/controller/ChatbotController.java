@@ -89,33 +89,29 @@ public class ChatbotController {
             )
         );
 
-        List<String> modelsToTry = new ArrayList<>();
-        if (geminiModel != null && !geminiModel.isBlank()) modelsToTry.add(geminiModel.trim());
-        for (String fallback : List.of("gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash")) {
-            if (!modelsToTry.contains(fallback)) modelsToTry.add(fallback);
-        }
+        String model = (geminiModel != null && !geminiModel.isBlank())
+            ? geminiModel.trim()
+            : "gemini-3.5-flash-lite";
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers);
 
         String lastError = "API error";
-        for (String model : modelsToTry) {
-            String url = "https://generativelanguage.googleapis.com/v1beta/models/"
-                + model
-                + ":generateContent?key="
-                + geminiApiKey.trim();
-            try {
-                JsonNode res = restTemplate.postForObject(url, entity, JsonNode.class);
-                String replyText = res != null
-                    ? res.path("candidates").path(0).path("content").path("parts").path(0).path("text").asText("")
-                    : "";
-                if (replyText != null && !replyText.isBlank()) {
-                    return ResponseEntity.ok(Map.of("configured", true, "model", model, "reply", replyText.trim()));
-                }
-            } catch (Exception ex) {
-                lastError = ex.getMessage() == null ? "API error" : ex.getMessage();
+        String url = "https://generativelanguage.googleapis.com/v1beta/models/"
+            + model
+            + ":generateContent?key="
+            + geminiApiKey.trim();
+        try {
+            JsonNode res = restTemplate.postForObject(url, entity, JsonNode.class);
+            String replyText = res != null
+                ? res.path("candidates").path(0).path("content").path("parts").path(0).path("text").asText("")
+                : "";
+            if (replyText != null && !replyText.isBlank()) {
+                return ResponseEntity.ok(Map.of("configured", true, "model", model, "reply", replyText.trim()));
             }
+        } catch (Exception ex) {
+            lastError = ex.getMessage() == null ? "API error" : ex.getMessage();
         }
         return ResponseEntity.ok(Map.of("configured", true, "error", lastError));
     }

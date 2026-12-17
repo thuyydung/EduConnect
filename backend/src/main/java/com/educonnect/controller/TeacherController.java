@@ -280,6 +280,10 @@ public class TeacherController {
         record.setNotes(notes);
         record.setRecordedAt(OffsetDateTime.now());
         Attendance saved = attendanceRepository.save(record);
+        if (request.present() && "SCHEDULED".equals(session.getStatus())) {
+            session.complete();
+            classSessionRepository.save(session);
+        }
         if (notifyStatus) parentAlerts.attendance(saved, existing.isPresent());
         if ((scoreChanged && score != null) || (notesChanged && notes != null)) parentAlerts.evaluation(saved, hadScore);
         return ResponseEntity.ok(TeacherAttendanceItem.from(saved));

@@ -466,7 +466,7 @@ function resolveBotReply(raw: string, ctx: BotContextData): { text: string; acti
     };
   }
 
-  if (q.includes('tai khoan') || q.includes('mat khau') || q.includes('anh') || q.includes('avatar') || q.includes('email') || q.includes('sdt')) {
+  if (q.includes('tai khoan') || q.includes('mat khau') || q.includes('anh dai dien') || q.includes('doi anh') || q.includes('avatar') || q.includes('email') || q.includes('sdt')) {
     return {
       text: 'Bạn có thể đổi ảnh đại diện, cập nhật họ tên, số điện thoại và mật khẩu tại mục **Cài đặt tài khoản**.',
       action: { label: 'Mở Cài đặt tài khoản →', target: 'settings' },
@@ -643,6 +643,7 @@ export function SupportChatbot({
     }
 
     let finalReplyText = localReply.text;
+    let usedAi = false;
     try {
       const aiRes = await apiRequest<{ configured: boolean; reply?: string }>('/public/chatbot', {
         method: 'POST',
@@ -656,6 +657,7 @@ export function SupportChatbot({
       });
       if (aiRes.configured && aiRes.reply && aiRes.reply.trim()) {
         finalReplyText = aiRes.reply.trim();
+        usedAi = true;
       }
     } catch {
       // Fallback gracefully to local context-aware reply if Gemini key is missing or network fails
@@ -668,7 +670,7 @@ export function SupportChatbot({
         sender: 'bot',
         text: finalReplyText,
         time: nowTime(),
-        action: localReply.action,
+        action: usedAi ? undefined : localReply.action,
       },
     ]);
     setTyping(false);

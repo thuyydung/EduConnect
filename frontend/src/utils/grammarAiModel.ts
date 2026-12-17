@@ -526,27 +526,20 @@ export async function scanImageWithOcr(
         dataBase64,
       }),
     });
-    if (res.ok) {
+    if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
       const payload = (await res.json()) as { text?: string };
-      onProgress?.(100);
-      return (payload.text || '').trim();
+      const text = (payload.text || '').trim();
+      if (text) {
+        onProgress?.(100);
+        return text;
+      }
     }
   } catch {
     // Fall back to browser Tesseract.js if local OCR server is offline
   }
 
-  const tesseractUrl = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.esm.min.js';
-  const mod = (await import(/* @vite-ignore */ tesseractUrl)) as {
-    createWorker: (
-      langs: string,
-      oem?: number,
-      options?: { logger?: (m: { status?: string; progress?: number }) => void },
-    ) => Promise<{
-      recognize: (img: File) => Promise<{ data: { text: string } }>;
-      terminate: () => Promise<void>;
-    }>;
-  };
-  const worker = await mod.createWorker('eng', 1, {
+  const { createWorker } = await import('tesseract.js');
+  const worker = await createWorker('eng', 1, {
     logger: (m) => {
       if (m.status === 'recognizing text' && typeof m.progress === 'number') {
         onProgress?.(Math.round(m.progress * 100));
