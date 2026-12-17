@@ -1,5 +1,6 @@
 package com.educonnect.controller;
 
+import com.educonnect.entity.ClassSession;
 import com.educonnect.entity.User;
 import com.educonnect.security.JwtService.JwtClaims;
 import com.educonnect.repository.UserRepository;
@@ -16,7 +17,9 @@ import org.springframework.web.bind.annotation.*;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/parent")
@@ -90,20 +93,12 @@ public class ParentController {
         if (!isChild(claims.userId(), childId)) return ResponseEntity.notFound().build();
         var allSessions = sessions.findByStudentIdOrderBySessionDateAscStartTimeAsc(childId);
         var attendanceRows = attendance.findByStudentIdOrderByRecordedAtDesc(childId);
-        java.util.Set<UUID> attendedSessionIds = attendanceRows.stream()
+        var attendedSessionIds = attendanceRows.stream()
             .filter(a -> a.isPresent() && a.getClassSession() != null)
             .map(a -> a.getClassSession().getId())
-            .collect(java.util.stream.Collectors.toSet());
-
+            .collect(Collectors.toSet());
         return ResponseEntity.ok(enrollments.findActiveCoursesByStudentId(childId).stream().map(c -> {
-            var courseSessions = allSessions.stream()
-                .filter(s -> s.getCourse() != null && c.getId().equals(s.getCourse().getId()))
-                .toList();
-            long completedCount = courseSessions.stream()
-                .filter(s -> "COMPLETED".equalsIgnoreCase(s.getStatus())
-                    || s.getCallEndedAt() != null
-                    || attendedSessionIds.contains(s.getId()))
-                .count();
+            var courseSessions = allSessions.stream().filter(s -> s.getCourse() != null && s.getCourse().getId().equals(c.getId())).toList();
             long unlinkedPresent = attendanceRows.stream()
                 .filter(a -> a.isPresent()
                     && a.getClassSession() == null
@@ -111,15 +106,11 @@ public class ParentController {
                     && a.getScheduleSlot().getCourse() != null
                     && c.getId().equals(a.getScheduleSlot().getCourse().getId()))
                 .count();
-            completedCount += unlinkedPresent;
-            long scheduledCount = courseSessions.stream()
-                .filter(s -> "SCHEDULED".equalsIgnoreCase(s.getStatus())
-                    && s.getCallEndedAt() == null
-                    && !attendedSessionIds.contains(s.getId()))
-                .count();
+            long completed = courseSessions.stream().filter(s -> isCompletedSession(s, attendedSessionIds)).count() + unlinkedPresent;
+            long scheduled = courseSessions.stream().filter(s -> "SCHEDULED".equalsIgnoreCase(s.getStatus()) && !isCompletedSession(s, attendedSessionIds)).count();
             return new CourseProgress(
                 c.getId(), c.getTitle(), c.getLevelName(), c.getTeacher().getFullName(), c.getTotalSessions(),
-                scheduledCount, completedCount
+                scheduled, completed
             );
         }).toList());
     }
@@ -131,24 +122,15 @@ public class ParentController {
         var attendanceRows = attendance.findByStudentIdOrderByRecordedAtDesc(childId);
         long present = attendanceRows.stream().filter(a -> a.isPresent()).count();
         var allSessions = sessions.findByStudentIdOrderBySessionDateAscStartTimeAsc(childId);
-        java.util.Set<UUID> attendedSessionIds = attendanceRows.stream()
+        var attendedSessionIds = attendanceRows.stream()
             .filter(a -> a.isPresent() && a.getClassSession() != null)
             .map(a -> a.getClassSession().getId())
-            .collect(java.util.stream.Collectors.toSet());
-        long completedFromSessions = allSessions.stream()
-            .filter(s -> "COMPLETED".equalsIgnoreCase(s.getStatus())
-                || s.getCallEndedAt() != null
-                || attendedSessionIds.contains(s.getId()))
-            .count();
+            .collect(Collectors.toSet());
         long unlinkedPresent = attendanceRows.stream()
             .filter(a -> a.isPresent() && a.getClassSession() == null)
             .count();
-        long completed = completedFromSessions + unlinkedPresent;
-        long scheduled = allSessions.stream()
-            .filter(s -> "SCHEDULED".equalsIgnoreCase(s.getStatus())
-                && s.getCallEndedAt() == null
-                && !attendedSessionIds.contains(s.getId()))
-            .count();
+        long completed = allSessions.stream().filter(s -> isCompletedSession(s, attendedSessionIds)).count() + unlinkedPresent;
+        long scheduled = allSessions.stream().filter(s -> "SCHEDULED".equalsIgnoreCase(s.getStatus()) && !isCompletedSession(s, attendedSessionIds)).count();
         var graded = submissions.findByStudentIdOrderBySubmittedAtDesc(childId).stream().filter(s -> s.getScore() != null).toList();
         var sessionScores = attendanceRows.stream().map(a -> a.getScore()).filter(sc -> sc != null).toList();
         List<BigDecimal> allScores = new java.util.ArrayList<>();
@@ -170,6 +152,19 @@ public class ParentController {
     @Transactional
     public ResponseEntity<Void> markNotificationRead(@AuthenticationPrincipal JwtClaims claims, @PathVariable UUID id) {
         return notifications.markReadForOwner(id, claims.userId()) == 0 ? ResponseEntity.notFound().build() : ResponseEntity.noContent().build();
+    }
+
+    private Set<UUID> attendedSessionIds(UUID childId) {
+        return attendance.findByStudentIdOrderByRecordedAtDesc(childId).stream()
+            .filter(a -> a.isPresent() && a.getClassSession() != null)
+            .map(a -> a.getClassSession().getId())
+            .collect(Collectors.toSet());
+    }
+
+    private boolean isCompletedSession(ClassSession s, Set<UUID> attendedSessionIds) {
+        return "COMPLETED".equals(s.getStatus())
+            || s.getCallEndedAt() != null
+            || attendedSessionIds.contains(s.getId());
     }
 
     private boolean isChild(UUID parentId, UUID childId) {
