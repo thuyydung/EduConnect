@@ -275,7 +275,7 @@ function TeacherSettings() {
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
         <div className="lg:col-span-4">
           <Card className="overflow-hidden">
-            <div className="h-20 bg-gradient-to-br from-[#A9D3FF] to-[#B7E1D1]" />
+            <div className="h-20 bg-[#036F65]" />
             <div className="px-5 pb-5 text-center">
               <label className="group relative -mt-10 inline-flex cursor-pointer">
                 <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border-4 border-white bg-[#EAF2FC] text-2xl font-bold text-[#111111] shadow-md">

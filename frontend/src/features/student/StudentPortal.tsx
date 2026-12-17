@@ -2506,26 +2506,26 @@ function CourseDetail({
 
   return <div className="space-y-5">
     {/* Top Deep Emerald Course Banner */}
-    <section className="rounded-2xl bg-gradient-to-br from-[#AED6FF] to-[#C3EAD8] p-6 text-white shadow-[0_10px_30px_rgba(20,20,20,0.18)]">
+    <section className="rounded-2xl bg-[#036F65] p-6 text-white">
       <div className="grid grid-cols-1 items-center gap-5 lg:grid-cols-12">
         <div className="min-w-0 lg:col-span-8">
-          <span className="inline-flex items-center gap-2 rounded-full bg-white/95 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#111111] shadow-xs">
-            <span className="h-2 w-2 rounded-full bg-[#10B981]" />
+          <span className="inline-flex items-center gap-2 rounded-full bg-[#FFE59A] px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#111111]">
+            <span className="h-2 w-2 rounded-full bg-[#036F65]" />
             {course.levelName || 'EduConnect 1:1'} · {totalSessions} buổi
           </span>
           <h3 className="mt-3.5 text-2xl sm:text-[28px] font-extrabold leading-tight text-white">{course.title}</h3>
-          <p className="mt-2 text-[12.5px] text-emerald-100/90">
+          <p className="mt-2 text-[12.5px] text-white/85">
             Giáo viên phụ trách: <strong className="text-white">{course.teacherName}</strong> · {allLessons.length} bài học &amp; bài tập thực hành
           </p>
         </div>
         <div className="lg:col-span-4">
-          <div className="grid grid-cols-2 gap-3 rounded-2xl bg-black/15 p-4 text-center">
+          <div className="grid grid-cols-2 gap-3 rounded-2xl bg-black/20 p-4 text-center">
             <div>
-              <p className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-200">Tiến độ</p>
-              <p className="mt-1 text-2xl font-extrabold text-amber-300">{sessionPct}%</p>
+              <p className="text-[10.5px] font-bold uppercase tracking-wider text-white/80">Tiến độ</p>
+              <p className="mt-1 text-2xl font-extrabold text-[#FFE59A]">{sessionPct}%</p>
             </div>
             <div>
-              <p className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-200">Điểm TB</p>
+              <p className="text-[10.5px] font-bold uppercase tracking-wider text-white/80">Điểm TB</p>
               <p className="mt-1 text-2xl font-extrabold text-white">{averageScore}</p>
             </div>
           </div>
@@ -2714,11 +2714,11 @@ function CourseDetail({
             <span className="text-amber-500">&#9733;</span> Điểm bài tập
           </div>
           <div className="my-5 flex flex-col items-center justify-center">
-            <div className="flex h-24 w-24 flex-col items-center justify-center rounded-2xl bg-gradient-to-br from-[#AED6FF] to-[#C3EAD8] text-white shadow-[0_8px_20px_rgba(20,20,20,0.25)]">
-              <span className="text-[26px] font-extrabold leading-none text-amber-300">
+            <div className="flex h-24 w-24 flex-col items-center justify-center rounded-2xl bg-[#036F65] text-white shadow-sm">
+              <span className="text-[26px] font-extrabold leading-none text-[#FFE59A]">
                 {averageScore}
               </span>
-              <span className="mt-1 text-[11px] font-semibold text-emerald-100">Điểm</span>
+              <span className="mt-1 text-[11px] font-semibold text-white/85">Điểm</span>
             </div>
           </div>
         </Card>
@@ -2733,8 +2733,8 @@ function CourseDetail({
                 <span className="text-[#334155]">{stats.completed}/{totalSessions} Buổi học đã hoàn thành</span>
                 <span className="font-bold text-[#111111]">{sessionPct}%</span>
               </div>
-              <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#EAF2FC]">
-                <div className="h-full rounded-full bg-gradient-to-r from-[#A9D3FF] to-[#10B981]" style={{ width: `${sessionPct}%` }} />
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#F3EFE9]">
+                <div className="h-full rounded-full bg-[#036F65]" style={{ width: `${sessionPct}%` }} />
               </div>
             </div>
 
@@ -2743,8 +2743,8 @@ function CourseDetail({
                 <span className="text-[#334155]">{completedLessonsCount}/{allLessons.length} Bài học đã hoàn thành</span>
                 <span className="font-bold text-[#111111]">{lessonPct.toFixed(0)}%</span>
               </div>
-              <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#EAF2FC]">
-                <div className="h-full rounded-full bg-gradient-to-r from-[#A9D3FF] to-[#10B981]" style={{ width: `${lessonPct}%` }} />
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#F3EFE9]">
+                <div className="h-full rounded-full bg-[#036F65]" style={{ width: `${lessonPct}%` }} />
               </div>
             </div>
 
@@ -2753,8 +2753,8 @@ function CourseDetail({
                 <span className="text-[#334155]">{completedExercisesTotal}/{allLessons.length} Bài tập đã hoàn thành</span>
                 <span className="font-bold text-[#111111]">{exercisePct.toFixed(0)}%</span>
               </div>
-              <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#EAF2FC]">
-                <div className="h-full rounded-full bg-gradient-to-r from-[#A9D3FF] to-[#10B981]" style={{ width: `${exercisePct}%` }} />
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#F3EFE9]">
+                <div className="h-full rounded-full bg-[#036F65]" style={{ width: `${exercisePct}%` }} />
               </div>
             </div>
           </div>
@@ -2962,7 +2962,7 @@ function Settings({ onNotice }: { onNotice?: (msg: string) => void }) {
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-4">
           <Card className="overflow-hidden border-[#E8E2D9]">
-            <div className="h-20 bg-gradient-to-br from-[#AED6FF] to-[#C3EAD8]" />
+            <div className="h-20 bg-[#036F65]" />
             <div className="px-5 pb-5 text-center">
               <label className="group relative -mt-10 inline-flex cursor-pointer">
                 <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border-4 border-white bg-[#EAF2FC] text-2xl font-bold text-[#111111] shadow-md">
