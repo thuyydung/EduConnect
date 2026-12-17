@@ -77,8 +77,8 @@ function OverviewStatCard({ label, value, detail, badge, icon, percent, featured
       onClick={onClick}
       className={`group relative overflow-hidden rounded-[24px] border p-5 text-left transition duration-200 hover:-translate-y-1 ${
         featured
-          ? 'border-[#1D625D] bg-gradient-to-br from-[#267B75] via-[#216F69] to-[#1D625D] text-white shadow-[0_12px_30px_rgba(38,123,117,0.18)] hover:shadow-[0_18px_36px_rgba(38,123,117,0.25)]'
-          : 'border-[#DCE9E7] bg-white text-[#1E293B] shadow-[0_8px_24px_rgba(23,61,57,0.04)] hover:border-[#AFCFCB] hover:shadow-[0_16px_30px_rgba(23,61,57,0.09)]'
+          ? 'border-[#27272A] bg-gradient-to-br from-[#111111] via-[#216F69] to-[#27272A] text-white shadow-[0_12px_30px_rgba(38,123,117,0.18)] hover:shadow-[0_18px_36px_rgba(38,123,117,0.25)]'
+          : 'border-[#E8E2D9] bg-white text-[#1E293B] shadow-[0_8px_24px_rgba(23,61,57,0.04)] hover:border-[#AFCFCB] hover:shadow-[0_16px_30px_rgba(23,61,57,0.09)]'
       }`}
     >
       {featured && <span aria-hidden="true" className="pointer-events-none absolute -right-10 -top-16 size-44 rounded-full border border-white/10" />}
@@ -87,17 +87,17 @@ function OverviewStatCard({ label, value, detail, badge, icon, percent, featured
           <span className={`text-xs font-semibold uppercase tracking-[0.12em] ${featured ? 'text-teal-100' : 'text-[#64748B]'}`}>{label}</span>
           <p className={`mt-3 text-[34px] font-bold leading-none tracking-tight ${featured ? 'text-white' : 'text-[#173D39]'}`}>{value}</p>
         </div>
-        <span className={`flex size-11 shrink-0 items-center justify-center rounded-2xl ${featured ? 'bg-white/15 text-white' : 'bg-[#E7F2F0] text-[#267B75]'}`}>
+        <span className={`flex size-11 shrink-0 items-center justify-center rounded-2xl ${featured ? 'bg-white/15 text-white' : 'bg-[#EAF2FC] text-[#111111]'}`}>
           <OverviewIcon name={icon} />
         </span>
       </div>
       <div className="relative mt-4 flex items-center justify-between gap-2">
         <p className={`text-xs ${featured ? 'text-teal-100' : 'text-[#64748B]'}`}>{detail}</p>
-        <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold ${featured ? 'bg-white/15 text-white' : 'bg-[#E7F2F0] text-[#267B75]'}`}>{badge}</span>
+        <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold ${featured ? 'bg-white/15 text-white' : 'bg-[#EAF2FC] text-[#111111]'}`}>{badge}</span>
       </div>
       {percent !== undefined && (
         <div className={`relative mt-4 h-1.5 overflow-hidden rounded-full ${featured ? 'bg-white/20' : 'bg-[#EDF4F3]'}`}>
-          <div className={`h-full rounded-full ${featured ? 'bg-white' : 'bg-[#267B75]'}`} style={{ width: `${percent}%` }} />
+          <div className={`h-full rounded-full ${featured ? 'bg-white' : 'bg-[#111111]'}`} style={{ width: `${percent}%` }} />
         </div>
       )}
     </button>
@@ -136,7 +136,7 @@ export function AdminOverviewPanel({
 
   const scheduleRows = [
     { label: 'Đã đặt (Booked)', count: bookedCount, color: 'bg-emerald-500', text: 'text-emerald-700', bg: 'bg-emerald-50' },
-    { label: 'Còn trống (Available)', count: availableCount, color: 'bg-[#267B75]', text: 'text-[#267B75]', bg: 'bg-[#E7F2F0]' },
+    { label: 'Còn trống (Available)', count: availableCount, color: 'bg-[#111111]', text: 'text-[#111111]', bg: 'bg-[#EAF2FC]' },
     { label: 'Hoàn thành (Completed)', count: completedCount, color: 'bg-violet-500', text: 'text-violet-700', bg: 'bg-violet-50' },
     { label: 'Đã hủy (Cancelled)', count: cancelledCount, color: 'bg-slate-400', text: 'text-slate-600', bg: 'bg-slate-100' },
   ];
@@ -196,13 +196,13 @@ export function AdminOverviewPanel({
 
       {/* Row 1: Donut Chart + Schedule Status Breakdown */}
       <div className="grid grid-cols-2 gap-5 max-lg:grid-cols-1">
-        <section className="rounded-[26px] border border-[#DCE9E7] bg-white p-6 shadow-[0_12px_32px_rgba(23,61,57,0.05)]">
+        <section className="rounded-[26px] border border-[#E8E2D9] bg-white p-6 shadow-[0_12px_32px_rgba(23,61,57,0.05)]">
           <div className="mb-5 flex items-center justify-between">
             <div>
               <h2 className="text-base font-bold text-[#1E293B]">Phân bố tài khoản theo vai trò</h2>
               <p className="mt-1 text-xs text-[#64748B]">Tỷ lệ người dùng đang có trong hệ thống</p>
             </div>
-            <span className="rounded-full bg-[#E7F2F0] px-3 py-1 text-xs font-semibold text-[#267B75]">
+            <span className="rounded-full bg-[#EAF2FC] px-3 py-1 text-xs font-semibold text-[#111111]">
               Tổng: {totalUsers}
             </span>
           </div>
@@ -210,7 +210,7 @@ export function AdminOverviewPanel({
           <div className="flex flex-wrap items-center justify-center gap-8 py-2">
             <div className="relative flex size-40 items-center justify-center">
               <svg viewBox="0 0 140 140" className="size-full -rotate-90" aria-label="Biểu đồ tròn phân bố tài khoản">
-                <circle cx="70" cy="70" r={r} fill="none" stroke="#F1F5F9" strokeWidth="18" />
+                <circle cx="70" cy="70" r={r} fill="none" stroke="#F3EFE9" strokeWidth="18" />
                 {totalUsers > 0 && (
                   <>
                     <circle
@@ -218,7 +218,7 @@ export function AdminOverviewPanel({
                       cy="70"
                       r={r}
                       fill="none"
-                      stroke="#267B75"
+                      stroke="#111111"
                       strokeWidth="18"
                       strokeDasharray={`${studentLen} ${circ}`}
                       strokeDashoffset={0}
@@ -247,7 +247,7 @@ export function AdminOverviewPanel({
                 )}
               </svg>
               <div className="absolute text-center">
-                <p className="text-2xl font-bold text-[#0F2742]">{totalUsers}</p>
+                <p className="text-2xl font-bold text-[#111111]">{totalUsers}</p>
                 <p className="text-[11px] font-medium text-[#64748B]">Tài khoản</p>
               </div>
             </div>
@@ -255,9 +255,9 @@ export function AdminOverviewPanel({
             <div className="min-w-[200px] flex-1 space-y-3">
               <div className="flex items-center justify-between rounded-xl border border-[#E8EFEE] bg-[#FAFCFB] px-4 py-3">
                 <span className="flex items-center gap-2.5 text-sm font-medium">
-                  <span className="size-3 rounded-full bg-[#267B75]" />Học viên
+                  <span className="size-3 rounded-full bg-[#111111]" />Học viên
                 </span>
-                <span className="rounded-full bg-[#E7F2F0] px-2.5 py-0.5 text-xs font-bold text-[#0F6352]">{students.length} ({studentPct}%)</span>
+                <span className="rounded-full bg-[#EAF2FC] px-2.5 py-0.5 text-xs font-bold text-[#111111]">{students.length} ({studentPct}%)</span>
               </div>
               <div className="flex items-center justify-between rounded-xl border border-[#E8EFEE] bg-[#FAFCFB] px-4 py-3">
                 <span className="flex items-center gap-2.5 text-sm font-medium">
@@ -275,7 +275,7 @@ export function AdminOverviewPanel({
           </div>
         </section>
 
-        <section className="rounded-[26px] border border-[#DCE9E7] bg-white p-6 shadow-[0_12px_32px_rgba(23,61,57,0.05)]">
+        <section className="rounded-[26px] border border-[#E8E2D9] bg-white p-6 shadow-[0_12px_32px_rgba(23,61,57,0.05)]">
           <div className="mb-5 flex items-center justify-between">
             <div>
               <h2 className="text-base font-bold text-[#1E293B]">Tình trạng khung giờ học 1:1</h2>
@@ -284,7 +284,7 @@ export function AdminOverviewPanel({
             <button
               type="button"
               onClick={() => onNavigate('schedules')}
-              className="rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-xs font-semibold text-[#267B75] hover:bg-[#E7F2F0]"
+              className="rounded-lg border border-[#E8E3DA] px-3 py-1.5 text-xs font-semibold text-[#111111] hover:bg-[#EAF2FC]"
             >
               Xem lịch
             </button>
@@ -301,7 +301,7 @@ export function AdminOverviewPanel({
                       {row.count} buổi ({pct}%)
                     </span>
                   </div>
-                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#F3EFE9]">
                     <div
                       className={`h-full rounded-full transition-all duration-500 ${row.color}`}
                       style={{ width: `${pct}%` }}
@@ -316,7 +316,7 @@ export function AdminOverviewPanel({
 
       {/* Row 2: Weekly Bar Chart + Level Curriculum Overview */}
       <div className="grid grid-cols-2 gap-5 max-lg:grid-cols-1">
-        <section className="rounded-[26px] border border-[#DCE9E7] bg-white p-6 shadow-[0_12px_32px_rgba(23,61,57,0.05)]">
+        <section className="rounded-[26px] border border-[#E8E2D9] bg-white p-6 shadow-[0_12px_32px_rgba(23,61,57,0.05)]">
           <div className="mb-5 flex items-center justify-between">
             <div>
               <h2 className="text-base font-bold text-[#1E293B]">Mật độ lớp học theo ngày trong tuần</h2>
@@ -329,11 +329,11 @@ export function AdminOverviewPanel({
               const heightPct = item.count === 0 ? 6 : Math.max(16, Math.round((item.count / maxDayCount) * 100));
               return (
                 <div key={item.day} className="flex flex-1 flex-col items-center gap-2 h-full justify-end">
-                  <span className="text-xs font-bold text-[#0F2742]">{item.count}</span>
+                  <span className="text-xs font-bold text-[#111111]">{item.count}</span>
                   <div className="flex w-full max-w-[38px] flex-1 items-end">
                     <div
                       className={`w-full rounded-t-lg transition-all duration-500 ${
-                        item.count > 0 ? 'bg-gradient-to-t from-[#267B75] to-[#73C2BB]' : 'bg-slate-200'
+                        item.count > 0 ? 'bg-gradient-to-t from-[#111111] to-[#73C2BB]' : 'bg-slate-200'
                       }`}
                       style={{ height: `${heightPct}%` }}
                       title={`${item.day}: ${item.count} khung giờ`}
@@ -346,7 +346,7 @@ export function AdminOverviewPanel({
           </div>
         </section>
 
-        <section className="rounded-[26px] border border-[#DCE9E7] bg-white p-6 shadow-[0_12px_32px_rgba(23,61,57,0.05)]">
+        <section className="rounded-[26px] border border-[#E8E2D9] bg-white p-6 shadow-[0_12px_32px_rgba(23,61,57,0.05)]">
           <div className="mb-5 flex items-center justify-between">
             <div>
               <h2 className="text-base font-bold text-[#1E293B]">Giáo trình &amp; Khóa học theo Level</h2>
@@ -355,7 +355,7 @@ export function AdminOverviewPanel({
             <button
               type="button"
               onClick={() => onNavigate('levels')}
-              className="rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-xs font-semibold text-[#267B75] hover:bg-[#E7F2F0]"
+              className="rounded-lg border border-[#E8E3DA] px-3 py-1.5 text-xs font-semibold text-[#111111] hover:bg-[#EAF2FC]"
             >
               Quản lý Level
             </button>
@@ -373,13 +373,13 @@ export function AdminOverviewPanel({
                     className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E8EFEE] bg-[#FAFCFB] px-4 py-3.5 transition hover:border-[#C7DEDB] hover:bg-white"
                   >
                     <div>
-                      <p className="text-sm font-bold text-[#0F2742]">{lvl.name}</p>
+                      <p className="text-sm font-bold text-[#111111]">{lvl.name}</p>
                       {lvl.targetRange && (
                         <p className="text-[11px] text-[#64748B]">{lvl.targetRange}</p>
                       )}
                     </div>
                     <div className="flex items-center gap-2 text-xs">
-                      <span className="rounded-full bg-[#E7F2F0] px-2.5 py-1 font-semibold text-[#267B75]">
+                      <span className="rounded-full bg-[#EAF2FC] px-2.5 py-1 font-semibold text-[#111111]">
                         {lvl.lessonCount} bài Slide
                       </span>
                       <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700">

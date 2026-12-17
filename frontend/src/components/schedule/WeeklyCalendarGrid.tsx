@@ -101,24 +101,24 @@ export function WeeklyCalendarGrid<T extends CalendarSlotItem>({
               key={day}
               className={`flex min-h-[215px] flex-col overflow-hidden rounded-2xl border ${
                 daySlots.length > 0
-                  ? 'border-[#BFE0DA] bg-[#F7FBFA]'
+                  ? 'border-[#B7E1D1] bg-[#F4FBF8]'
                   : isToday
-                    ? 'border-[#267B75]/35 bg-white'
-                    : 'border-[#E2E8F0] bg-[#FAFBFD]'
+                    ? 'border-[#E6C767] bg-white'
+                    : 'border-[#E8E3DA] bg-[#FAF8F5]'
               }`}
             >
               <div
                 className={`flex items-center justify-between border-b px-3 py-2.5 ${
-                  isToday ? 'border-[#CFE7E2] bg-[#E7F2F0]' : 'border-[#E9EEF4] bg-[#F4F7FA]'
+                  isToday ? 'border-[#E6C767] bg-[#FFE59A]' : 'border-[#E8E3DA] bg-[#F3EFE9]'
                 }`}
               >
-                <span className={`text-xs font-bold ${isToday ? 'text-[#176B63]' : 'text-[#334155]'}`}>
+                <span className={`text-xs font-bold ${isToday ? 'text-[#111111]' : 'text-[#334155]'}`}>
                   {SHORT_DAY_LABEL[day]}
                 </span>
                 <span
                   className={
                     daySlots.length > 0
-                      ? 'flex h-5 w-5 items-center justify-center rounded-full bg-[#176B63] text-[11px] font-bold text-white'
+                      ? 'flex h-5 w-5 items-center justify-center rounded-full bg-[#036F65] text-[11px] font-bold text-white'
                       : 'text-[11px] font-semibold text-[#94A3B8]'
                   }
                 >
@@ -128,7 +128,7 @@ export function WeeklyCalendarGrid<T extends CalendarSlotItem>({
 
               <div className="flex-1 space-y-2 p-2">
                 {daySlots.length === 0 ? (
-                  <div className="flex h-full min-h-[150px] items-center justify-center rounded-xl border border-dashed border-[#DCE4EE] bg-white/70 text-[11.5px] font-medium text-[#94A3B8]">
+                  <div className="flex h-full min-h-[150px] items-center justify-center rounded-xl border border-dashed border-[#E8E3DA] bg-white/70 text-[11.5px] font-medium text-[#94A3B8]">
                     {emptyText}
                   </div>
                 ) : (
@@ -144,7 +144,7 @@ export function WeeklyCalendarGrid<T extends CalendarSlotItem>({
                             {style.label}
                           </span>
                         </div>
-                        <p className="mt-1.5 font-mono text-[11.5px] font-bold text-[#176B63]">
+                        <p className="mt-1.5 font-mono text-[11.5px] font-bold text-[#111111]">
                           {slot.startTime.slice(0, 5)} – {slot.endTime.slice(0, 5)}
                         </p>
                         <p className="mt-1 line-clamp-2 text-[12px] font-bold leading-snug text-[#1E293B]">{slot.courseTitle}</p>

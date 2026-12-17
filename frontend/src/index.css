@@ -1,20 +1,36 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap');
 @import 'tailwindcss';
 
 @theme {
-  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Baloo 2', 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
   --breakpoint-md: 50rem;
 }
 
 @layer base {
   html {
-    font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
-    background: #f4f7fa;
+    font-family: 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
+    background: #f3efe9;
+  }
+
+  h1,
+  h2,
+  .logo {
+    font-family: 'Baloo 2', sans-serif;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+  }
+
+  h3,
+  h4 {
+    font-family: 'Baloo 2', sans-serif;
+    letter-spacing: -0.015em;
   }
 
   body {
-    color: #1e293b;
-    background: #f4f7fa;
+    font-family: 'Be Vietnam Pro', sans-serif;
+    color: #111111;
+    background: #f3efe9;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -24,7 +40,7 @@
   }
 
   :where(a, button, input, select, textarea, summary, [role='button'], [role='tab']):focus-visible {
-    outline: 2px solid #267b75;
+    outline: 2px solid #036f65;
     outline-offset: 2px;
   }
 
@@ -47,15 +63,15 @@
     width: 28px;
     align-items: center;
     justify-content: center;
-    border: 1px solid #e2e8f0;
+    border: 1px solid #e8e3da;
     border-radius: 8px;
-    color: #64748b;
+    color: #57534e;
     background: #fff;
   }
 
   .calendar-nav:hover {
-    color: #267b75;
-    background: #f8fafc;
+    color: #036f65;
+    background: #ffe59a;
   }
 
   .room-button {

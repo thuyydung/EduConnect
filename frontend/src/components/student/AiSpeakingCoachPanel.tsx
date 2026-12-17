@@ -220,7 +220,7 @@ export function AiSpeakingCoachPanel({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DCE9E7] bg-gradient-to-r from-[#267B75] to-[#1D625D] px-6 py-5 text-white">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E8E2D9] bg-gradient-to-r from-[#111111] to-[#27272A] px-6 py-5 text-white">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider">
@@ -252,9 +252,9 @@ export function AiSpeakingCoachPanel({
 
       <div className="grid grid-cols-12 gap-5">
         <div className="col-span-12 space-y-4 lg:col-span-8">
-          <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
+          <div className="rounded-2xl border border-[#E8E3DA] bg-white p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex rounded-xl border border-[#DCE9E7] bg-[#F8FAFC] p-1">
+              <div className="inline-flex rounded-xl border border-[#E8E2D9] bg-[#F8F6F2] p-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -262,7 +262,7 @@ export function AiSpeakingCoachPanel({
                     setResult(null);
                   }}
                   className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                    mode === 'free_speak' ? 'bg-[#267B75] text-white' : 'text-[#64748B] hover:text-[#1E293B]'
+                    mode === 'free_speak' ? 'bg-[#036F65] text-white' : 'text-[#64748B] hover:text-[#1E293B]'
                   }`}
                 >
                   Nói tự do &amp; Sửa lỗi AI
@@ -274,7 +274,7 @@ export function AiSpeakingCoachPanel({
                     setResult(null);
                   }}
                   className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                    mode === 'read_aloud' ? 'bg-[#267B75] text-white' : 'text-[#64748B] hover:text-[#1E293B]'
+                    mode === 'read_aloud' ? 'bg-[#036F65] text-white' : 'text-[#64748B] hover:text-[#1E293B]'
                   }`}
                 >
                   Luyện đọc theo câu mẫu
@@ -289,7 +289,7 @@ export function AiSpeakingCoachPanel({
                   setCustomTarget('');
                   setResult(null);
                 }}
-                className="h-9 max-w-full rounded-xl border border-[#D7E0EA] bg-white px-3 text-xs font-semibold text-[#1E293B] outline-none focus:border-[#267B75]"
+                className="h-9 max-w-full rounded-xl border border-[#D7E0EA] bg-white px-3 text-xs font-semibold text-[#1E293B] outline-none focus:border-[#111111]"
               >
                 {topicOptions.map(t => (
                   <option key={t.id} value={t.id}>
@@ -299,9 +299,9 @@ export function AiSpeakingCoachPanel({
               </select>
             </div>
 
-            <div className="mt-4 rounded-xl border border-[#DCE9E7] bg-[#F7FBFA] p-4">
+            <div className="mt-4 rounded-xl border border-[#E8E2D9] bg-[#F7FBFA] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#267B75]">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#111111]">
                   {mode === 'read_aloud' ? 'Câu mẫu luyện đọc' : 'Câu hỏi gợi ý'}
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
@@ -318,7 +318,7 @@ export function AiSpeakingCoachPanel({
                   <button
                     type="button"
                     onClick={() => speakSample(activeTarget)}
-                    className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#267B75] px-3 text-[11px] font-semibold text-white transition hover:bg-[#1D625D]"
+                    className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#036F65] px-3 text-[11px] font-semibold text-white transition hover:bg-[#025A52]"
                   >
                     🔊 Nghe mẫu
                   </button>
@@ -345,7 +345,7 @@ export function AiSpeakingCoachPanel({
                 value={customTarget}
                 onChange={e => setCustomTarget(e.target.value)}
                 placeholder="Hoặc tự nhập câu tiếng Anh / đề bài riêng của bạn tại đây..."
-                className="mt-3 h-9 w-full rounded-lg border border-[#D7E0EA] bg-white px-3 text-xs outline-none focus:border-[#267B75]"
+                className="mt-3 h-9 w-full rounded-lg border border-[#D7E0EA] bg-white px-3 text-xs outline-none focus:border-[#111111]"
               />
             </div>
 
@@ -359,7 +359,7 @@ export function AiSpeakingCoachPanel({
                     className={`inline-flex h-9 items-center gap-2 rounded-xl px-4 text-xs font-bold transition ${
                       listening
                         ? 'animate-pulse bg-red-600 text-white hover:bg-red-700'
-                        : 'bg-[#267B75] text-white hover:bg-[#1D625D]'
+                        : 'bg-[#036F65] text-white hover:bg-[#025A52]'
                     }`}
                   >
                     {listening ? '⏹ Dừng ghi âm' : '🎙️ Bắt đầu nói'}
@@ -371,7 +371,7 @@ export function AiSpeakingCoachPanel({
                       setResult(null);
                       setError('');
                     }}
-                    className="h-9 rounded-xl border border-[#E2E8F0] px-3 text-xs font-semibold text-[#64748B] hover:bg-slate-50"
+                    className="h-9 rounded-xl border border-[#E8E3DA] px-3 text-xs font-semibold text-[#64748B] hover:bg-slate-50"
                   >
                     Xóa
                   </button>
@@ -383,7 +383,7 @@ export function AiSpeakingCoachPanel({
                 value={spokenText}
                 onChange={e => setSpokenText(e.target.value)}
                 placeholder='Bấm "Bắt đầu nói" rồi đọc to bằng tiếng Anh (hoặc gõ câu để kiểm tra)...'
-                className="w-full rounded-xl border border-[#CBD5E1] p-3 text-[13px] text-[#1E293B] outline-none focus:border-[#267B75]"
+                className="w-full rounded-xl border border-[#CBD5E1] p-3 text-[13px] text-[#1E293B] outline-none focus:border-[#111111]"
               />
 
               {error && (
@@ -395,7 +395,7 @@ export function AiSpeakingCoachPanel({
                   type="button"
                   disabled={evaluating || !spokenText.trim()}
                   onClick={() => void handleEvaluate()}
-                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#0F6352] px-5 text-xs font-bold text-white transition hover:bg-[#0B4D40] disabled:opacity-50"
+                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#036F65] px-5 text-xs font-bold text-white transition hover:bg-[#0B4D40] disabled:opacity-50"
                 >
                   {evaluating ? 'Đang phân tích...' : '✨ Chấm điểm & Sửa lỗi AI'}
                 </button>
@@ -404,35 +404,35 @@ export function AiSpeakingCoachPanel({
           </div>
 
           {result && (
-            <div className="space-y-4 rounded-2xl border border-[#DCE9E7] bg-white p-5">
+            <div className="space-y-4 rounded-2xl border border-[#E8E2D9] bg-white p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-[15px] font-bold text-[#1E293B]">Kết quả đánh giá Speaking</h3>
-                <span className="rounded-full bg-[#E7F2F0] px-3 py-1 text-[11px] font-semibold text-[#267B75]">
+                <span className="rounded-full bg-[#EAF2FC] px-3 py-1 text-[11px] font-semibold text-[#111111]">
                   {result.source === 'qwen' ? 'Đánh giá bởi Qwen2.5-3B' : 'Phân tích phát âm tức thì'} · {result.wpm} từ/phút
                 </span>
               </div>
 
               <div className="grid grid-cols-4 gap-3 max-sm:grid-cols-2">
-                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-center">
-                  <div className="text-[24px] font-extrabold text-[#267B75]">{result.overallScore}/10</div>
+                <div className="rounded-xl border border-[#E8E3DA] bg-[#F8F6F2] p-3 text-center">
+                  <div className="text-[24px] font-extrabold text-[#111111]">{result.overallScore}/10</div>
                   <div className="mt-0.5 text-[11px] font-medium text-[#64748B]">Tổng điểm</div>
                 </div>
-                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-center">
-                  <div className="text-[24px] font-extrabold text-[#0F2742]">{result.pronunciationScore}/10</div>
+                <div className="rounded-xl border border-[#E8E3DA] bg-[#F8F6F2] p-3 text-center">
+                  <div className="text-[24px] font-extrabold text-[#111111]">{result.pronunciationScore}/10</div>
                   <div className="mt-0.5 text-[11px] font-medium text-[#64748B]">Phát âm / Khớp từ</div>
                 </div>
-                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-center">
+                <div className="rounded-xl border border-[#E8E3DA] bg-[#F8F6F2] p-3 text-center">
                   <div className="text-[24px] font-extrabold text-[#9333EA]">{result.grammarScore}/10</div>
                   <div className="mt-0.5 text-[11px] font-medium text-[#64748B]">Ngữ pháp</div>
                 </div>
-                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-center">
+                <div className="rounded-xl border border-[#E8E3DA] bg-[#F8F6F2] p-3 text-center">
                   <div className="text-[24px] font-extrabold text-[#16A34A]">{result.fluencyScore}/10</div>
                   <div className="mt-0.5 text-[11px] font-medium text-[#64748B]">Độ trôi chảy</div>
                 </div>
               </div>
 
               {mode === 'read_aloud' && result.wordMatches.length > 0 && (
-                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+                <div className="rounded-xl border border-[#E8E3DA] bg-[#F8F6F2] p-3.5">
                   <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
                     So khớp từng từ ({result.matchPercent}%)
                   </p>
@@ -452,8 +452,8 @@ export function AiSpeakingCoachPanel({
               )}
 
               {result.translationVi && (
-                <div className="rounded-xl border border-[#DCE9E7] bg-[#F7FBFA] p-3.5 text-xs leading-relaxed text-[#1E293B]">
-                  <strong className="text-[#267B75]">🇻🇳 Dịch nghĩa câu của bạn:</strong> {result.translationVi}
+                <div className="rounded-xl border border-[#E8E2D9] bg-[#F7FBFA] p-3.5 text-xs leading-relaxed text-[#1E293B]">
+                  <strong className="text-[#111111]">🇻🇳 Dịch nghĩa câu của bạn:</strong> {result.translationVi}
                 </div>
               )}
 
@@ -473,8 +473,8 @@ export function AiSpeakingCoachPanel({
                 </div>
               )}
 
-              <div className="rounded-xl border border-[#DCE9E7] bg-[#F7FBFA] p-3.5 text-xs leading-relaxed text-[#1E293B]">
-                <strong className="text-[#267B75]">Nhận xét:</strong> {result.feedbackVi}
+              <div className="rounded-xl border border-[#E8E2D9] bg-[#F7FBFA] p-3.5 text-xs leading-relaxed text-[#1E293B]">
+                <strong className="text-[#111111]">Nhận xét:</strong> {result.feedbackVi}
               </div>
 
               {result.errors.length > 0 && (
@@ -495,15 +495,15 @@ export function AiSpeakingCoachPanel({
               )}
 
               {result.betterSuggestion && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DCE9E7] bg-[#E7F2F0]/50 p-3.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E8E2D9] bg-[#EAF2FC]/50 p-3.5 text-xs">
                   <div>
-                    <p className="font-bold text-[#267B75]">Câu nói tự nhiên gợi ý</p>
+                    <p className="font-bold text-[#111111]">Câu nói tự nhiên gợi ý</p>
                     <p className="mt-1 font-medium text-[#1E293B]">{result.betterSuggestion}</p>
                   </div>
                   <button
                     type="button"
                     onClick={() => speakSample(result.betterSuggestion)}
-                    className="rounded-lg bg-[#267B75] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#1D625D]"
+                    className="rounded-lg bg-[#036F65] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#025A52]"
                   >
                     🔊 Nghe câu gợi ý
                   </button>
@@ -514,29 +514,29 @@ export function AiSpeakingCoachPanel({
         </div>
 
         <div className="col-span-12 space-y-4 lg:col-span-4">
-          <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
+          <div className="rounded-2xl border border-[#E8E3DA] bg-white p-5">
             <h3 className="text-sm font-bold text-[#1E293B]">Mẫu tham khảo</h3>
             <p className="mt-2 text-xs leading-relaxed text-[#475569]">{activeTopic.sampleAnswer}</p>
             <button
               type="button"
               onClick={() => speakSample(activeTopic.sampleAnswer)}
-              className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-[#DCE9E7] bg-[#F7FBFA] px-3 py-1.5 text-[11px] font-semibold text-[#267B75] hover:bg-[#E7F2F0]"
+              className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-[#E8E2D9] bg-[#F7FBFA] px-3 py-1.5 text-[11px] font-semibold text-[#111111] hover:bg-[#EAF2FC]"
             >
               🔊 Nghe bài mẫu
             </button>
           </div>
 
-          <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
+          <div className="rounded-2xl border border-[#E8E3DA] bg-white p-5">
             <h3 className="text-sm font-bold text-[#1E293B]">Lịch sử luyện nói gần đây</h3>
             {history.length === 0 ? (
               <p className="mt-2 text-xs text-[#94A3B8]">Chưa có lượt luyện nói nào. Hãy bấm Micro để bắt đầu!</p>
             ) : (
               <div className="mt-3 space-y-2.5">
                 {history.map(item => (
-                  <div key={item.id} className="rounded-xl border border-[#F1F5F9] bg-[#F8FAFC] p-3 text-xs">
+                  <div key={item.id} className="rounded-xl border border-[#F3EFE9] bg-[#F8F6F2] p-3 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate font-semibold text-[#1E293B]">{item.topic}</span>
-                      <span className="shrink-0 rounded-full bg-[#E7F2F0] px-2 py-0.5 text-[11px] font-bold text-[#267B75]">
+                      <span className="shrink-0 rounded-full bg-[#EAF2FC] px-2 py-0.5 text-[11px] font-bold text-[#111111]">
                         {item.overallScore}/10
                       </span>
                     </div>

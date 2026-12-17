@@ -84,11 +84,11 @@ function formatTimeShort(t: string) {
 
   return (
     <div className="w-full space-y-6">
-      <section className="rounded-2xl bg-gradient-to-br from-[#0F6352] to-[#094D3E] p-6 sm:p-7 text-white shadow-[0_10px_30px_rgba(9,77,62,0.18)]">
+      <section className="rounded-2xl bg-[#036F65] p-6 sm:p-7 text-white">
         <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
           <div className="min-w-0 lg:col-span-7">
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/95 px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider text-[#0F6352] shadow-xs">
-              <span className={`h-2 w-2 rounded-full ${canStartCall && hasActiveSchedule ? 'animate-ping bg-emerald-500' : 'bg-[#0F6352]'}`} />
+            <span className="inline-flex items-center gap-2 rounded-full bg-[#FFE59A] px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider text-[#111111]">
+              <span className={`h-2 w-2 rounded-full ${canStartCall && hasActiveSchedule ? 'animate-ping bg-emerald-600' : 'bg-[#036F65]'}`} />
               {canStartCall && hasActiveSchedule ? 'Đang đến giờ học 1:1' : 'Phòng học 1:1 trực tuyến'}
             </span>
 
@@ -102,11 +102,11 @@ function formatTimeShort(t: string) {
 
             {hasActiveSchedule ? (
               <div className="mt-4 flex items-center gap-3.5">
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#E7F2F0] text-sm font-bold text-[#0F6352] ring-2 ring-white/25">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#FFB5C1] text-sm font-bold text-[#111111]">
                   {getInitials(activePeerName || 'G')}
                 </span>
                 <div className="leading-tight">
-                  <span className="block text-xs text-emerald-100/85">
+                  <span className="block text-xs text-white/80">
                     {role === 'TEACHER' ? 'Học viên phụ trách' : 'Giáo viên phụ trách'}
                   </span>
                   <span className="mt-0.5 block text-base font-bold text-white">
@@ -115,7 +115,7 @@ function formatTimeShort(t: string) {
                 </div>
               </div>
             ) : (
-              <p className="mt-3 text-sm text-emerald-100/90">
+              <p className="mt-3 text-sm text-white/85">
                 {role === 'TEACHER'
                   ? 'Vui lòng mở khung giờ dạy và chờ học viên đặt lịch để bắt đầu phòng dạy 1:1.'
                   : 'Vui lòng chọn và đặt lịch học trước khi vào phòng học 1:1.'}
@@ -142,7 +142,7 @@ function formatTimeShort(t: string) {
                   <button
                     type="button"
                     onClick={onGoToSchedule}
-                    className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-[13px] font-bold text-[#0F6352] shadow-xs transition hover:bg-emerald-50"
+                    className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-[13px] font-bold text-[#111111] shadow-xs transition hover:bg-emerald-50"
                   >
                     {role === 'TEACHER' ? '📅 Đăng ký lịch dạy' : '📅 Chọn lịch học ngay'}
                   </button>
@@ -211,11 +211,11 @@ function formatTimeShort(t: string) {
       </section>
 
       {upcomingSessions.length > 0 && (
-        <section className="overflow-hidden rounded-2xl border border-[#DCE9E7] bg-white shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] px-6 py-4">
+        <section className="overflow-hidden rounded-2xl border border-[#E8E2D9] bg-white shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8E3DA] px-6 py-4">
             <div className="flex items-center gap-2.5">
               <h3 className="text-[15px] font-bold text-[#1E293B]">Lịch các buổi học 1:1</h3>
-              <span className="rounded-md bg-[#E7F2F0] px-2.5 py-0.5 text-xs font-semibold text-[#267B75]">
+              <span className="rounded-md bg-[#EAF2FC] px-2.5 py-0.5 text-xs font-semibold text-[#111111]">
                 {upcomingSessions.length}
               </span>
             </div>
@@ -225,7 +225,7 @@ function formatTimeShort(t: string) {
                 <button
                   type="button"
                   onClick={() => setShowAllUpcoming(v => !v)}
-                  className="rounded-lg border border-[#D7E0EA] px-2.5 py-1 text-[11.5px] font-semibold text-[#267B75] transition hover:bg-[#F3F8F7]"
+                  className="rounded-lg border border-[#D7E0EA] px-2.5 py-1 text-[11.5px] font-semibold text-[#111111] transition hover:bg-[#F3F8F7]"
                 >
                   {showAllUpcoming ? 'Thu gọn' : `Xem thêm (${upcomingSessions.length - 3})`}
                 </button>
@@ -241,12 +241,12 @@ function formatTimeShort(t: string) {
                   className={`flex items-center justify-between gap-3 rounded-xl border p-4 transition ${
                     ready
                       ? 'border-emerald-300 bg-emerald-50/60 shadow-xs'
-                      : 'border-[#E5ECEB] bg-[#FAFDFC] hover:border-[#267B75]/35 hover:bg-white'
+                      : 'border-[#E5ECEB] bg-[#FAFDFC] hover:border-[#111111]/35 hover:bg-white'
                   }`}
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-full bg-[#E7F2F0] px-2.5 py-0.5 text-[11px] font-bold text-[#267B75]">
+                      <span className="rounded-full bg-[#EAF2FC] px-2.5 py-0.5 text-[11px] font-bold text-[#111111]">
                         Buổi {idx + 1}
                       </span>
                       <p className="truncate text-sm font-bold text-[#1E293B]">{s.courseTitle}</p>
@@ -267,7 +267,7 @@ function formatTimeShort(t: string) {
                     onClick={() => (onJoinSession ? onJoinSession(s) : onStartCall())}
                     className={`shrink-0 rounded-xl px-4 py-2 text-xs font-bold transition ${
                       ready
-                        ? 'bg-[#176B63] text-white shadow-[0_0_18px_rgba(23,107,99,0.45)] ring-2 ring-emerald-400 hover:bg-[#12564F]'
+                        ? 'bg-[#036F65] text-white shadow-[0_0_18px_rgba(23,107,99,0.45)] ring-2 ring-emerald-400 hover:bg-[#12564F]'
                         : 'cursor-not-allowed bg-[#E8ECEB] text-[#64748B]'
                     }`}
                   >
@@ -281,8 +281,8 @@ function formatTimeShort(t: string) {
       )}
 
       {playingEntry && (
-        <section className="overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-sm">
-          <div className="flex items-center justify-between border-b border-[#E2E8F0] px-6 py-4">
+        <section className="overflow-hidden rounded-2xl border border-[#E8E3DA] bg-white shadow-sm">
+          <div className="flex items-center justify-between border-b border-[#E8E3DA] px-6 py-4">
             <div>
               <h3 className="text-sm font-bold text-[#1E293B]">Đang xem lại Record: {playingEntry.courseTitle}</h3>
               <p className="mt-0.5 text-xs text-[#64748B]">
@@ -292,7 +292,7 @@ function formatTimeShort(t: string) {
             <button
               type="button"
               onClick={() => setPlayingEntry(null)}
-              className="rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-xs font-semibold text-[#64748B] hover:bg-slate-50"
+              className="rounded-lg border border-[#E8E3DA] px-3 py-1.5 text-xs font-semibold text-[#64748B] hover:bg-slate-50"
             >
               ✕ Đóng video
             </button>
@@ -308,7 +308,7 @@ function formatTimeShort(t: string) {
                     href={resolvedRecordUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-block rounded-lg bg-[#267B75] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D625D]"
+                    className="inline-block rounded-lg bg-[#036F65] px-4 py-2 text-xs font-semibold text-white hover:bg-[#025A52]"
                   >
                     Mở video Record ↗
                   </a>
@@ -323,11 +323,11 @@ function formatTimeShort(t: string) {
         </section>
       )}
 
-      <section className="overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white">
-        <div className="flex items-center justify-between border-b border-[#E2E8F0] px-6 py-4">
+      <section className="overflow-hidden rounded-2xl border border-[#E8E3DA] bg-white">
+        <div className="flex items-center justify-between border-b border-[#E8E3DA] px-6 py-4">
           <div className="flex items-center gap-2.5">
             <h3 className="text-base font-bold text-[#1E293B]">Lịch sử buổi học &amp; Record</h3>
-            <span className="rounded-md bg-[#E7F2F0] px-2.5 py-0.5 text-xs font-semibold text-[#267B75]">
+            <span className="rounded-md bg-[#EAF2FC] px-2.5 py-0.5 text-xs font-semibold text-[#111111]">
               {history.length}
             </span>
           </div>
@@ -341,7 +341,7 @@ function formatTimeShort(t: string) {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[680px] border-collapse text-left text-sm">
-              <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs text-[#64748B]">
+              <thead className="border-b border-[#E8E3DA] bg-[#F8F6F2] text-xs text-[#64748B]">
                 <tr>
                   <th className="px-6 py-3.5 font-medium">Khóa học / Bài học</th>
                   <th className="px-4 py-3.5 font-medium">{role === 'TEACHER' ? 'Học viên' : 'Giáo viên'}</th>
@@ -352,13 +352,13 @@ function formatTimeShort(t: string) {
               </thead>
               <tbody>
                 {history.map((item) => (
-                  <tr key={item.id} className="border-b border-[#E2E8F0] hover:bg-slate-50/70">
+                  <tr key={item.id} className="border-b border-[#E8E3DA] hover:bg-slate-50/70">
                     <td className="px-6 py-3.5">
                       <p className="font-semibold text-[#1E293B]">{item.courseTitle}</p>
                       <p className="mt-0.5 text-xs text-[#64748B]">{item.lessonTitle || 'Buổi học trực tuyến 1:1'}</p>
                     </td>
                     <td className="px-4 py-3.5">
-                      <span className="inline-flex rounded-full bg-[#E7F2F0] px-2.5 py-0.5 text-xs font-bold text-[#0F6352]">
+                      <span className="inline-flex rounded-full bg-[#EAF2FC] px-2.5 py-0.5 text-xs font-bold text-[#111111]">
                         {item.peerName}
                       </span>
                     </td>
@@ -378,7 +378,7 @@ function formatTimeShort(t: string) {
                           <button
                             type="button"
                             onClick={() => setPlayingEntry(item)}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#E7F2F0] px-3 py-1.5 text-xs font-semibold text-[#267B75] hover:bg-teal-100"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#EAF2FC] px-3 py-1.5 text-xs font-semibold text-[#111111] hover:bg-teal-100"
                           >
                             ▶ Xem lại Record
                           </button>
@@ -389,7 +389,7 @@ function formatTimeShort(t: string) {
                           <button
                             type="button"
                             onClick={() => onOpenExercise(item)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-[#176B63] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0F6352]"
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#036F65] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#111111]"
                           >
                             📝 Làm bài tập
                           </button>

@@ -191,19 +191,19 @@ export function DocumentAiSolverPanel() {
 
   return (
     <div className="space-y-5">
-      <div className="rounded-2xl bg-gradient-to-br from-[#0F6352] to-[#094D3E] p-6 text-white shadow-[0_10px_30px_rgba(9,77,62,0.18)]">
+      <div className="rounded-2xl bg-[#036F65] p-6 text-white">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-2 rounded-full bg-white/95 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#0F6352] shadow-xs">
-            <span className="h-2 w-2 rounded-full bg-[#10B981]" />
+          <span className="inline-flex items-center gap-2 rounded-full bg-[#FFE59A] px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#111111]">
+            <span className="h-2 w-2 rounded-full bg-[#036F65]" />
             AI Tự Train · Zero API · NLP + OCR
           </span>
-          <span className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-bold ${qwenReady ? 'bg-emerald-400 text-[#093229]' : 'bg-black/20 text-emerald-100'}`}>
-            <span className={`h-2 w-2 rounded-full ${qwenReady ? 'animate-ping bg-[#093229]' : 'bg-amber-300'}`} />
+          <span className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-bold ${qwenReady ? 'bg-[#B7E1D1] text-[#111111]' : 'bg-white text-[#111111]'}`}>
+            <span className={`h-2 w-2 rounded-full ${qwenReady ? 'animate-ping bg-[#036F65]' : 'bg-[#036F65]'}`} />
             {qwenReady ? 'Qwen2.5-3B GGUF (Đang chạy)' : 'NLP Trình duyệt (Dự phòng)'}
           </span>
         </div>
         <h2 className="mt-3.5 text-2xl font-extrabold tracking-tight text-white">Quét tài liệu &amp; Giải bài tập tiếng Anh</h2>
-        <p className="mt-1.5 text-[12.5px] text-emerald-100/90">
+        <p className="mt-1.5 text-[12.5px] text-white/85">
           Model tự train trên 2.469 mẫu ngữ pháp tiếng Anh (Hugging Face + đề thi chuẩn hóa) · Tự phân loại tài liệu, giải đề, chỉ dấu hiệu &amp; giải thích chi tiết.
         </p>
       </div>
@@ -211,12 +211,12 @@ export function DocumentAiSolverPanel() {
       <div className="grid gap-5 lg:grid-cols-[1.05fr_1.25fr]">
         <div
           onPaste={handlePaste}
-          className="space-y-4 rounded-2xl border border-[#D4E6E2] bg-gradient-to-b from-white to-[#F9FCFB] p-5 shadow-[0_8px_24px_rgba(15,99,82,0.06)] ring-1 ring-white/80"
+          className="space-y-4 rounded-2xl border border-[#E8E2D9] bg-gradient-to-b from-white to-[#F3EFE9] p-5 shadow-[0_8px_24px_rgba(20,20,20,0.06)] ring-1 ring-white/80"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EDF1F5] pb-3">
-            <h3 className="text-sm font-bold text-[#0F6352]">1. Nhập, Dán ảnh (Ctrl+V) hoặc Quét tài liệu</h3>
+            <h3 className="text-sm font-bold text-[#111111]">1. Nhập, Dán ảnh (Ctrl+V) hoặc Quét tài liệu</h3>
             <div className="flex flex-wrap gap-2">
-              <label className="cursor-pointer rounded-full border border-[#DCE9E7] bg-[#F8FAFC] px-3.5 py-1.5 text-xs font-semibold text-[#334155] transition hover:border-[#0F6352] hover:bg-[#E7F2F0] hover:text-[#0F6352]">
+              <label className="cursor-pointer rounded-full border border-[#E8E2D9] bg-[#F8F6F2] px-3.5 py-1.5 text-xs font-semibold text-[#334155] transition hover:border-[#111111] hover:bg-[#EAF2FC] hover:text-[#111111]">
                 Tải ảnh / PDF / Word / .txt
                 <input
                   type="file"
@@ -230,7 +230,7 @@ export function DocumentAiSolverPanel() {
                 type="button"
                 onClick={() => void openScanner()}
                 disabled={scanningOcr}
-                className="rounded-full border border-[#0F6352]/25 bg-[#E7F2F0] px-3.5 py-1.5 text-xs font-bold text-[#0F6352] transition hover:bg-[#0F6352] hover:text-white disabled:opacity-50"
+                className="rounded-full border border-[#111111]/25 bg-[#EAF2FC] px-3.5 py-1.5 text-xs font-bold text-[#111111] transition hover:bg-[#036F65] hover:text-white disabled:opacity-50"
               >
                 {scanningOcr ? `Đang quét tài liệu${ocrProgress != null ? ` (${ocrProgress}%)` : '...'}` : '📷 Quét tài liệu (Camera)'}
               </button>
@@ -247,12 +247,12 @@ export function DocumentAiSolverPanel() {
                 <video ref={videoRef} autoPlay playsInline muted className="aspect-video w-full rounded-xl bg-black object-contain" />
                 <p className="text-[11px] text-slate-500">Đặt đề bài vào giữa khung hình, đủ sáng và rõ chữ rồi bấm chụp.</p>
                 <div className="flex items-center justify-between gap-2">
-                  <button type="button" onClick={() => void switchCamera()} className="rounded-lg border border-[#267B75]/30 bg-[#E7F2F0] px-3 py-2 text-xs font-semibold text-[#267B75]">
+                  <button type="button" onClick={() => void switchCamera()} className="rounded-lg border border-[#111111]/30 bg-[#EAF2FC] px-3 py-2 text-xs font-semibold text-[#111111]">
                     🔄 Đổi camera ({cameraFacing === 'environment' ? 'đang dùng camera sau' : 'đang dùng camera trước'})
                   </button>
                   <div className="flex gap-2">
                     <button type="button" onClick={closeScanner} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600">Hủy</button>
-                    <button type="button" onClick={() => void captureScan()} className="rounded-lg bg-[#267B75] px-4 py-2 text-xs font-bold text-white hover:bg-[#1D625D]">Chụp &amp; quét</button>
+                    <button type="button" onClick={() => void captureScan()} className="rounded-lg bg-[#036F65] px-4 py-2 text-xs font-bold text-white hover:bg-[#025A52]">Chụp &amp; quét</button>
                   </div>
                 </div>
               </div>
@@ -260,7 +260,7 @@ export function DocumentAiSolverPanel() {
           )}
 
           {previewImageUrl && (
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-[#DCE9E7] bg-[#F8FAFC] p-2.5">
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E8E2D9] bg-[#F8F6F2] p-2.5">
               <div className="flex items-center gap-3">
                 <img src={previewImageUrl} alt="Ảnh đề vừa tải/dán" className="h-14 w-20 rounded-lg object-cover border border-slate-200" />
                 <div className="text-xs text-slate-600">
@@ -283,7 +283,7 @@ export function DocumentAiSolverPanel() {
             value={inputText}
             onChange={e => setInputText(e.target.value)}
             placeholder="Dán trực tiếp ảnh chụp đề bài (Ctrl+V), dán văn bản, hoặc tải ảnh/file .txt..."
-            className="w-full rounded-xl border border-[#D7E0EA] bg-[#FAFCFE] p-3.5 text-[13px] leading-relaxed text-[#1E293B] outline-none focus:border-[#267B75]"
+            className="w-full rounded-xl border border-[#D7E0EA] bg-[#FAFCFE] p-3.5 text-[13px] leading-relaxed text-[#1E293B] outline-none focus:border-[#111111]"
           />
 
           {error && (
@@ -296,17 +296,17 @@ export function DocumentAiSolverPanel() {
             type="button"
             onClick={() => void handleAnalyze()}
             disabled={analyzing || scanningOcr}
-            className="w-full rounded-full bg-gradient-to-r from-[#0F6352] to-[#177A65] py-3 text-sm font-bold text-white shadow-[0_6px_18px_rgba(15,99,82,0.22)] transition hover:from-[#094D3E] hover:to-[#0F6352] disabled:opacity-50"
+            className="w-full rounded-full bg-gradient-to-r from-[#A9D3FF] to-[#177A65] py-3 text-sm font-bold text-white shadow-[0_6px_18px_rgba(20,20,20,0.22)] transition hover:from-[#111111] hover:to-[#111111] disabled:opacity-50"
           >
             {analyzing ? 'AI đang phân tích & giải bài...' : '✨ Phân tích & Giải bài tập bằng AI'}
           </button>
         </div>
 
-        <div className="space-y-4 rounded-2xl border border-[#D4E6E2] bg-gradient-to-b from-white to-[#F9FCFB] p-5 shadow-[0_8px_24px_rgba(15,99,82,0.06)] ring-1 ring-white/80">
+        <div className="space-y-4 rounded-2xl border border-[#E8E2D9] bg-gradient-to-b from-white to-[#F3EFE9] p-5 shadow-[0_8px_24px_rgba(20,20,20,0.06)] ring-1 ring-white/80">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EDF1F5] pb-3">
-            <h3 className="text-sm font-bold text-[#0F6352]">2. Kết quả phân tích &amp; Lời giải chi tiết</h3>
+            <h3 className="text-sm font-bold text-[#111111]">2. Kết quả phân tích &amp; Lời giải chi tiết</h3>
             {result && (
-              <span className="rounded-full bg-[#E7F2F0] px-2.5 py-0.5 text-[11px] font-bold text-[#0F6352]">
+              <span className="rounded-full bg-[#EAF2FC] px-2.5 py-0.5 text-[11px] font-bold text-[#111111]">
                 {result.docTypeLabelVi} ({result.docConfidence}%)
               </span>
             )}
@@ -314,7 +314,7 @@ export function DocumentAiSolverPanel() {
 
           {!result ? (
             <div className="flex min-h-[280px] flex-col items-center justify-center rounded-xl border border-dashed border-[#CBE0DC] bg-[#F3FAF8]/60 p-6 text-center text-xs text-slate-500">
-              Chọn đề mẫu hoặc tải ảnh bài tập bên trái rồi bấm <strong className="text-[#0F6352]">Phân tích &amp; Giải bài tập bằng AI</strong> để xem đáp án và giải thích ngữ pháp.
+              Chọn đề mẫu hoặc tải ảnh bài tập bên trái rồi bấm <strong className="text-[#111111]">Phân tích &amp; Giải bài tập bằng AI</strong> để xem đáp án và giải thích ngữ pháp.
             </div>
           ) : (
             <div className="space-y-4">
@@ -329,7 +329,7 @@ export function DocumentAiSolverPanel() {
                 {result.questions.map(q => (
                   <div key={q.index} className="rounded-xl border border-slate-200 bg-[#FAFCFE] p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#267B75]">Câu {q.index} · {q.topicLabelVi}</span>
+                      <span className="text-xs font-bold text-[#111111]">Câu {q.index} · {q.topicLabelVi}</span>
                       <span className="rounded-full bg-white px-2 py-0.5 text-[10.5px] font-semibold text-slate-600 shadow-2xs">
                         Độ tin cậy: {q.topicConfidence}%
                       </span>
@@ -340,7 +340,7 @@ export function DocumentAiSolverPanel() {
                     </div>
                     <div className="mt-2 space-y-1 text-[11.5px] text-slate-600">
                       <p><strong>Dấu hiệu nhận biết:</strong> {q.cues.join(' · ')}</p>
-                      <p><strong>Công thức:</strong> <span className="font-mono text-[#0F2742]">{q.formula}</span></p>
+                      <p><strong>Công thức:</strong> <span className="font-mono text-[#111111]">{q.formula}</span></p>
                       <p><strong>Phân tích:</strong> {q.explanation}</p>
                     </div>
                   </div>

@@ -7,7 +7,7 @@ type Link = { botUsername: string; nonce: string; expiresAt: string };
 type Action = 'link' | 'sync' | 'test' | 'disconnect';
 type Notice = { error: boolean; text: string };
 
-const primary = 'inline-flex min-h-9 items-center justify-center rounded-xl bg-[#176B63] px-3 text-xs font-semibold text-white transition hover:bg-[#0F6352] disabled:opacity-50';
+const primary = 'inline-flex min-h-9 items-center justify-center rounded-xl bg-[#036F65] px-3 text-xs font-semibold text-white transition hover:bg-[#111111] disabled:opacity-50';
 const secondary = 'min-h-9 rounded-xl border border-slate-200 px-3 text-xs font-semibold hover:bg-slate-50 disabled:opacity-50';
 
 export function TelegramSettings() {
@@ -66,7 +66,7 @@ export function TelegramSettings() {
 
   const busy = pending !== null;
   return (
-    <section className="space-y-3 rounded-2xl border border-[#DCE9E7] bg-white p-5 text-slate-800">
+    <section className="space-y-3 rounded-2xl border border-[#E8E2D9] bg-white p-5 text-slate-800">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-bold">Thông báo qua Telegram</h3>
         {settings && (

@@ -25,8 +25,8 @@ export function SidebarNavGroup({
         aria-expanded={open}
         className={`flex h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-[13px] font-semibold transition-colors ${
           active
-            ? 'bg-[#E7F2F0]/70 text-[#267B75]'
-            : 'text-[#64748B] hover:bg-slate-50 hover:text-[#1E293B]'
+            ? 'bg-[#FFE59A] text-[#111111]'
+            : 'text-[#64748B] hover:bg-[#F3EFE9] hover:text-[#111111]'
         }`}
       >
         <span className="shrink-0">{icon}</span>
@@ -54,7 +54,7 @@ export function SidebarNavGroup({
         </span>
       </button>
       {open && (
-        <div className="ml-4 mt-1 space-y-1 border-l border-[#DCE9E7] pl-3 max-lg:hidden">
+        <div className="ml-4 mt-1 space-y-1 border-l border-[#E8E2D9] pl-3 max-lg:hidden">
           {children}
         </div>
       )}
@@ -79,13 +79,13 @@ export function SidebarSubItem({
       onClick={onClick}
       className={`flex h-9 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-[12.5px] font-medium transition-colors ${
         active
-          ? 'bg-[#E7F2F0] font-semibold text-[#267B75]'
-          : 'text-[#64748B] hover:bg-slate-50 hover:text-[#1E293B]'
+          ? 'bg-[#FFE59A]/75 font-semibold text-[#111111]'
+          : 'text-[#64748B] hover:bg-[#F3EFE9] hover:text-[#111111]'
       }`}
     >
       <span
         className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-          active ? 'bg-[#267B75]' : 'bg-slate-300'
+          active ? 'bg-[#111111]' : 'bg-slate-300'
         }`}
       />
       <span className="truncate">{label}</span>

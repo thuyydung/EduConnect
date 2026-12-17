@@ -70,8 +70,8 @@ export function FocusAiPreviewModal({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-[#DCE9E7] bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-100 bg-[#267B75] px-5 py-4 text-white">
+      <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-[#E8E2D9] bg-white shadow-2xl">
+        <div className="flex items-center justify-between border-b border-slate-100 bg-[#036F65] px-5 py-4 text-white">
           <div>
             <h3 className="text-base font-bold">Kiểm tra AI Đo Mức Độ Tập Trung (FocusNet MLP)</h3>
             <p className="text-xs text-teal-100">Model tự train 13.200 mẫu (Kaggle DDD + MRL Eye) · Test Accuracy 99.62%</p>
@@ -118,7 +118,7 @@ export function FocusAiPreviewModal({ onClose }: { onClose: () => void }) {
                 {prediction ? prediction.behaviorText : 'Đang chờ nhận diện...'}
               </p>
               <p className="mt-1 text-xs text-slate-600">
-                Điểm tập trung phiên test: <strong className="text-[#267B75]">{focusPct}%</strong> ({samples} lần đọc)
+                Điểm tập trung phiên test: <strong className="text-[#111111]">{focusPct}%</strong> ({samples} lần đọc)
               </p>
               {prediction && (
                 <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11px] text-slate-600">

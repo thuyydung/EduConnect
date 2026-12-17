@@ -20,11 +20,11 @@ interface LevelCurriculumPanelProps {
 }
 
 const fieldClass =
-  'w-full rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-[#1E293B] placeholder:text-[#64748B] focus:border-[#267B75] focus:outline-[#267B75]';
+  'w-full rounded-lg border border-[#E8E3DA] bg-white px-3.5 py-2.5 text-sm text-[#1E293B] placeholder:text-[#64748B] focus:border-[#111111] focus:outline-[#111111]';
 const primaryBtn =
-  'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#267B75] px-4 text-sm font-semibold text-white transition hover:bg-[#1D625D] disabled:opacity-60';
+  'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#036F65] px-4 text-sm font-semibold text-white transition hover:bg-[#025A52] disabled:opacity-60';
 const secondaryBtn =
-  'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-4 text-sm font-medium text-[#1E293B] hover:bg-slate-50';
+  'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-[#E8E3DA] bg-white px-4 text-sm font-medium text-[#1E293B] hover:bg-slate-50';
 
 export function LevelCurriculumPanel({
   levels,
@@ -253,9 +253,9 @@ export function LevelCurriculumPanel({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[340px_1fr]">
         {/* Left column: Center Level selector & optional Add Level */}
         <div className="space-y-4">
-          <div className="rounded-xl border border-[#E2E8F0] bg-[#E7F2F0]/60 p-4">
+          <div className="rounded-xl border border-[#E8E3DA] bg-[#EAF2FC]/60 p-4">
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#267B75]">
+              <h3 className="text-sm font-bold text-[#111111]">
                 Level của trung tâm ({levels.length})
               </h3>
             </div>
@@ -274,12 +274,12 @@ export function LevelCurriculumPanel({
                       onClick={() => setSelectedLevelId(lvl.id)}
                       className={`flex w-full items-center justify-between rounded-xl border p-3.5 text-left transition ${
                         active
-                          ? 'border-[#267B75] bg-[#267B75] text-white shadow-sm'
-                          : 'border-[#E2E8F0] bg-white text-[#1E293B] hover:border-[#267B75]/50'
+                          ? 'border-[#111111] bg-[#036F65] text-white shadow-sm'
+                          : 'border-[#E8E3DA] bg-white text-[#1E293B] hover:border-[#111111]/50'
                       }`}
                     >
                       <div className="min-w-0 pr-2">
-                        <p className={`text-sm font-bold ${active ? 'text-white' : 'text-[#0F2742]'}`}>
+                        <p className={`text-sm font-bold ${active ? 'text-white' : 'text-[#111111]'}`}>
                           {lvl.name}
                         </p>
                         {lvl.targetRange && (
@@ -292,7 +292,7 @@ export function LevelCurriculumPanel({
                         className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${
                           active
                             ? 'bg-white/20 text-white'
-                            : 'bg-[#E7F2F0] text-[#267B75]'
+                            : 'bg-[#EAF2FC] text-[#111111]'
                         }`}
                       >
                         {lvl.lessonCount} bài
@@ -306,7 +306,7 @@ export function LevelCurriculumPanel({
             <button
               type="button"
               onClick={() => setShowCreateLevel((v) => !v)}
-              className="mt-3 flex min-h-10 w-full items-center justify-center rounded-xl border border-dashed border-[#267B75]/40 bg-white/80 text-xs font-semibold text-[#267B75] hover:bg-white"
+              className="mt-3 flex min-h-10 w-full items-center justify-center rounded-xl border border-dashed border-[#111111]/40 bg-white/80 text-xs font-semibold text-[#111111] hover:bg-white"
             >
               {showCreateLevel ? 'Đóng biểu mẫu thêm Level' : '+ Thêm Level mới (khi cần)'}
             </button>
@@ -315,7 +315,7 @@ export function LevelCurriculumPanel({
           {showCreateLevel && (
             <form
               onSubmit={handleCreateLevel}
-              className="space-y-4 rounded-xl border border-[#E2E8F0] bg-white p-5"
+              className="space-y-4 rounded-xl border border-[#E8E3DA] bg-white p-5"
             >
               <div>
                 <h2 className="text-base font-semibold text-[#1E293B]">Thêm Level mới</h2>
@@ -362,7 +362,7 @@ export function LevelCurriculumPanel({
         {/* Right column: Selected Level Curriculum & Slide/Exercise Builder */}
         <div className="space-y-6">
           {!selectedLevel ? (
-            <div className="rounded-xl border border-[#E2E8F0] bg-white p-10 text-center text-sm text-[#64748B]">
+            <div className="rounded-xl border border-[#E8E3DA] bg-white p-10 text-center text-sm text-[#64748B]">
               Chọn hoặc tạo một Level ở cột bên trái để soạn Slide bài giảng &amp; Bài tập chuẩn.
             </div>
           ) : (
@@ -370,11 +370,11 @@ export function LevelCurriculumPanel({
               {showLessonComposer && (
               <form
                 onSubmit={handleSaveLevelLesson}
-                className="rounded-xl border border-[#E2E8F0] bg-white p-6 space-y-5"
+                className="rounded-xl border border-[#E8E3DA] bg-white p-6 space-y-5"
               >
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E8E3DA] pb-4">
                   <div>
-                    <span className="rounded-full bg-[#E7F2F0] px-2.5 py-0.5 text-xs font-semibold text-[#267B75]">
+                    <span className="rounded-full bg-[#EAF2FC] px-2.5 py-0.5 text-xs font-semibold text-[#111111]">
                       Level: {selectedLevel.name}
                     </span>
                     <h2 className="mt-2 text-lg font-bold text-[#1E293B]">
@@ -430,13 +430,13 @@ export function LevelCurriculumPanel({
                   </label>
                 </div>
 
-                <div className="flex gap-6 border-b border-[#E2E8F0]">
+                <div className="flex gap-6 border-b border-[#E8E3DA]">
                   <button
                     type="button"
                     onClick={() => setActiveTab('slides')}
                     className={`border-b-2 pb-3 text-sm font-semibold ${
                       activeTab === 'slides'
-                        ? 'border-[#267B75] text-[#267B75]'
+                        ? 'border-[#111111] text-[#111111]'
                         : 'border-transparent text-[#64748B]'
                     }`}
                   >
@@ -447,7 +447,7 @@ export function LevelCurriculumPanel({
                     onClick={() => setActiveTab('exercises')}
                     className={`border-b-2 pb-3 text-sm font-semibold ${
                       activeTab === 'exercises'
-                        ? 'border-[#267B75] text-[#267B75]'
+                        ? 'border-[#111111] text-[#111111]'
                         : 'border-transparent text-[#64748B]'
                     }`}
                   >
@@ -456,7 +456,7 @@ export function LevelCurriculumPanel({
                 </div>
 
                 {activeTab === 'slides' ? (
-                  <div className="space-y-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                  <div className="space-y-4 rounded-xl border border-[#E8E3DA] bg-[#F8F6F2] p-4">
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <label className="space-y-1.5 text-sm font-medium">
                         <span>Bố cục Slide (Format EduConnect)</span>
@@ -515,14 +515,14 @@ export function LevelCurriculumPanel({
                     </div>
 
                     {slides.length > 0 && (
-                      <div className="space-y-2 border-t border-[#E2E8F0] pt-3">
+                      <div className="space-y-2 border-t border-[#E8E3DA] pt-3">
                         {slides.map((s, idx) => (
                           <div
                             key={s.id}
-                            className="flex items-center justify-between rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm"
+                            className="flex items-center justify-between rounded-lg border border-[#E8E3DA] bg-white px-3.5 py-2.5 text-sm"
                           >
                             <span>
-                              <strong className="text-[#267B75]">Slide {idx + 1}:</strong> {s.title}{' '}
+                              <strong className="text-[#111111]">Slide {idx + 1}:</strong> {s.title}{' '}
                               <span className="text-xs text-[#64748B]">({s.layout})</span>
                             </span>
                             <button
@@ -538,7 +538,7 @@ export function LevelCurriculumPanel({
                     )}
                   </div>
                 ) : (
-                  <div className="space-y-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                  <div className="space-y-4 rounded-xl border border-[#E8E3DA] bg-[#F8F6F2] p-4">
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <label className="space-y-1.5 text-sm font-medium">
                         <span>Giai đoạn bài tập</span>
@@ -562,7 +562,7 @@ export function LevelCurriculumPanel({
                       </label>
                     </div>
 
-                    <div className="rounded-lg border border-[#E2E8F0] bg-white p-4 space-y-3">
+                    <div className="rounded-lg border border-[#E8E3DA] bg-white p-4 space-y-3">
                       <p className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
                         Thêm câu hỏi trắc nghiệm ({draftQuestions.length} câu đã thêm)
                       </p>
@@ -582,7 +582,7 @@ export function LevelCurriculumPanel({
                         <label className="flex items-center gap-2 text-sm font-medium">
                           <span>Đáp án đúng:</span>
                           <select
-                            className="rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-sm"
+                            className="rounded-lg border border-[#E8E3DA] bg-white px-3 py-1.5 text-sm"
                             value={qCorrect}
                             onChange={(e) => setQCorrect(Number(e.target.value))}
                           >
@@ -604,14 +604,14 @@ export function LevelCurriculumPanel({
                     </div>
 
                     {exercises.length > 0 && (
-                      <div className="space-y-2 border-t border-[#E2E8F0] pt-3">
+                      <div className="space-y-2 border-t border-[#E8E3DA] pt-3">
                         {exercises.map((ex) => (
                           <div
                             key={ex.id}
-                            className="flex items-center justify-between rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm"
+                            className="flex items-center justify-between rounded-lg border border-[#E8E3DA] bg-white px-3.5 py-2.5 text-sm"
                           >
                             <span>
-                              <span className="mr-2 rounded bg-[#E7F2F0] px-2 py-0.5 text-xs font-semibold text-[#267B75]">
+                              <span className="mr-2 rounded bg-[#EAF2FC] px-2 py-0.5 text-xs font-semibold text-[#111111]">
                                 {ex.phase === 'PRE_CLASS' ? 'Pre-class' : 'Post-class'}
                               </span>
                               <strong>{ex.title}</strong> ({ex.questions.length} câu hỏi)
@@ -640,8 +640,8 @@ export function LevelCurriculumPanel({
               </form>
               )}
 
-              <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] bg-[#F8FAFC] px-6 pt-4">
+              <div className="overflow-hidden rounded-xl border border-[#E8E3DA] bg-white">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E8E3DA] bg-[#F8F6F2] px-6 pt-4">
                   <div className="flex items-center gap-2" role="tablist" aria-label="Giáo trình Level">
                     <button
                       type="button"
@@ -650,8 +650,8 @@ export function LevelCurriculumPanel({
                       onClick={() => setCurriculumTab('lessons')}
                       className={`rounded-t-xl px-5 py-2.5 text-sm font-bold transition ${
                         curriculumTab === 'lessons'
-                          ? 'bg-[#267B75] text-white'
-                          : 'text-[#267B75] hover:bg-[#E7F2F0]'
+                          ? 'bg-[#036F65] text-white'
+                          : 'text-[#111111] hover:bg-[#EAF2FC]'
                       }`}
                     >
                       Bài học ({levelLessons.length})
@@ -663,8 +663,8 @@ export function LevelCurriculumPanel({
                       onClick={() => setCurriculumTab('exercises')}
                       className={`rounded-t-xl px-5 py-2.5 text-sm font-bold transition ${
                         curriculumTab === 'exercises'
-                          ? 'bg-[#267B75] text-white'
-                          : 'text-[#267B75] hover:bg-[#E7F2F0]'
+                          ? 'bg-[#036F65] text-white'
+                          : 'text-[#111111] hover:bg-[#EAF2FC]'
                       }`}
                     >
                       Bài tập
@@ -678,7 +678,7 @@ export function LevelCurriculumPanel({
                       type="button"
                       onClick={() => setShowLessonComposer((v) => !v)}
                       title={showLessonComposer ? 'Ẩn mục soạn bài học' : 'Mở mục soạn bài học'}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#267B75] px-3.5 text-xs font-semibold text-white transition hover:bg-[#1D625D]"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#036F65] px-3.5 text-xs font-semibold text-white transition hover:bg-[#025A52]"
                     >
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         {showLessonComposer ? (
@@ -704,9 +704,9 @@ export function LevelCurriculumPanel({
                       {Array.from(new Set(levelLessons.map((l) => l.unitTitle))).map((unit) => (
                         <div
                           key={unit}
-                          className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4"
+                          className="rounded-xl border border-[#E8E3DA] bg-[#F8F6F2] p-4"
                         >
-                          <h4 className="mb-3 text-sm font-bold text-[#0F2742]">{unit}</h4>
+                          <h4 className="mb-3 text-sm font-bold text-[#111111]">{unit}</h4>
                           <div className="space-y-2.5">
                             {levelLessons
                               .filter((l) => l.unitTitle === unit)
@@ -718,7 +718,7 @@ export function LevelCurriculumPanel({
                                 return (
                                   <div
                                     key={lesson.id}
-                                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-3.5"
+                                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E8E3DA] bg-white p-3.5"
                                   >
                                     <div>
                                       <p className="text-sm font-bold text-[#1E293B]">
@@ -746,7 +746,7 @@ export function LevelCurriculumPanel({
                                       <button
                                         type="button"
                                         onClick={() => handleDeleteLesson(lesson.id)}
-                                        className="rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50"
+                                        className="rounded-lg border border-[#E8E3DA] bg-white px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50"
                                       >
                                         Xóa
                                       </button>
@@ -796,11 +796,11 @@ export function LevelCurriculumPanel({
                         return (
                           <div
                             key={lesson.id}
-                            className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4"
+                            className="rounded-xl border border-[#E8E3DA] bg-[#F8F6F2] p-4"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-3">
                               <div>
-                                <p className="text-xs font-semibold text-[#267B75]">
+                                <p className="text-xs font-semibold text-[#111111]">
                                   {lesson.unitTitle}
                                 </p>
                                 <p className="text-sm font-bold text-[#1E293B]">{lesson.title}</p>
@@ -830,7 +830,7 @@ export function LevelCurriculumPanel({
                                 {parsedExercises.map((ex) => (
                                   <div
                                     key={ex.id}
-                                    className="flex items-center justify-between rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-xs"
+                                    className="flex items-center justify-between rounded-lg border border-[#E8E3DA] bg-white px-3.5 py-2.5 text-xs"
                                   >
                                     <span className="font-semibold text-[#1E293B]">
                                       {ex.phase === 'PRE_CLASS'
@@ -838,7 +838,7 @@ export function LevelCurriculumPanel({
                                         : 'Post-class Exercises'}{' '}
                                       — {ex.title}
                                     </span>
-                                    <span className="rounded-full bg-[#E7F2F0] px-2.5 py-0.5 font-semibold text-[#267B75]">
+                                    <span className="rounded-full bg-[#EAF2FC] px-2.5 py-0.5 font-semibold text-[#111111]">
                                       {Array.isArray(ex.questions) ? ex.questions.length : 0} câu hỏi
                                     </span>
                                   </div>
@@ -858,7 +858,7 @@ export function LevelCurriculumPanel({
       </div>
 
       {previewSlides && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2742]/60 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/60 p-4">
           <div className="w-full max-w-4xl">
             <EduConnectSlideViewer
               courseOrLevelName={`Level: ${selectedLevel?.name || 'EduConnect'}`}
@@ -871,7 +871,7 @@ export function LevelCurriculumPanel({
       )}
 
       {previewExercises && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2742]/60 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/60 p-4">
           <div className="w-full max-w-4xl">
             <EduConnectExerciseViewer
               courseOrLevelName={`Level: ${selectedLevel?.name || 'EduConnect'}`}

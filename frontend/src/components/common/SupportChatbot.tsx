@@ -710,7 +710,7 @@ export function SupportChatbot({
           onClick={() => setOpen(true)}
           title="Mở Trợ lý CSKH EduConnect 24/7"
           aria-label="Mở Trợ lý CSKH EduConnect"
-          className="group fixed bottom-16 right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-[#0F6352] to-[#094D3E] text-white shadow-[0_10px_28px_rgba(15,99,82,0.4)] ring-4 ring-white/85 transition duration-200 hover:-translate-y-1 hover:scale-105 hover:shadow-[0_14px_34px_rgba(15,99,82,0.5)]"
+          className="group fixed bottom-16 right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#036F65] text-white shadow-[0_10px_28px_rgba(3,111,101,0.35)] ring-4 ring-white/90 transition duration-200 hover:-translate-y-1 hover:scale-105"
         >
           <span className="absolute -right-0.5 -top-0.5 flex h-3.5 w-3.5">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
@@ -721,8 +721,8 @@ export function SupportChatbot({
             <path d="M12 15L9 8L17 12" fill="#FDE68A" />
             <path d="M36 15L39 8L31 12" fill="#FDE68A" />
             <circle cx="24" cy="25" r="14" fill="#FFFFFF" />
-            <ellipse cx="18.5" cy="24" rx="4.2" ry="4.5" fill="#0F6352" />
-            <ellipse cx="29.5" cy="24" rx="4.2" ry="4.5" fill="#0F6352" />
+            <ellipse cx="18.5" cy="24" rx="4.2" ry="4.5" fill="#111111" />
+            <ellipse cx="29.5" cy="24" rx="4.2" ry="4.5" fill="#111111" />
             <circle cx="19.8" cy="22.8" r="1.4" fill="#FFFFFF" />
             <circle cx="30.8" cy="22.8" r="1.4" fill="#FFFFFF" />
             <path d="M22 28.5L24 31.5L26 28.5Z" fill="#F59E0B" />
@@ -733,8 +733,8 @@ export function SupportChatbot({
       )}
 
       {open && (
-        <div className="fixed bottom-16 right-5 z-50 flex h-[540px] w-[370px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl border border-[#DCE9E7] bg-white shadow-[0_20px_50px_rgba(15,39,66,0.22)] sm:w-[395px]">
-          <div className="flex shrink-0 items-center justify-between bg-gradient-to-r from-[#0F6352] to-[#176B63] px-4 py-3.5 text-white">
+        <div className="fixed bottom-16 right-5 z-50 flex h-[540px] w-[370px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl border border-[#E8E2D9] bg-white shadow-[0_20px_50px_rgba(15,39,66,0.22)] sm:w-[395px]">
+          <div className="flex shrink-0 items-center justify-between bg-[#036F65] px-4 py-3.5 text-white">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white/20 text-sm font-extrabold">
                 EC
@@ -768,30 +768,30 @@ export function SupportChatbot({
           </div>
 
           {variant === 'PUBLIC' && (
-            <div className="grid grid-cols-2 gap-2 border-b border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
+            <div className="grid grid-cols-2 gap-2 border-b border-[#E8E3DA] bg-[#F8F6F2] p-2.5">
               <input
                 value={contactName}
                 onChange={e => setContactName(e.target.value)}
                 placeholder="Họ tên (không bắt buộc)"
-                className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11.5px] outline-none focus:border-[#176B63]"
+                className="rounded-lg border border-[#E8E3DA] bg-white px-2.5 py-1.5 text-[11.5px] outline-none focus:border-[#111111]"
               />
               <input
                 value={contactInfo}
                 onChange={e => setContactInfo(e.target.value)}
                 placeholder="SĐT hoặc Email"
-                className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11.5px] outline-none focus:border-[#176B63]"
+                className="rounded-lg border border-[#E8E3DA] bg-white px-2.5 py-1.5 text-[11.5px] outline-none focus:border-[#111111]"
               />
             </div>
           )}
 
-          <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto bg-[#F8FAFC] p-4">
+          <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto bg-[#F8F6F2] p-4">
             {messages.map(m => (
               <div key={m.id} className={`flex flex-col ${m.sender === 'user' ? 'items-end' : 'items-start'}`}>
                 <div
                   className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[12.5px] leading-relaxed shadow-2xs ${
                     m.sender === 'user'
-                      ? 'rounded-br-sm bg-[#176B63] text-white'
-                      : 'rounded-bl-sm border border-[#E2E8F0] bg-white text-[#1E293B]'
+                      ? 'rounded-br-sm bg-[#036F65] text-white'
+                      : 'rounded-bl-sm border border-[#E8E3DA] bg-white text-[#1E293B]'
                   }`}
                 >
                   {renderFormatted(m.text)}
@@ -802,7 +802,7 @@ export function SupportChatbot({
                         onNavigate(m.action!.target);
                         setOpen(false);
                       }}
-                      className="mt-2.5 inline-flex items-center rounded-xl bg-[#E7F2F0] px-3 py-1.5 text-[11.5px] font-bold text-[#0F6352] transition hover:bg-[#176B63] hover:text-white"
+                      className="mt-2.5 inline-flex items-center rounded-xl bg-[#EAF2FC] px-3 py-1.5 text-[11.5px] font-bold text-[#111111] transition hover:bg-[#036F65] hover:text-white"
                     >
                       {m.action.label}
                     </button>
@@ -814,7 +814,7 @@ export function SupportChatbot({
 
             {typing && (
               <div className="flex items-start">
-                <div className="rounded-2xl rounded-bl-sm border border-[#E2E8F0] bg-white px-4 py-2.5 text-[12px] text-[#64748B]">
+                <div className="rounded-2xl rounded-bl-sm border border-[#E8E3DA] bg-white px-4 py-2.5 text-[12px] text-[#64748B]">
                   Đang tra cứu...
                 </div>
               </div>
@@ -828,7 +828,7 @@ export function SupportChatbot({
                   key={topic}
                   type="button"
                   onClick={() => void sendText(topic)}
-                  className="shrink-0 rounded-full border border-[#DCE9E7] bg-[#F5FAFA] px-2.5 py-1 text-[11px] font-semibold text-[#176B63] transition hover:border-[#176B63] hover:bg-[#E7F2F0]"
+                  className="shrink-0 rounded-full border border-[#E8E2D9] bg-[#F3EFE9] px-2.5 py-1 text-[11px] font-semibold text-[#111111] transition hover:border-[#111111] hover:bg-[#EAF2FC]"
                 >
                   {topic}
                 </button>
@@ -836,18 +836,18 @@ export function SupportChatbot({
             </div>
           </div>
 
-          <form onSubmit={handleSubmit} className="flex shrink-0 items-center gap-2 border-t border-[#E2E8F0] bg-white p-3">
+          <form onSubmit={handleSubmit} className="flex shrink-0 items-center gap-2 border-t border-[#E8E3DA] bg-white p-3">
             <input
               type="text"
               value={input}
               onChange={e => setInput(e.target.value)}
               placeholder={variant === 'PUBLIC' ? 'Hỏi học phí, học thử Demo, lịch học...' : 'Nhập câu hỏi cần hỗ trợ...'}
-              className="h-10 flex-1 rounded-xl border border-[#D7E0EA] bg-[#F8FAFC] px-3.5 text-[12.5px] text-[#1E293B] outline-none placeholder:text-[#94A3B8] focus:border-[#176B63] focus:bg-white"
+              className="h-10 flex-1 rounded-xl border border-[#D7E0EA] bg-[#F8F6F2] px-3.5 text-[12.5px] text-[#1E293B] outline-none placeholder:text-[#94A3B8] focus:border-[#111111] focus:bg-white"
             />
             <button
               type="submit"
               disabled={!input.trim() || typing}
-              className="inline-flex h-10 items-center justify-center rounded-xl bg-[#176B63] px-4 text-[12.5px] font-bold text-white transition hover:bg-[#0F6352] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-10 items-center justify-center rounded-xl bg-[#036F65] px-4 text-[12.5px] font-bold text-white transition hover:bg-[#111111] disabled:cursor-not-allowed disabled:opacity-50"
             >
               Gửi
             </button>

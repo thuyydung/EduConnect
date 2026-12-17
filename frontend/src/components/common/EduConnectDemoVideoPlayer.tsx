@@ -402,7 +402,7 @@ export function EduConnectDemoVideoPlayer({
       {/* Top Modal Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#081322] px-5 py-3.5">
         <div className="flex items-center gap-3">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#267B75] px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-teal-100">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#111111] px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-teal-100">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
             Video Demo · 2:30
           </span>
@@ -413,7 +413,7 @@ export function EduConnectDemoVideoPlayer({
             <button
               type="button"
               onClick={onConsult}
-              className="rounded-lg bg-[#267B75] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#1D625D]"
+              className="rounded-lg bg-[#036F65] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#025A52]"
             >
               Tư vấn khóa này
             </button>
@@ -429,7 +429,7 @@ export function EduConnectDemoVideoPlayer({
       </div>
 
       {/* 16:9 EduConnect Branded Video Stage */}
-      <div className="relative bg-gradient-to-br from-[#1C625D] via-[#267B75] to-[#123D39] p-4 sm:p-6">
+      <div className="relative bg-gradient-to-br from-[#1C625D] via-[#111111] to-[#123D39] p-4 sm:p-6">
         {/* Subtle EduConnect background watermark pattern */}
         <div className="pointer-events-none absolute inset-0 opacity-10">
           <div className="h-full w-full bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:20px_20px]" />
@@ -453,7 +453,7 @@ export function EduConnectDemoVideoPlayer({
           <div className="flex flex-col justify-between rounded-2xl border border-white/15 bg-white p-5 text-[#1E293B] shadow-lg lg:col-span-8">
             <div>
               <div className="flex items-center justify-between gap-2">
-                <span className="rounded-md bg-[#E7F2F0] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#267B75]">
+                <span className="rounded-md bg-[#EAF2FC] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#111111]">
                   {levelName || 'Demo Class'}
                 </span>
                 <span className="text-[11px] font-medium text-[#64748B]">
@@ -461,10 +461,10 @@ export function EduConnectDemoVideoPlayer({
                 </span>
               </div>
 
-              <h4 className="mt-3 text-lg font-bold text-[#0F2742] sm:text-xl">
+              <h4 className="mt-3 text-lg font-bold text-[#111111] sm:text-xl">
                 {currentChapter.boardTitle}
               </h4>
-              <p className="mt-1 text-xs font-medium text-[#267B75] sm:text-sm">
+              <p className="mt-1 text-xs font-medium text-[#111111] sm:text-sm">
                 {currentChapter.boardSubtitle}
               </p>
 
@@ -472,9 +472,9 @@ export function EduConnectDemoVideoPlayer({
                 {currentChapter.bullets.map((bullet, idx) => (
                   <li
                     key={bullet}
-                    className="flex items-start gap-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-xs text-[#334155] sm:text-sm"
+                    className="flex items-start gap-2.5 rounded-xl border border-[#E8E3DA] bg-[#F8F6F2] px-3.5 py-2.5 text-xs text-[#334155] sm:text-sm"
                   >
-                    <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#267B75] text-[10px] font-bold text-white">
+                    <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#036F65] text-[10px] font-bold text-white">
                       {idx + 1}
                     </span>
                     <span>{bullet}</span>
@@ -483,8 +483,8 @@ export function EduConnectDemoVideoPlayer({
               </ul>
             </div>
 
-            <div className="mt-4 rounded-xl border border-teal-100 bg-[#E7F2F0]/70 px-3.5 py-2.5 text-xs text-[#0F2742]">
-              <strong className="text-[#267B75]">Ghi chú lớp học:</strong> {currentChapter.highlightNote}
+            <div className="mt-4 rounded-xl border border-teal-100 bg-[#EAF2FC]/70 px-3.5 py-2.5 text-xs text-[#111111]">
+              <strong className="text-[#111111]">Ghi chú lớp học:</strong> {currentChapter.highlightNote}
             </div>
           </div>
 
@@ -518,7 +518,7 @@ export function EduConnectDemoVideoPlayer({
                     className="h-16 w-16 rounded-full border-2 border-[#73C2BB] object-cover shadow-inner"
                   />
                 ) : (
-                  <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#73C2BB] bg-[#267B75] text-xl font-bold text-white shadow-inner">
+                  <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#73C2BB] bg-[#036F65] text-xl font-bold text-white shadow-inner">
                     {teacherName.slice(0, 1).toUpperCase()}
                   </div>
                 )}
@@ -604,7 +604,7 @@ export function EduConnectDemoVideoPlayer({
             <button
               type="button"
               onClick={handleTogglePlay}
-              className="rounded-lg bg-white px-4 py-1.5 text-xs font-bold text-[#0F2742] transition hover:bg-teal-50"
+              className="rounded-lg bg-white px-4 py-1.5 text-xs font-bold text-[#111111] transition hover:bg-teal-50"
             >
               {currentSec >= TOTAL_DURATION_SEC
                 ? 'Xem lại'
@@ -633,7 +633,7 @@ export function EduConnectDemoVideoPlayer({
                   onClick={() => setPlaybackRate(rate)}
                   className={`rounded-md px-2 py-1 font-semibold transition ${
                     playbackRate === rate
-                      ? 'bg-[#267B75] text-white'
+                      ? 'bg-[#036F65] text-white'
                       : 'text-slate-300 hover:text-white'
                   }`}
                 >
@@ -654,7 +654,7 @@ export function EduConnectDemoVideoPlayer({
                   onClick={() => handleJumpChapter(ch.startSec)}
                   className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
                     active
-                      ? 'bg-[#267B75] text-white'
+                      ? 'bg-[#036F65] text-white'
                       : 'bg-white/5 text-slate-300 hover:bg-white/15'
                   }`}
                 >

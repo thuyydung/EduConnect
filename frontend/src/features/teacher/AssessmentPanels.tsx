@@ -39,9 +39,9 @@ interface Submission {
   fileUrl: string | null
 }
 
-const card = 'min-w-0 self-start rounded-2xl border border-[#D4E6E2] bg-gradient-to-b from-white to-[#F9FCFB] p-5 text-sm text-slate-700 shadow-[0_8px_24px_rgba(15,99,82,0.06),0_1px_3px_rgba(15,99,82,0.04)] ring-1 ring-white/80'
-const field = 'mt-1.5 block w-full rounded-xl border border-[#D4E6E2] bg-white p-3 text-sm font-normal text-slate-700 outline-none focus:border-[#0F6352] disabled:bg-slate-50'
-const primary = 'min-h-11 rounded-full bg-gradient-to-r from-[#0F6352] to-[#177A65] px-5 text-sm font-bold text-white shadow-xs transition hover:from-[#094D3E] hover:to-[#0F6352] disabled:opacity-60'
+const card = 'min-w-0 self-start rounded-2xl border border-[#E8E2D9] bg-gradient-to-b from-white to-[#F3EFE9] p-5 text-sm text-slate-700 shadow-[0_8px_24px_rgba(20,20,20,0.06),0_1px_3px_rgba(20,20,20,0.04)] ring-1 ring-white/80'
+const field = 'mt-1.5 block w-full rounded-xl border border-[#E8E2D9] bg-white p-3 text-sm font-normal text-slate-700 outline-none focus:border-[#111111] disabled:bg-slate-50'
+const primary = 'min-h-11 rounded-full bg-[#036F65] px-5 text-sm font-bold text-white shadow-xs transition hover:bg-[#025A52] disabled:opacity-60'
 const labels = { present: 'Có mặt', excused: 'Vắng có phép', absent: 'Vắng không phép' }
 const markType = (mark?: Mark) => !mark ? '' : mark.present ? 'present' : mark.excused ? 'excused' : 'absent'
 
@@ -99,10 +99,10 @@ export function AttendancePanel({
 
   return (
     <section className={card}>
-      <div className="flex items-center justify-between border-b border-[#DCE9E7] pb-4">
-        <h2 className="text-base font-bold text-[#0F6352]">Điểm danh &amp; ghi chú buổi dạy</h2>
+      <div className="flex items-center justify-between border-b border-[#E8E2D9] pb-4">
+        <h2 className="text-base font-bold text-[#111111]">Điểm danh &amp; ghi chú buổi dạy</h2>
         {rows && (
-          <span className="rounded-full bg-[#E7F2F0] px-2.5 py-0.5 text-[11px] font-bold text-[#0F6352]">
+          <span className="rounded-full bg-[#EAF2FC] px-2.5 py-0.5 text-[11px] font-bold text-[#111111]">
             {rows.length} lượt đã lưu
           </span>
         )}
@@ -176,7 +176,7 @@ function AttendanceEditor({ session, mark, onSaved }: { session: Session; mark?:
         <div className="flex flex-wrap gap-x-4 gap-y-2">
           {Object.entries(labels).map(([value, label]) => (
             <label key={value} className="flex cursor-pointer items-center gap-2 text-xs">
-              <input type="radio" name="attendance" value={value} required className="h-4 w-4 accent-[#267B75]"
+              <input type="radio" name="attendance" value={value} required className="h-4 w-4 accent-[#111111]"
                 checked={status === value} onChange={() => setStatus(value)} />
               {label}
             </label>
@@ -293,7 +293,7 @@ function GradeEditor({ submission: s, exercises, onSaved }: { submission: Submis
             return <li key={id} className="whitespace-pre-wrap break-words"><strong>{q?.prompt || id}</strong> · {text}</li>
           })}
         </ol>
-        {attachment && <a className="mt-2 block font-semibold text-[#176B63] underline" href={attachment} target="_blank" rel="noopener noreferrer">Mở tệp đính kèm</a>}
+        {attachment && <a className="mt-2 block font-semibold text-[#111111] underline" href={attachment} target="_blank" rel="noopener noreferrer">Mở tệp đính kèm</a>}
         {fileError && <p role="alert" className="text-red-700">{fileError}</p>}
       </div>
       <fieldset disabled={saving} className="space-y-3">
