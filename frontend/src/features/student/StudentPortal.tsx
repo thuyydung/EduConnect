@@ -523,8 +523,13 @@ function Dashboard({
   const firstDayOffset = (new Date(calMonth.getFullYear(), calMonth.getMonth(), 1).getDay() + 6) % 7;
   const activeWeekdays = new Set(bookedSlots.map(s => normalizeDayKey(s.dayOfWeek)));
   const selectedDateObj = new Date(calMonth.getFullYear(), calMonth.getMonth(), Math.min(selectedDay, daysInMonth));
+  const selectedIso = `${selectedDateObj.getFullYear()}-${String(selectedDateObj.getMonth() + 1).padStart(2, '0')}-${String(selectedDateObj.getDate()).padStart(2, '0')}`;
   const selectedDayName = JS_DAY_TO_VN[selectedDateObj.getDay()];
-  const daySlots = bookedSlots.filter(s => normalizeDayKey(s.dayOfWeek) === selectedDayName);
+  const daySlots = bookedSlots.filter(s => {
+    if (normalizeDayKey(s.dayOfWeek) !== selectedDayName) return false;
+    const matched = allSessions.find(sess => sess.slotId === s.id && sess.sessionDate === selectedIso);
+    return matched?.status !== 'CANCELLED';
+  });
 
   const nextSession = getNextSessionDate(bookedSlots, now);
   const nextClass = nextSession?.slot;
@@ -2468,8 +2473,9 @@ function CourseDetail({
 
   const completedExercisesTotal = allLessons.filter(l => Boolean(exerciseResults[l.id])).length;
   const submittedScores = allLessons
-    .map(l => exerciseResults[l.id]?.score)
-    .filter((s): s is number => typeof s === 'number');
+    .map(l => exerciseResults[l.id])
+    .filter((r): r is ExerciseSubmitResult => Boolean(r && !r.pendingTeacherGrade && typeof r.score === 'number'))
+    .map(r => r.score);
   const averageScore =
     submittedScores.length > 0
       ? (submittedScores.reduce((sum, s) => sum + s, 0) / submittedScores.length).toFixed(1)
@@ -2513,12 +2519,17 @@ function CourseDetail({
               method: 'POST',
               body: JSON.stringify({ answersJson: JSON.stringify(answers), fileUrl: uploaded?.storagePath ?? null }),
             });
+            const totalCount = exerciseModal.exercises.reduce((total, exercise) => total + exercise.questions.length, 0);
             if (typeof submitted.score !== 'number') {
-              onExerciseNotice?.('Đã nộp bài tập! Giáo viên sẽ chấm điểm và gửi kết quả về cho Phụ huynh.');
-              return;
+              onExerciseNotice?.('Đã nộp bài tập cho giáo viên! Khi giáo viên chấm xong, hệ thống sẽ báo kết quả.');
+              return {
+                score: 0,
+                correctCount: 0,
+                totalCount,
+                pendingTeacherGrade: true,
+              };
             }
             onExerciseNotice?.(`Đã chấm điểm tự động: ${submitted.score}/10. Kết quả đã được gửi về cho Phụ huynh!`);
-            const totalCount = exerciseModal.exercises.reduce((total, exercise) => total + exercise.questions.length, 0);
             return {
               score: submitted.score,
               correctCount: Math.round((submitted.score / 10) * totalCount),
@@ -2687,7 +2698,7 @@ function CourseDetail({
                       className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${isExDone ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
                         }`}
                     >
-                      {isExDone ? `Đã làm · ${result.score} điểm` : 'Chưa làm'}
+                      {isExDone ? (result.pendingTeacherGrade ? 'Đã nộp cho giáo viên' : `Đã làm · ${result.score} điểm`) : 'Chưa làm'}
                     </span>
                   </div>
                   <button
@@ -3452,7 +3463,7 @@ function StudentRecords() {
         </div>
         <div className="p-4">
           {data.sessions.length ? (
-            <div className="divide-y divide-[#F3EFE9]">
+            <div className="max-h-96 divide-y divide-[#F3EFE9] overflow-y-auto pr-1">
               {data.sessions.map(s => (
                 <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-[13px] first:pt-0 last:pb-0">
                   <div>
@@ -3492,7 +3503,7 @@ function StudentRecords() {
                     {s.feedback && <p className="text-xs text-[#64748B]">{s.feedback}</p>}
                   </div>
                   <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${s.score == null ? 'bg-amber-50 text-amber-700' : 'bg-[#EAF2FC] text-[#111111]'}`}>
-                    {s.score == null ? 'Chờ chấm' : `Điểm ${s.score}`}
+                    {s.score == null ? 'Đã nộp cho giáo viên' : `Điểm ${s.score}`}
                   </span>
                 </div>
               ))}

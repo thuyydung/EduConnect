@@ -549,8 +549,14 @@ function TeacherPortal({ onLogout }: { onLogout?: () => void }) {
     .sort(compareClassSessions)[0] ?? null
   const nextBannerSlot = (nextClassSession ? schedules.find(s => s.id === nextClassSession.slotId) : undefined) ?? nextBookedSlot
   const activeWeekdays = new Set(schedules.filter(s => s.status !== 'CANCELLED').map(s => normalizeDayVn(s.dayOfWeek)))
-  const selectedDayName = JS_DAY_TO_VN[new Date(month.getFullYear(), month.getMonth(), selected).getDay()]
-  const selectedDaySlots = schedules.filter(s => normalizeDayVn(s.dayOfWeek) === selectedDayName && s.status !== 'CANCELLED')
+  const selectedDateObj = new Date(month.getFullYear(), month.getMonth(), selected)
+  const selectedIso = `${selectedDateObj.getFullYear()}-${String(selectedDateObj.getMonth() + 1).padStart(2, '0')}-${String(selectedDateObj.getDate()).padStart(2, '0')}`
+  const selectedDayName = JS_DAY_TO_VN[selectedDateObj.getDay()]
+  const selectedDaySlots = schedules.filter(s => {
+    if (normalizeDayVn(s.dayOfWeek) !== selectedDayName || s.status === 'CANCELLED') return false
+    const matched = sessions.find(sess => sess.slotId === s.id && sess.sessionDate === selectedIso)
+    return matched?.status !== 'CANCELLED'
+  })
 
   const calendar = <Card className="overflow-hidden">
     <div className="flex items-center justify-between border-b border-[#E8E2D9] bg-[#F3FAF8] px-5 py-4"><h2 className="font-bold text-[#111111]">Lịch dạy của tôi</h2><span className="rounded-xl bg-white p-2 text-[#111111] shadow-2xs"><Icon name="calendar" size={18} /></span></div>

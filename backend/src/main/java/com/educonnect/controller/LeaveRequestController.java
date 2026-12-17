@@ -125,6 +125,9 @@ public class LeaveRequestController {
             session.getEndTime(),
             entity.getReason()
         );
+        if (session.getScheduleSlot() != null) {
+            parentAlerts.leaveRequested(session.getScheduleSlot(), entity.getReason());
+        }
         return ResponseEntity.status(HttpStatus.CREATED).body(toItem(saved));
     }
 

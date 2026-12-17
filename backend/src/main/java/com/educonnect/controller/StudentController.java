@@ -502,8 +502,6 @@ public class StudentController {
         }
         submission.setFileUrl(request.fileUrl());
         Submission saved = submissionRepository.save(submission);
-        submissionService.tryAutoGrade(lesson, submission.getAnswersJson())
-            .ifPresent(autoScore -> submissionService.grade(saved, autoScore, "Chấm tự động bài tập trắc nghiệm"));
         submissionService.notifySubmissionCompleted(saved);
         return ResponseEntity.status(HttpStatus.CREATED).body(submissionItem(saved));
     }

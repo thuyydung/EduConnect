@@ -88,11 +88,40 @@ public class ParentController {
     @Transactional(readOnly = true)
     public ResponseEntity<?> courses(@AuthenticationPrincipal JwtClaims claims, @PathVariable UUID childId) {
         if (!isChild(claims.userId(), childId)) return ResponseEntity.notFound().build();
-        return ResponseEntity.ok(enrollments.findActiveCoursesByStudentId(childId).stream().map(c -> new CourseProgress(
-            c.getId(), c.getTitle(), c.getLevelName(), c.getTeacher().getFullName(), c.getTotalSessions(),
-            sessions.countByCourseIdAndStudentIdAndStatus(c.getId(), childId, "SCHEDULED"),
-            sessions.countByCourseIdAndStudentIdAndStatus(c.getId(), childId, "COMPLETED")
-        )).toList());
+        var allSessions = sessions.findByStudentIdOrderBySessionDateAscStartTimeAsc(childId);
+        var attendanceRows = attendance.findByStudentIdOrderByRecordedAtDesc(childId);
+        java.util.Set<UUID> attendedSessionIds = attendanceRows.stream()
+            .filter(a -> a.isPresent() && a.getClassSession() != null)
+            .map(a -> a.getClassSession().getId())
+            .collect(java.util.stream.Collectors.toSet());
+
+        return ResponseEntity.ok(enrollments.findActiveCoursesByStudentId(childId).stream().map(c -> {
+            var courseSessions = allSessions.stream()
+                .filter(s -> s.getCourse() != null && c.getId().equals(s.getCourse().getId()))
+                .toList();
+            long completedCount = courseSessions.stream()
+                .filter(s -> "COMPLETED".equalsIgnoreCase(s.getStatus())
+                    || s.getCallEndedAt() != null
+                    || attendedSessionIds.contains(s.getId()))
+                .count();
+            long unlinkedPresent = attendanceRows.stream()
+                .filter(a -> a.isPresent()
+                    && a.getClassSession() == null
+                    && a.getScheduleSlot() != null
+                    && a.getScheduleSlot().getCourse() != null
+                    && c.getId().equals(a.getScheduleSlot().getCourse().getId()))
+                .count();
+            completedCount += unlinkedPresent;
+            long scheduledCount = courseSessions.stream()
+                .filter(s -> "SCHEDULED".equalsIgnoreCase(s.getStatus())
+                    && s.getCallEndedAt() == null
+                    && !attendedSessionIds.contains(s.getId()))
+                .count();
+            return new CourseProgress(
+                c.getId(), c.getTitle(), c.getLevelName(), c.getTeacher().getFullName(), c.getTotalSessions(),
+                scheduledCount, completedCount
+            );
+        }).toList());
     }
 
     @GetMapping("/children/{childId}/summary")
@@ -101,8 +130,25 @@ public class ParentController {
         if (!isChild(claims.userId(), childId)) return ResponseEntity.notFound().build();
         var attendanceRows = attendance.findByStudentIdOrderByRecordedAtDesc(childId);
         long present = attendanceRows.stream().filter(a -> a.isPresent()).count();
-        long scheduled = sessions.countByStudentIdAndStatus(childId, "SCHEDULED");
-        long completed = sessions.countByStudentIdAndStatus(childId, "COMPLETED");
+        var allSessions = sessions.findByStudentIdOrderBySessionDateAscStartTimeAsc(childId);
+        java.util.Set<UUID> attendedSessionIds = attendanceRows.stream()
+            .filter(a -> a.isPresent() && a.getClassSession() != null)
+            .map(a -> a.getClassSession().getId())
+            .collect(java.util.stream.Collectors.toSet());
+        long completedFromSessions = allSessions.stream()
+            .filter(s -> "COMPLETED".equalsIgnoreCase(s.getStatus())
+                || s.getCallEndedAt() != null
+                || attendedSessionIds.contains(s.getId()))
+            .count();
+        long unlinkedPresent = attendanceRows.stream()
+            .filter(a -> a.isPresent() && a.getClassSession() == null)
+            .count();
+        long completed = completedFromSessions + unlinkedPresent;
+        long scheduled = allSessions.stream()
+            .filter(s -> "SCHEDULED".equalsIgnoreCase(s.getStatus())
+                && s.getCallEndedAt() == null
+                && !attendedSessionIds.contains(s.getId()))
+            .count();
         var graded = submissions.findByStudentIdOrderBySubmittedAtDesc(childId).stream().filter(s -> s.getScore() != null).toList();
         var sessionScores = attendanceRows.stream().map(a -> a.getScore()).filter(sc -> sc != null).toList();
         List<BigDecimal> allScores = new java.util.ArrayList<>();

@@ -6,6 +6,7 @@ export interface ExerciseSubmitResult {
   score: number;
   correctCount: number;
   totalCount: number;
+  pendingTeacherGrade?: boolean;
 }
 
 interface EduConnectExerciseViewerProps {
@@ -54,7 +55,7 @@ export function EduConnectExerciseViewer({
   const totalCount = allQuestions.length;
   const answeredCount = allQuestions.filter((q) => selectedAnswers[q.id] !== undefined).length;
   const hasAnswerKey = allQuestions.every((q) => typeof q.correctIndex === 'number');
-  const showAnswers = showAnswersProp || readOnly || (submittedResult !== null && hasAnswerKey);
+  const showAnswers = showAnswersProp || readOnly || (submittedResult !== null && !submittedResult.pendingTeacherGrade && hasAnswerKey);
 
   const handleSelect = (questionId: string, optIdx: number) => {
     if (readOnly || showAnswersProp || submittedResult !== null) return;
@@ -114,13 +115,19 @@ export function EduConnectExerciseViewer({
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
-                Đã nộp bài thành công
+                {submittedResult.pendingTeacherGrade ? 'Đã nộp bài cho giáo viên' : 'Đã nộp bài thành công'}
               </p>
               <p className="mt-1 text-lg font-bold text-emerald-900">
-                Điểm của bạn: {submittedResult.score} / 10 điểm{' '}
-                <span className="text-sm font-medium text-emerald-700">
-                  (Đúng {submittedResult.correctCount}/{submittedResult.totalCount} câu)
-                </span>
+                {submittedResult.pendingTeacherGrade ? (
+                  'Chờ giáo viên chấm điểm'
+                ) : (
+                  <>
+                    Điểm của bạn: {submittedResult.score} / 10 điểm{' '}
+                    <span className="text-sm font-medium text-emerald-700">
+                      (Đúng {submittedResult.correctCount}/{submittedResult.totalCount} câu)
+                    </span>
+                  </>
+                )}
               </p>
             </div>
             <div className="flex items-center gap-2">

@@ -321,6 +321,8 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
   useEffect(() => { if (editingCourse) editCourseDialog.current?.showModal(); else editCourseDialog.current?.close() }, [editingCourse])
   useEffect(() => { if (notice) { const timer = setTimeout(() => setNotice(''), 6000); return () => clearTimeout(timer) } }, [notice])
 
+  const prevPendingRef = useRef<{ orders: number; leaves: number; schedules: number } | null>(null)
+
   const loadAdminData = async (silent = false) => {
     if (!silent) {
       setLoading(true)
@@ -341,6 +343,30 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
       setSchedules(schedulesData)
       setCourseOrders(ordersData)
       setAdminLeaveRequests(leavesData)
+
+      const nextPendingOrders = ordersData.filter(o => o.status === 'PENDING').length
+      const nextPendingLeaves = leavesData.filter(l => l.status === 'PENDING').length
+      const nextPendingSchedules = schedulesData.filter(s => s.status === 'BOOKED' && s.approvalStatus === 'PENDING').length
+      if (silent && prevPendingRef.current) {
+        const alerts: string[] = []
+        if (nextPendingLeaves > prevPendingRef.current.leaves) {
+          alerts.push(`${nextPendingLeaves - prevPendingRef.current.leaves} đơn xin nghỉ mới`)
+        }
+        if (nextPendingOrders > prevPendingRef.current.orders) {
+          alerts.push(`${nextPendingOrders - prevPendingRef.current.orders} đơn mua khóa học mới`)
+        }
+        if (nextPendingSchedules > prevPendingRef.current.schedules) {
+          alerts.push(`${nextPendingSchedules - prevPendingRef.current.schedules} yêu cầu duyệt lịch mới`)
+        }
+        if (alerts.length > 0) {
+          setNotice(`🔔 Có ${alerts.join(', ')} chờ duyệt!`)
+        }
+      }
+      prevPendingRef.current = {
+        orders: nextPendingOrders,
+        leaves: nextPendingLeaves,
+        schedules: nextPendingSchedules,
+      }
     } catch (err) {
       if (!silent) {
         setLoadError(err instanceof Error ? err.message : 'Không kết nối được tới Backend. Hãy kiểm tra Backend đã chạy chưa.')
@@ -370,7 +396,7 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
     loadAdminData()
   }, [])
 
-  useAutoRefresh(() => loadAdminData(true), 5000, true)
+  useAutoRefresh(() => loadAdminData(true), 3000, true)
 
   const handleApproveCourseOrder = async (orderId: string) => {
     setOrderBusyId(orderId)
@@ -825,6 +851,8 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
     })
 
   const pendingLeavesCount = adminLeaveRequests.filter(l => l.status === 'PENDING').length
+  const pendingOrdersCount = courseOrders.filter(o => o.status === 'PENDING').length
+  const totalAdminAlerts = pendingApprovalGroups.length + pendingOrdersCount + pendingLeavesCount
   const menu: { label: string; icon: IconName; key: AdminView; role?: RoleLabel; badge?: number }[] = [
     { label: 'Tổng quan', icon: 'grid', key: 'overview' },
     ...roles.map((r, i) => ({ label: `Quản lý ${r}`, icon: (['users', 'teacher', 'parents'] as IconName[])[i], key: 'users' as const, role: r })),
@@ -881,13 +909,13 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
           icon={<Icon name="shield" size={18} />}
           label="Vận hành & Duyệt"
           active={view === 'approvals' || view === 'leaves' || view === 'attendance'}
-          badge={pendingApprovalGroups.length + pendingLeavesCount}
+          badge={totalAdminAlerts}
           defaultOpen
         >
           <SidebarSubItem
             label="Duyệt khóa học"
             active={view === 'approvals'}
-            badge={pendingApprovalGroups.length}
+            badge={pendingApprovalGroups.length + pendingOrdersCount}
             onClick={() => { navigateAdmin('approvals', role); setSelectedApprovalKey(null) }}
           />
           <SidebarSubItem
@@ -944,7 +972,64 @@ export default function AdminPortal({ onLogout }: { onLogout?: () => void }) {
           </div>
           <div className="flex shrink-0 items-center gap-3 sm:gap-4">
             {loadError && <span className="hidden items-center gap-2 rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-[11.5px] font-medium text-red-700 sm:inline-flex"><span className="size-2 rounded-full bg-red-500" />Mất kết nối máy chủ</span>}
-            <div className="relative"><button onClick={() => setNotifications(!notifications)} aria-label="Thông báo, 0 thông báo" aria-expanded={notifications} className="relative flex size-10 items-center justify-center rounded-xl text-[#64748B] transition hover:bg-[#F2F8F7] hover:text-[#111111]"><Icon name="bell" size={21} /><span className="absolute right-0 top-0 rounded-full border-2 border-white bg-[#036F65] px-1 text-[12px] leading-4 text-white">0</span></button>{notifications && <div className="absolute right-0 top-12 z-30 w-64 rounded-xl border border-[#E2E8E7] bg-white p-5 shadow-lg"><p className="font-semibold">Thông báo</p><p className="mt-4 text-sm text-[#64748B]">Chưa có thông báo</p></div>}</div>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setNotifications(!notifications)}
+                aria-label={`Thông báo, ${totalAdminAlerts} thông báo`}
+                aria-expanded={notifications}
+                className="relative flex size-10 items-center justify-center rounded-xl text-[#64748B] transition hover:bg-[#F2F8F7] hover:text-[#111111]"
+              >
+                <Icon name="bell" size={21} />
+                <span className={`absolute right-0 top-0 rounded-full border-2 border-white px-1 text-[12px] leading-4 text-white ${totalAdminAlerts > 0 ? 'bg-rose-600' : 'bg-[#036F65]'}`}>
+                  {totalAdminAlerts}
+                </span>
+              </button>
+              {notifications && (
+                <div className="absolute right-0 top-12 z-30 w-72 rounded-xl border border-[#E2E8E7] bg-white p-4 shadow-lg">
+                  <div className="flex items-center justify-between">
+                    <p className="font-semibold text-[#111111]">Thông báo chờ duyệt</p>
+                    <span className="rounded-full bg-[#EAF2FC] px-2 py-0.5 text-xs font-bold text-[#036F65]">{totalAdminAlerts}</span>
+                  </div>
+                  {totalAdminAlerts === 0 ? (
+                    <p className="mt-4 text-sm text-[#64748B]">Chưa có thông báo mới</p>
+                  ) : (
+                    <div className="mt-3 space-y-2">
+                      {pendingLeavesCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => { setNotifications(false); navigateAdmin('leaves', role); setSelectedApprovalKey(null) }}
+                          className="flex w-full items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-left text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                        >
+                          <span>Đơn xin nghỉ chờ duyệt</span>
+                          <span className="rounded-full bg-amber-600 px-2 py-0.5 text-white">{pendingLeavesCount}</span>
+                        </button>
+                      )}
+                      {pendingOrdersCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => { setNotifications(false); navigateAdmin('approvals', role); setSelectedApprovalKey(null) }}
+                          className="flex w-full items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-left text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+                        >
+                          <span>Đơn mua khóa học mới</span>
+                          <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-white">{pendingOrdersCount}</span>
+                        </button>
+                      )}
+                      {pendingApprovalGroups.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => { setNotifications(false); navigateAdmin('approvals', role); setSelectedApprovalKey(null) }}
+                          className="flex w-full items-center justify-between rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-left text-xs font-semibold text-sky-900 hover:bg-sky-100"
+                        >
+                          <span>Đăng ký lịch học chờ duyệt</span>
+                          <span className="rounded-full bg-sky-600 px-2 py-0.5 text-white">{pendingApprovalGroups.length}</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
             <div className="h-8 border-l border-[#E8E3DA]" />
             <div className="flex items-center gap-3"><div className="flex size-10 items-center justify-center rounded-full border border-[#CFE3E0] bg-[#EAF2FC] text-sm font-bold text-[#111111]">{(currentUser?.fullName || 'A').charAt(0).toUpperCase()}</div><div className="max-sm:hidden"><p className="text-sm font-semibold">{currentUser?.fullName || 'Admin EduConnect'}</p><p className="mt-0.5 text-[12px] text-[#64748B]">{currentUser?.email || 'Quản trị viên'}</p></div></div>
           </div>

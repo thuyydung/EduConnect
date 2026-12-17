@@ -208,10 +208,28 @@ export default function ParentPortal({ onLogout }: { onLogout?: () => void }) {
     setAvatarPreview(user?.avatarUrl || '');
   }, [user?.fullName, user?.avatarUrl]);
 
+  const prevParentSyncRef = useRef<{ unread: number; graded: number } | null>(null);
+  const [liveToast, setLiveToast] = useState('');
+
+  useEffect(() => {
+    if (!liveToast) return;
+    const t = window.setTimeout(() => setLiveToast(''), 5000);
+    return () => window.clearTimeout(t);
+  }, [liveToast]);
+
   const loadNotifications = useCallback(async () => {
     try {
       const items = await apiRequest<ParentNotification[]>('/parent/notifications');
       setNotificationsList(items);
+      const unread = items.filter(n => !n.read).length;
+      if (prevParentSyncRef.current && unread > prevParentSyncRef.current.unread) {
+        const latest = items.find(n => !n.read);
+        if (latest) setLiveToast(`🔔 ${latest.title}: ${latest.message}`);
+      }
+      prevParentSyncRef.current = {
+        unread,
+        graded: prevParentSyncRef.current?.graded ?? 0,
+      };
     } catch {
       // Keep quiet on background notification poll
     }
@@ -243,6 +261,14 @@ export default function ParentPortal({ onLogout }: { onLogout?: () => void }) {
       setSessions(sessRes);
       setSummary(sumRes);
       setBackendError('');
+      const gradedCount = sRes.filter(s => s.score != null).length;
+      if (silent && prevParentSyncRef.current && gradedCount > prevParentSyncRef.current.graded) {
+        setLiveToast('🔔 Giáo viên vừa chấm điểm bài tập mới cho con!');
+      }
+      prevParentSyncRef.current = {
+        unread: prevParentSyncRef.current?.unread ?? 0,
+        graded: gradedCount,
+      };
     } catch (err) {
       if (!silent) {
         setBackendError(err instanceof Error ? err.message : 'Không tải được dữ liệu học tập của học viên.');
@@ -255,8 +281,11 @@ export default function ParentPortal({ onLogout }: { onLogout?: () => void }) {
   }, [childId, loadChildData]);
 
   useAutoRefresh(async () => {
-    await Promise.all([loadChildData(childId, true), loadNotifications()]);
-  }, 5000, Boolean(childId));
+    await Promise.all([
+      childId ? loadChildData(childId, true) : Promise.resolve(),
+      loadNotifications(),
+    ]);
+  }, 3000, true);
 
   const markNotificationRead = async (id: string) => {
     try {
@@ -573,6 +602,12 @@ export default function ParentPortal({ onLogout }: { onLogout?: () => void }) {
               <div role="alert" className="mb-5 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700">
                 <span>{backendError}</span>
                 <button type="button" onClick={() => setBackendError('')} className="font-bold">×</button>
+              </div>
+            )}
+            {liveToast && (
+              <div role="status" className="mb-5 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
+                <span>{liveToast}</span>
+                <button type="button" onClick={() => setLiveToast('')} className="font-bold">×</button>
               </div>
             )}
 
