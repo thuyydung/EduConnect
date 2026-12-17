@@ -1390,6 +1390,25 @@ function Schedule({
           </div>
         )}
       </Card>
+
+      {demoCourseModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-5xl">
+            <EduConnectDemoVideoPlayer
+              courseTitle={demoCourseModal.courseTitle}
+              levelName={demoCourseModal.levelName}
+              teacherName={demoCourseModal.teacherName}
+              onClose={() => setDemoCourseModal(null)}
+              onConsult={() => {
+                const target = demoCourseModal;
+                setDemoCourseModal(null);
+                setSelectedCourseId(target.courseId);
+                void handleStripePayment(target.courseTitle, target.slotIds, target.courseId);
+              }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1421,6 +1440,13 @@ function BuyCourses({
   const [creatingStripe, setCreatingStripe] = useState(false);
   const [stripeError, setStripeError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [demoCourseModal, setDemoCourseModal] = useState<{
+    courseId: string;
+    courseTitle: string;
+    levelName: string;
+    teacherName: string;
+    slotIds: string[];
+  } | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -1638,21 +1664,39 @@ function BuyCourses({
                               {group.slots.length} buổi / tuần · Học 1:1
                             </span>
                           </div>
-                          <button
-                            type="button"
-                            disabled={busy || creatingStripe}
-                            onClick={e => {
-                              e.stopPropagation();
-                              setSelectedCourseId(group.courseId);
-                              void handleStripePayment(group.courseTitle, group.slots.map(s => s.id), group.courseId);
-                            }}
-                            className={`shrink-0 rounded-xl px-3.5 py-2 text-[12px] font-bold transition disabled:opacity-50 ${selected
-                              ? 'bg-[#635BFF] text-white shadow-xs hover:bg-[#5249EB]'
-                              : 'bg-[#EAF2FC] text-[#111111] hover:bg-[#036F65] hover:text-white'
-                              }`}
-                          >
-                            {selected ? 'Thanh toán →' : 'Đăng ký ngay'}
-                          </button>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                setDemoCourseModal({
+                                  courseId: group.courseId,
+                                  courseTitle: group.courseTitle,
+                                  levelName: badge.label,
+                                  teacherName: group.teacherName,
+                                  slotIds: group.slots.map(s => s.id),
+                                });
+                              }}
+                              className="shrink-0 rounded-xl border border-[#E8E2D9] bg-[#F8FBFA] px-3 py-2 text-[12px] font-semibold text-[#173D39] transition hover:bg-[#EAF2FC]"
+                            >
+                              Xem Demo
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy || creatingStripe}
+                              onClick={e => {
+                                e.stopPropagation();
+                                setSelectedCourseId(group.courseId);
+                                void handleStripePayment(group.courseTitle, group.slots.map(s => s.id), group.courseId);
+                              }}
+                              className={`shrink-0 rounded-xl px-3.5 py-2 text-[12px] font-bold transition disabled:opacity-50 ${selected
+                                ? 'bg-[#635BFF] text-white shadow-xs hover:bg-[#5249EB]'
+                                : 'bg-[#EAF2FC] text-[#111111] hover:bg-[#036F65] hover:text-white'
+                                }`}
+                            >
+                              {selected ? 'Thanh toán →' : 'Đăng ký ngay'}
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -1695,6 +1739,25 @@ function BuyCourses({
           </button>
         </div>
       </Card>
+
+      {demoCourseModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-5xl">
+            <EduConnectDemoVideoPlayer
+              courseTitle={demoCourseModal.courseTitle}
+              levelName={demoCourseModal.levelName}
+              teacherName={demoCourseModal.teacherName}
+              onClose={() => setDemoCourseModal(null)}
+              onConsult={() => {
+                const target = demoCourseModal;
+                setDemoCourseModal(null);
+                setSelectedCourseId(target.courseId);
+                void handleStripePayment(target.courseTitle, target.slotIds, target.courseId);
+              }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -3552,6 +3615,25 @@ function StudentRecords() {
           ) : <RecordEmpty icon="message" text="Chưa có đánh giá nào." />}
         </div>
       </Card>
+
+      {demoCourseModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-5xl">
+            <EduConnectDemoVideoPlayer
+              courseTitle={demoCourseModal.courseTitle}
+              levelName={demoCourseModal.levelName}
+              teacherName={demoCourseModal.teacherName}
+              onClose={() => setDemoCourseModal(null)}
+              onConsult={() => {
+                const target = demoCourseModal;
+                setDemoCourseModal(null);
+                setSelectedCourseId(target.courseId);
+                void handleStripePayment(target.courseTitle, target.slotIds, target.courseId);
+              }}
+            />
+          </div>
+        </div>
+      )}
     </div>
 
     {leaveTarget && (
